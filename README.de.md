@@ -25,7 +25,7 @@ verlustfreies Streaming, Songtexte, die Wort für Wort aufleuchten, Mixe aus dem
 [![iOS und iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20Vorschau-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
-[![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
+[![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
 [![Navidrome / Subsonic](https://img.shields.io/badge/Server-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#aura-herunterladen)
 [![Gelistet auf navidrome.org](https://img.shields.io/badge/gelistet%20auf-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
 [![Kein Tracking](https://img.shields.io/badge/Tracking-keins-EB534D?style=flat-square&labelColor=121212)](#datenschutz)
@@ -124,7 +124,7 @@ Menüleiste.
 </p>
 <p align="center"><sub>Die Mac-Aufnahmen nutzen den öffentlichen Demo-Server von Navidrome.</sub></p>
 
-**Apple TV** (tvOS 26, im App Store): Start mit den Mixen, die Mediathek mit Sortierungen und Filtern, die Suche, Album- und Interpretenseiten und Wird gerade wiedergegeben im Vollbild über dem unscharfen Cover, mit dem Songtext im Takt des Songs. Fünf Sekunden ohne Fernbedienung, und die Steuerung blendet aus: Es bleiben nur Cover, Song und Songtext, der sich vom Fernseher, vom iPhone oder vom Mac aus größer stellen lässt.
+**Apple TV** (tvOS 18, im App Store): Start mit den Mixen, die Mediathek mit Sortierungen und Filtern, die Suche, Album- und Interpretenseiten und Wird gerade wiedergegeben im Vollbild über dem unscharfen Cover, mit dem Songtext im Takt des Songs. Fünf Sekunden ohne Fernbedienung, und die Steuerung blendet aus: Es bleiben nur Cover, Song und Songtext, der sich vom Fernseher, vom iPhone oder vom Mac aus größer stellen lässt.
 
 <p align="center">
   <img src="docs/assets/tv-1-lyrics.webp" width="49%" alt="Aura auf Apple TV: Wird gerade wiedergegeben mit synchronem Songtext, Steuerung ausgeblendet" />
@@ -146,7 +146,7 @@ Alles kostenlos, ohne Konto und ohne In-App-Käufe.
 | | App Store | IPA (Sideload) | Mac (Vorschau) |
 |---|---|---|---|
 | Läuft auf | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Benötigt | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, ein Sideloading-Tool | macOS 26, Apple Silicon oder Intel |
+| Benötigt | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, ein Sideloading-Tool | macOS 26, Apple Silicon oder Intel |
 | CarPlay | Ja | Nein: Das Neusignieren entfernt Apples CarPlay-Berechtigung | – |
 | Get It (Soulseek über dein eigenes [slskd](https://github.com/slskd/slskd)) | Nein | Optional, Einstellungen → Developer Options | Optional, Einstellungen → Developer |
 | NetEase-Prüfung der Songtext-Zeiten | Nein | Ja | Ja |

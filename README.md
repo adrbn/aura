@@ -25,7 +25,7 @@ lossless streaming, lyrics that light up word by word, mixes built from your own
 [![iOS and iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20preview-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
-[![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
+[![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/server-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#get-aura)
 [![Listed on navidrome.org](https://img.shields.io/badge/listed%20on-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
 [![No tracking](https://img.shields.io/badge/tracking-none-EB534D?style=flat-square&labelColor=121212)](#privacy)
@@ -123,7 +123,7 @@ full screen; Radar, Year Wrapped, downloads, the equaliser and a menu bar player
 </p>
 <p align="center"><sub>The Mac captures use Navidrome's public demo server.</sub></p>
 
-**Apple TV** (tvOS 26, on the App Store): Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac.
+**Apple TV** (tvOS 18, on the App Store): Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac.
 
 <p align="center">
   <img src="docs/assets/tv-1-lyrics.webp" width="49%" alt="Aura on Apple TV: Now Playing with synced lyrics, the controls faded" />
@@ -145,7 +145,7 @@ All free, with no account and no in-app purchases.
 | | App Store | IPA (sideload) | Mac (preview) |
 |---|---|---|---|
 | Runs on | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Needs | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 26, Apple silicon or Intel |
+| Needs | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 26, Apple silicon or Intel |
 | CarPlay | Yes | No: re-signing drops Apple's CarPlay entitlement | – |
 | Get It (Soulseek via your own [slskd](https://github.com/slskd/slskd)) | No | Opt-in, Settings → Developer Options | Opt-in, Settings → Developer |
 | NetEase lyrics-timing check | No | Yes | Yes |

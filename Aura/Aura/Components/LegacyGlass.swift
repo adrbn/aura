@@ -3,10 +3,9 @@ import SwiftUI
 import UIKit
 #endif
 
-/// iOS 26 glass has no exact iOS 18 counterpart. These helpers keep the call sites in one
-/// shape: on iOS 26 (and on the other 26 platforms) they use the real effect; on iOS 18 they
-/// fall back to a translucent material with a hairline edge, so the same chrome still reads as
-/// a floating surface.
+/// iOS and tvOS 26 glass has no exact 18 counterpart. These helpers keep the call sites in one
+/// shape: on 26 they use the real effect; on 18 they fall back to a translucent material with a
+/// hairline edge, so the same chrome still reads as a floating surface.
 extension View {
     @ViewBuilder
     func auraGlass<S: Shape>(
@@ -20,12 +19,18 @@ extension View {
         } else {
             legacyGlass(in: shape, tint: tint)
         }
+        #elseif os(tvOS)
+        if #available(tvOS 26.0, *) {
+            glass(in: shape, tint: tint, interactive: interactive)
+        } else {
+            legacyGlass(in: shape, tint: tint)
+        }
         #else
         glass(in: shape, tint: tint, interactive: interactive)
         #endif
     }
 
-    /// The iOS 26 glass button style, with a plain material-backed button on iOS 18.
+    /// The 26 glass button style, with a plain material-backed button on 18.
     /// `padding` is only applied to the fallback, where the system style no longer supplies it.
     @ViewBuilder
     func auraGlassButton<S: Shape>(
@@ -36,12 +41,13 @@ extension View {
         if #available(iOS 26.0, *) {
             buttonStyle(.glass)
         } else {
-            buttonStyle(.plain)
-                .padding(padding)
-                .background {
-                    shape.fill(.ultraThinMaterial)
-                    shape.stroke(.white.opacity(0.16), lineWidth: 0.5)
-                }
+            legacyGlassButton(in: shape, padding: padding)
+        }
+        #elseif os(tvOS)
+        if #available(tvOS 26.0, *) {
+            buttonStyle(.glass)
+        } else {
+            legacyGlassButton(in: shape, padding: padding)
         }
         #else
         buttonStyle(.glass)
@@ -81,7 +87,7 @@ extension View {
     }
     #endif
 
-    @available(iOS 26.0, *)
+    @available(iOS 26.0, tvOS 26.0, *)
     @ViewBuilder
     private func glass<S: Shape>(
         in shape: S,
@@ -101,7 +107,6 @@ extension View {
         }
     }
 
-    #if os(iOS)
     @ViewBuilder
     private func legacyGlass<S: Shape>(in shape: S, tint: Color?) -> some View {
         background {
@@ -112,7 +117,16 @@ extension View {
             shape.stroke(.white.opacity(0.16), lineWidth: 0.5)
         }
     }
-    #endif
+
+    @ViewBuilder
+    private func legacyGlassButton<S: Shape>(in shape: S, padding: EdgeInsets) -> some View {
+        buttonStyle(.plain)
+            .padding(padding)
+            .background {
+                shape.fill(.ultraThinMaterial)
+                shape.stroke(.white.opacity(0.16), lineWidth: 0.5)
+            }
+    }
 }
 
 #if os(iOS)

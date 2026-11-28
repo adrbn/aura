@@ -25,7 +25,7 @@
 [![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%E9%A2%84%E8%A7%88%E7%89%88-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
-[![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
+[![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%E6%9C%8D%E5%8A%A1%E5%99%A8-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#获取-aura)
 [![已收录于 navidrome.org](https://img.shields.io/badge/%E6%94%B6%E5%BD%95%E4%BA%8E-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
 [![无追踪](https://img.shields.io/badge/%E8%BF%BD%E8%B8%AA-%E6%97%A0-EB534D?style=flat-square&labelColor=121212)](#隐私)
@@ -120,7 +120,7 @@ Radar 列出你的艺人的新发行，下载过的一切在没有信号时依�
 </p>
 <p align="center"><sub>Mac 截图使用的是 Navidrome 的公开演示服务器。</sub></p>
 
-**Apple TV**（tvOS 26，已登陆 App Store）：带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。
+**Apple TV**（tvOS 18，已登陆 App Store）：带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。
 
 <p align="center">
   <img src="docs/assets/tv-1-lyrics.webp" width="49%" alt="Apple TV 上的 Aura：带同步歌词的正在播放，控制按钮已隐藏" />
@@ -142,7 +142,7 @@ Radar 列出你的艺人的新发行，下载过的一切在没有信号时依�
 | | App Store | IPA（侧载） | Mac（预览版） |
 |---|---|---|---|
 | 运行于 | iPhone、iPad、Apple Watch、CarPlay、Apple TV | iPhone、iPad、Apple Watch | Mac |
-| 需要 | iOS 18、iPadOS 18、watchOS 11、tvOS 26 | iOS 18、iPadOS 18、watchOS 11，一个侧载工具 | macOS 26，Apple 芯片或 Intel |
+| 需要 | iOS 18、iPadOS 18、watchOS 11、tvOS 18 | iOS 18、iPadOS 18、watchOS 11，一个侧载工具 | macOS 26，Apple 芯片或 Intel |
 | CarPlay | 有 | 无：重新签名会丢失 Apple 的 CarPlay 授权 | – |
 | Get It（通过你自己的 [slskd](https://github.com/slskd/slskd) 使用 Soulseek） | 无 | 需手动开启，设置 → Developer Options | 需手动开启，设置 → Developer |
 | NetEase 歌词时间轴检查 | 无 | 有 | 有 |

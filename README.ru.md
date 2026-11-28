@@ -25,7 +25,7 @@
 [![iOS и iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%D0%BF%D1%80%D0%B5%D0%B4%D0%B2%D0%B0%D1%80%D0%B8%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
-[![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
+[![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#где-взять-aura)
 [![В каталоге navidrome.org](https://img.shields.io/badge/%D0%B2%20%D0%BA%D0%B0%D1%82%D0%B0%D0%BB%D0%BE%D0%B3%D0%B5-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
 [![Без слежки](https://img.shields.io/badge/%D1%81%D0%BB%D0%B5%D0%B6%D0%BA%D0%B0-%D0%BD%D0%B5%D1%82-EB534D?style=flat-square&labelColor=121212)](#конфиденциальность)
@@ -125,7 +125,7 @@ A до Z, интернет-радиостанции вашего сервера,
 </p>
 <p align="center"><sub>Снимки Mac сделаны на публичном демо-сервере Navidrome.</sub></p>
 
-**Apple TV** (tvOS 26, в App Store): «Главная» с миксами, «Медиатека» с сортировкой и фильтрами, поиск, страницы альбомов и артистов и «Исполняется» на весь экран поверх размытой обложки, с текстом, который идёт вместе с песней. Через пять секунд без пульта элементы управления исчезают, и на экране остаются только обложка, песня и текст, который можно увеличить с телевизора, iPhone или Mac.
+**Apple TV** (tvOS 18, в App Store): «Главная» с миксами, «Медиатека» с сортировкой и фильтрами, поиск, страницы альбомов и артистов и «Исполняется» на весь экран поверх размытой обложки, с текстом, который идёт вместе с песней. Через пять секунд без пульта элементы управления исчезают, и на экране остаются только обложка, песня и текст, который можно увеличить с телевизора, iPhone или Mac.
 
 <p align="center">
   <img src="docs/assets/tv-1-lyrics.webp" width="49%" alt="Aura на Apple TV: «Исполняется» с синхронным текстом, без элементов управления" />
@@ -147,7 +147,7 @@ A до Z, интернет-радиостанции вашего сервера,
 | | App Store | IPA (сайдлоад) | Mac (предварительная версия) |
 |---|---|---|---|
 | Работает на | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Требуется | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада | macOS 26, Apple silicon или Intel |
+| Требуется | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада | macOS 26, Apple silicon или Intel |
 | CarPlay | Да | Нет: переподпись лишает приложение разрешения CarPlay от Apple | – |
 | Get It (Soulseek через ваш собственный [slskd](https://github.com/slskd/slskd)) | Нет | По желанию, Настройки → Developer Options | По желанию, Настройки → Developer |
 | Проверка тайминга текстов через NetEase | Нет | Да | Да |
