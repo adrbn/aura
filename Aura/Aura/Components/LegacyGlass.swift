@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// iOS 26 glass has no exact iOS 18 counterpart. These helpers keep the call sites in one
 /// shape: on iOS 26 (and on the other 26 platforms) they use the real effect; on iOS 18 they
@@ -55,6 +58,27 @@ extension View {
             self
         }
     }
+
+    /// iOS 26 gives each toolbar button its own glass, so there's no bar-wide backdrop
+    /// to re-lay out. iPadOS 18 puts the tab bar at the top and blurs the whole bar; when
+    /// that bar is revealed by a push its backdrop can be laid out before the bar's
+    /// height settles, landing over the page instead of behind the buttons. Switching
+    /// tabs re-lays both out and puts it right, so ask for that pass on appearance.
+    @ViewBuilder
+    func auraSettleTopBar() -> some View {
+        if #available(iOS 26.0, *) {
+            self
+        } else if UIDevice.current.userInterfaceIdiom == .pad {
+            background {
+                TopBarSettler()
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            self
+        }
+    }
     #endif
 
     @available(iOS 26.0, *)
@@ -90,3 +114,45 @@ extension View {
     }
     #endif
 }
+
+#if os(iOS)
+/// A zero-sized hook for `auraSettleTopBar()`. SwiftUI owns the enclosing view controller,
+/// so this controller finds the nearest navigation bar and gives UIKit a second layout pass.
+private struct TopBarSettler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> TopBarSettlerController {
+        TopBarSettlerController()
+    }
+
+    func updateUIViewController(_ uiViewController: TopBarSettlerController, context: Context) {}
+}
+
+private final class TopBarSettlerController: UIViewController {
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        settleTopBar()
+
+        // The bar can still be moving through the push transition, so repeat once the
+        // page has settled. Both passes are invisible: the blur stays exactly as UIKit
+        // draws it, only its backdrop frame is refreshed.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            self?.settleTopBar()
+        }
+    }
+
+    private func settleTopBar() {
+        guard view.window != nil, let bar = navigationController?.navigationBar else { return }
+        UIView.performWithoutAnimation {
+            bar.setNeedsLayout()
+            bar.layoutIfNeeded()
+        }
+    }
+}
+#endif
+
+#if !os(iOS)
+extension View {
+    /// Only iPadOS 18 needs the navigation bar nudge; other platforms keep their own layout.
+    func auraSettleTopBar() -> some View { self }
+}
+#endif

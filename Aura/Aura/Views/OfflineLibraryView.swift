@@ -419,6 +419,7 @@ struct QueueAllMenu: ViewModifier {
                 .disabled(songs.isEmpty)
             }
         }
+        .auraSettleTopBar()
     }
 }
 

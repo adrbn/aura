@@ -39,6 +39,7 @@ struct SongCreditsSheet: View {
                         .accessibilityLabel(Text("Done"))
                 }
             }
+            .auraSettleTopBar()
             .task {
                 if let artist = song.artist {
                     mbCredits = await MusicBrainzService.shared.fetchCredits(title: song.title, artist: artist)

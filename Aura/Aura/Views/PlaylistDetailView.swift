@@ -237,6 +237,7 @@ struct PlaylistDetailView: View {
                 .tint(.primary)
             }
         }
+        .auraSettleTopBar()
         .confirmationDialog("Download Playlist?", isPresented: $showDownloadConfirm, titleVisibility: .visible) {
             Button("Download All Songs") {
                 if let songs = playlist?.entry, !songs.isEmpty {

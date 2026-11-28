@@ -56,6 +56,7 @@ struct AddToPlaylistView: View {
                         .accessibilityLabel(Text("Done"))
                 }
             }
+            .auraSettleTopBar()
             .task {
                 isFavorited = song.isStarred
                 await loadPlaylists()

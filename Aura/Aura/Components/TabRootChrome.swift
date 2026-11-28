@@ -451,5 +451,6 @@ extension View {
         scrollContentBackground(.hidden)
             .background(Color.themeBg)
             .presentationBackground(Color.themeBg)
+            .auraSettleTopBar()
     }
 }
