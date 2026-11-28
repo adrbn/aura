@@ -255,7 +255,7 @@ private struct PlayButton: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .frame(width: side, height: side)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .watchGlass(in: .circle)
         }
         .buttonStyle(Pressable(scale: 0.9))
         .primaryAction()
@@ -303,7 +303,7 @@ private struct CornerButton: View {
                 .foregroundStyle(.white)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 32, height: 32)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .watchGlass(in: .circle)
         }
         .buttonStyle(Pressable(scale: 0.88))
         .disabled(!isEnabled)
@@ -370,7 +370,7 @@ private struct IdlePage: View {
                         .font(.system(size: 16, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .watchGlassButton(.prominent, tint: model.accent)
                 .tint(model.accent)
                 // Clear of the display's rounded foot.
                 .padding(.bottom, 4)
