@@ -328,11 +328,11 @@ struct PlaylistsView: View {
             }
             .tabRootGlass(scrollY: $scrollY)
             .refreshable { await refreshTabContent { await loadPlaylists() } }
-            .navigationDestination(for: Playlist.self) { detail(for: $0.id) }
-            .navigationDestination(for: DeepLinkFavorites.self) { _ in
+            .auraSettledNavigationDestination(for: Playlist.self) { detail(for: $0.id) }
+            .auraSettledNavigationDestination(for: DeepLinkFavorites.self) { _ in
                 SongsListView(title: "Favorite Songs", fetchType: .starred)
             }
-            .navigationDestination(for: PlaylistDeepLink.self) { detail(for: $0.id) }
+            .auraSettledNavigationDestination(for: PlaylistDeepLink.self) { detail(for: $0.id) }
             .offlineDestinations()
             .onChange(of: downloadSignature, initial: true) {
                 downloadedIds = PlaylistFilterContext.downloadedPlaylistIds()
@@ -363,7 +363,7 @@ struct PlaylistsView: View {
                     navPath.append(PlaylistDeepLink(id: id))
                 }
             }
-            .navigationDestination(for: RadioNavLink.self) { _ in
+            .auraSettledNavigationDestination(for: RadioNavLink.self) { _ in
                 RadioPlaylistView()
             }
             .opensLinks($navPath, offline: offline)

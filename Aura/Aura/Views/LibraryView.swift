@@ -59,7 +59,7 @@ struct LibraryView: View {
             .sheet(isPresented: $showCategoriesEditor) {
                 NavigationStack { LibraryCategoriesEditor() }
             }
-            .navigationDestination(for: LibraryCategory.self) { category in
+            .auraSettledNavigationDestination(for: LibraryCategory.self) { category in
                 switch category {
                 case .songs: SongsListView(title: "Songs", fetchType: .all)
                 case .recentlyPlayed: SongsListView(title: "Recently Played", fetchType: .recentSongs)
@@ -75,20 +75,20 @@ struct LibraryView: View {
                 case .radio: RadioStationsView()
                 }
             }
-            .navigationDestination(for: Album.self) { album in
+            .auraSettledNavigationDestination(for: Album.self) { album in
                 AlbumDetailView(albumId: album.id)
             }
-            .navigationDestination(for: Artist.self) { artist in
+            .auraSettledNavigationDestination(for: Artist.self) { artist in
                 ArtistDetailView(artistId: artist.id, artistName: artist.name, coverArt: artist.coverArt)
             }
-            .navigationDestination(for: DeepLinkFavorites.self) { _ in
+            .auraSettledNavigationDestination(for: DeepLinkFavorites.self) { _ in
                 SongsListView(title: "Favorite Songs", fetchType: .starred)
             }
             .opensLinks($navPath)
-            .navigationDestination(for: DeepLinkRecentlyPlayed.self) { _ in
+            .auraSettledNavigationDestination(for: DeepLinkRecentlyPlayed.self) { _ in
                 RecentlyPlayedSongsView()
             }
-            .navigationDestination(for: DeepLinkFrequentlyPlayed.self) { _ in
+            .auraSettledNavigationDestination(for: DeepLinkFrequentlyPlayed.self) { _ in
                 SongsListView(title: "Frequently Played", fetchType: .frequentSongs)
             }
         }
@@ -349,7 +349,7 @@ struct GenresListView: View {
                 }
             } else {
                 List(genres, id: \.value) { genre in
-                    NavigationLink {
+                    auraNavigationLink {
                         GenreSongsView(genre: genre)
                     } label: {
                         HStack {
@@ -726,9 +726,9 @@ struct OpensLinks: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .navigationDestination(for: DeepLinkArtist.self) { ArtistDetailView(artistId: $0.id) }
-            .navigationDestination(for: DeepLinkAlbum.self) { AlbumDetailView(albumId: $0.id) }
-            .navigationDestination(for: DeepLinkGenre.self) {
+            .auraSettledNavigationDestination(for: DeepLinkArtist.self) { ArtistDetailView(artistId: $0.id) }
+            .auraSettledNavigationDestination(for: DeepLinkAlbum.self) { AlbumDetailView(albumId: $0.id) }
+            .auraSettledNavigationDestination(for: DeepLinkGenre.self) {
                 GenreSongsView(genre: GenreEntry(songCount: nil, albumCount: nil, value: $0.name))
             }
             .onAppear(perform: consume)

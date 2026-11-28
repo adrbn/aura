@@ -194,7 +194,7 @@ struct NowPlayingView: View {
                         }
                     }
             )
-            .navigationDestination(item: $navAlbumId) { albumId in
+            .auraSettledNavigationDestination(item: $navAlbumId) { albumId in
                 AlbumDetailView(albumId: albumId)
             }
             .onAppear {

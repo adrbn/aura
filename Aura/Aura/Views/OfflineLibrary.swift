@@ -137,7 +137,7 @@ enum OfflineRoute: Hashable {
 extension View {
     /// The offline pages, for any offline tab's navigation stack.
     func offlineDestinations() -> some View {
-        navigationDestination(for: OfflineRoute.self) { route in
+        auraSettledNavigationDestination(for: OfflineRoute.self) { route in
             OfflineRouteView(route: route)
         }
     }

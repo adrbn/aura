@@ -74,11 +74,9 @@ extension View {
     }
 
     /// iOS 26 gives each toolbar button its own glass, so there's no bar-wide backdrop
-    /// to re-lay out. iPadOS 18 puts the tab bar at the top and blurs the whole strip;
-    /// after a push that material can be laid out before the bars settle, leaving it
-    /// over the page instead of behind the buttons. Switching tabs fixes it because it
-    /// re-lays out the parent controllers, not just the navigation bar, so do the same
-    /// once the push has finished.
+    /// to re-lay out. iPadOS 18 puts the tab bar at the top and blurs the whole bar; after
+    /// a push that backdrop can be laid out before the bar settles, landing over the page.
+    /// One immediate layout pass puts it back behind the buttons, with no visible delay.
     @ViewBuilder
     func auraSettleTopBar() -> some View {
         if #available(iOS 26.0, *) {
@@ -93,6 +91,44 @@ extension View {
         } else {
             self
         }
+    }
+
+    /// Every pushed page gets the same immediate top-bar nudge, whether it is registered
+    /// by value, by item, or with a direct `NavigationLink`.
+    func auraSettledNavigationDestination<D: Hashable, C: View>(
+        for data: D.Type,
+        @ViewBuilder destination: @escaping (D) -> C
+    ) -> some View {
+        navigationDestination(for: data) { value in
+            destination(value).auraSettleTopBar()
+        }
+    }
+
+    func auraSettledNavigationDestination<D: Hashable, C: View>(
+        item: Binding<D?>,
+        @ViewBuilder destination: @escaping (D) -> C
+    ) -> some View {
+        navigationDestination(item: item) { value in
+            destination(value).auraSettleTopBar()
+        }
+    }
+
+    func auraNavigationLink<Destination: View, Label: View>(
+        @ViewBuilder destination: () -> Destination,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        NavigationLink {
+            destination().auraSettleTopBar()
+        } label: {
+            label()
+        }
+    }
+
+    func auraNavigationLink<Destination: View>(
+        _ titleKey: LocalizedStringKey,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink(titleKey) { destination().auraSettleTopBar() }
     }
     #endif
 
@@ -140,8 +176,9 @@ extension View {
 
 #if os(iOS)
 /// A zero-sized hook for `auraSettleTopBar()`. SwiftUI owns the enclosing view controller,
-/// so this controller asks UIKit to re-lay out the tab and navigation controllers that
-/// own the top material. Laying out only the bar leaves its effect view's frame stale.
+/// so this controller re-lays out the tab and navigation controllers that own the top
+/// material as soon as the pushed page appears. Laying out only the bar leaves its effect
+/// view's frame stale. There is deliberately no delayed pass: it was late enough to be seen.
 private struct TopBarSettler: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> TopBarSettlerController {
         TopBarSettlerController()
@@ -152,35 +189,16 @@ private struct TopBarSettler: UIViewControllerRepresentable {
 
 private final class TopBarSettlerController: UIViewController {
     /// Coalesces the appearance, transition and inset callbacks into one pass per turn.
-    private var settleScheduled = false
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         settleTopBar()
-        navigationController?.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in
-            self?.settleTopBar()
-        }
-        scheduleSettle()
-    }
-
-    override func viewSafeAreaInsetsDidChange() {
-        super.viewSafeAreaInsetsDidChange()
-        scheduleSettle()
-    }
-
-    private func scheduleSettle() {
-        guard view.window != nil, !settleScheduled else { return }
-        settleScheduled = true
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.settleScheduled = false
-            self.settleTopBar()
-        }
     }
 
     private func settleTopBar() {
         guard view.window != nil else { return }
         let chrome: [UIView?] = [
+            view,
             tabBarController?.view,
             tabBarController?.tabBar,
             navigationController?.view,

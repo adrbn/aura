@@ -114,7 +114,7 @@ struct MixDetailView: View {
         // Title is shown under the cover already — keep the nav bar title empty to avoid a duplicate.
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $openedRelease) { RadarReleaseView(release: $0) }
+        .auraSettledNavigationDestination(item: $openedRelease) { RadarReleaseView(release: $0) }
         .refreshable {
             if mix.kind == .radar {
                 await radarService.refreshIfNeeded(force: true)
