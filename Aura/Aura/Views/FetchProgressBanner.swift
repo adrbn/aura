@@ -225,7 +225,7 @@ private struct FetchCard: View {
             }
         }
         .foregroundStyle(.primary)
-        .glassEffect(.regular, in: Capsule())
+        .auraGlass(in: Capsule())
         .clipShape(Capsule())
         .padding(.horizontal, 16)
         .offset(y: max(dragY, 0))
