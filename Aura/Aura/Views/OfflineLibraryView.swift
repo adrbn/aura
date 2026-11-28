@@ -724,7 +724,7 @@ struct OfflineArtistDetailView: View {
                 .listRowBackground(Color.clear)
             }
             if topSongs.count > 5 {
-                NavigationLink {
+                auraNavigationLink {
                     ArtistAllSongsView(artistName: artist.name, songs: topSongs)
                 } label: {
                     Text("See All Songs")

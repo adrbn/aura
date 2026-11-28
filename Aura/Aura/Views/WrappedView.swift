@@ -724,10 +724,10 @@ struct WrappedView: View {
                     if let sid = artist.serverId {
                         Group {
                             #if os(iOS)
-                            NavigationLink {
+                            auraNavigationLink {
                                 ArtistDetailView(artistId: sid, artistName: artist.name, coverArt: artist.serverCoverArt)
                             } label: { row }
-                            .buttonStyle(.plain)
+                                .buttonStyle(.plain)
                             #else
                             Button { AudioPlayer.shared.pendingArtistId = sid } label: { row }
                                 .buttonStyle(.plain)
@@ -761,7 +761,7 @@ struct WrappedView: View {
                     if let sid = album.serverId {
                         Group {
                             #if os(iOS)
-                            NavigationLink { AlbumDetailView(albumId: sid) } label: { row }
+                            auraNavigationLink { AlbumDetailView(albumId: sid) } label: { row }
                                 .buttonStyle(.plain)
                             #else
                             Button { AudioPlayer.shared.pendingAlbumId = sid } label: { row }

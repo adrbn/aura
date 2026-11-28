@@ -74,10 +74,9 @@ extension View {
     }
 
     /// iOS 26 gives each toolbar button its own glass, so there's no bar-wide backdrop
-    /// to re-lay out. iPadOS 18 puts the tab bar at the top and blurs the whole bar; when
-    /// that bar is revealed by a push its backdrop can be laid out before the bar's
-    /// height settles, landing over the page instead of behind the buttons. Switching
-    /// tabs re-lays both out and puts it right, so ask for that pass on appearance.
+    /// to re-lay out. iPadOS 18 puts the tab bar at the top and blurs the whole bar; after
+    /// a push that backdrop can be laid out before the bar settles, landing over the page.
+    /// One immediate layout pass puts it back behind the buttons, with no visible delay.
     @ViewBuilder
     func auraSettleTopBar() -> some View {
         if #available(iOS 26.0, *) {
@@ -92,6 +91,44 @@ extension View {
         } else {
             self
         }
+    }
+
+    /// Every pushed page gets the same immediate top-bar nudge, whether it is registered
+    /// by value, by item, or with a direct `NavigationLink`.
+    func auraSettledNavigationDestination<D: Hashable, C: View>(
+        for data: D.Type,
+        @ViewBuilder destination: @escaping (D) -> C
+    ) -> some View {
+        navigationDestination(for: data) { value in
+            destination(value).auraSettleTopBar()
+        }
+    }
+
+    func auraSettledNavigationDestination<D: Hashable, C: View>(
+        item: Binding<D?>,
+        @ViewBuilder destination: @escaping (D) -> C
+    ) -> some View {
+        navigationDestination(item: item) { value in
+            destination(value).auraSettleTopBar()
+        }
+    }
+
+    func auraNavigationLink<Destination: View, Label: View>(
+        @ViewBuilder destination: () -> Destination,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        NavigationLink {
+            destination().auraSettleTopBar()
+        } label: {
+            label()
+        }
+    }
+
+    func auraNavigationLink<Destination: View>(
+        _ titleKey: LocalizedStringKey,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink(titleKey) { destination().auraSettleTopBar() }
     }
     #endif
 
@@ -139,7 +176,9 @@ extension View {
 
 #if os(iOS)
 /// A zero-sized hook for `auraSettleTopBar()`. SwiftUI owns the enclosing view controller,
-/// so this controller finds the nearest navigation bar and gives UIKit a second layout pass.
+/// so this controller re-lays out the tab and navigation controllers that own the top
+/// material as soon as the pushed page appears. Laying out only the bar leaves its effect
+/// view's frame stale. There is deliberately no delayed pass: it was late enough to be seen.
 private struct TopBarSettler: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> TopBarSettlerController {
         TopBarSettlerController()
@@ -152,21 +191,23 @@ private final class TopBarSettlerController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         settleTopBar()
-
-        // The bar can still be moving through the push transition, so repeat once the
-        // page has settled. Both passes are invisible: the blur stays exactly as UIKit
-        // draws it, only its backdrop frame is refreshed.
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 80_000_000)
-            self?.settleTopBar()
-        }
     }
 
     private func settleTopBar() {
-        guard view.window != nil, let bar = navigationController?.navigationBar else { return }
+        guard view.window != nil else { return }
+        let chrome: [UIView?] = [
+            view,
+            tabBarController?.view,
+            tabBarController?.tabBar,
+            navigationController?.view,
+            navigationController?.navigationBar.superview,
+            navigationController?.navigationBar,
+        ]
         UIView.performWithoutAnimation {
-            bar.setNeedsLayout()
-            bar.layoutIfNeeded()
+            for view in chrome.compactMap({ $0 }) {
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+            }
         }
     }
 }

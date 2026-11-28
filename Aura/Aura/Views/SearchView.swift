@@ -80,11 +80,11 @@ extension View {
     /// Registers the navigation destinations every search host needs.
     func searchDestinations() -> some View {
         self
-            .navigationDestination(for: Album.self) { AlbumDetailView(albumId: $0.id) }
-            .navigationDestination(for: Artist.self) { ArtistDetailView(artistId: $0.id, artistName: $0.name, coverArt: $0.coverArt) }
-            .navigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id) }
-            .navigationDestination(for: Mix.self) { MixDetailView(mix: $0) }
-            .navigationDestination(for: RadarRelease.self) { RadarReleaseView(release: $0) }
+            .auraSettledNavigationDestination(for: Album.self) { AlbumDetailView(albumId: $0.id) }
+            .auraSettledNavigationDestination(for: Artist.self) { ArtistDetailView(artistId: $0.id, artistName: $0.name, coverArt: $0.coverArt) }
+            .auraSettledNavigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id) }
+            .auraSettledNavigationDestination(for: Mix.self) { MixDetailView(mix: $0) }
+            .auraSettledNavigationDestination(for: RadarRelease.self) { RadarReleaseView(release: $0) }
     }
 }
 

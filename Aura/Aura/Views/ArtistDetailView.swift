@@ -166,7 +166,7 @@ struct ArtistDetailView: View {
                 }
 
                 if topSongs.count > 5 {
-                    NavigationLink {
+                    auraNavigationLink {
                         ArtistAllSongsView(artistName: displayName, songs: topSongs)
                     } label: {
                         Text("See All Songs")
@@ -242,7 +242,7 @@ struct ArtistDetailView: View {
                 .disabled(albums.isEmpty || isDownloadingAll)
             }
         }
-        .navigationDestination(item: $selectedAlbumId) { albumId in
+        .auraSettledNavigationDestination(item: $selectedAlbumId) { albumId in
             AlbumDetailView(albumId: albumId)
         }
         .task { await loadArtist() }

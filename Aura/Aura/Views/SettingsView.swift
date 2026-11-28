@@ -242,7 +242,7 @@ struct SettingsView: View {
             ForEach(serverManager.servers) { server in
                 Group {
                     if server.id == serverManager.currentServer?.id {
-                        NavigationLink { ServerDetailView(server: server) } label: {
+                        auraNavigationLink { ServerDetailView(server: server) } label: {
                             serverRow(server, isActive: true)
                         }
                     } else {
@@ -476,7 +476,7 @@ struct SettingsView: View {
     /// the rows of this list.
     private var listeningHistorySection: some View {
         Section {
-            NavigationLink {
+            auraNavigationLink {
                 Form { lastfmSection }
                     .navigationTitle("Last.fm")
                     .navigationBarTitleDisplayMode(.inline)
@@ -490,7 +490,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            NavigationLink {
+            auraNavigationLink {
                 Form { listenbrainzSection }
                     .navigationTitle("ListenBrainz")
                     .navigationBarTitleDisplayMode(.inline)
@@ -607,7 +607,7 @@ struct SettingsView: View {
 
     private var madeForYouSection: some View {
         Section {
-            NavigationLink {
+            auraNavigationLink {
                 MadeForYouSettingsView()
             } label: {
                 Label("Choose Your Mixes", systemImage: "sparkles")
@@ -623,7 +623,7 @@ struct SettingsView: View {
     // card. The card itself is opt-in (toggle) and, when on, only surfaces seasonally.
     private var wrappedSection: some View {
         Section {
-            NavigationLink {
+            auraNavigationLink {
                 WrappedView()
             } label: {
                 Label("Open your Wrapped", systemImage: "sparkles")
@@ -663,7 +663,7 @@ struct SettingsView: View {
                 }
             }
             if !RadarService.shared.unfollowed.isEmpty {
-                NavigationLink { UnfollowedArtistsView() } label: {
+                auraNavigationLink { UnfollowedArtistsView() } label: {
                     LabeledContent {
                         Text("\(RadarService.shared.unfollowed.count)")
                     } label: {
@@ -727,7 +727,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var downloadsSection: some View {
         Section {
-            NavigationLink {
+            auraNavigationLink {
                 DownloadManagerView()
             } label: {
                 Label("Download Manager", systemImage: "arrow.down.circle")
@@ -870,11 +870,11 @@ struct SettingsView: View {
             }
             .foregroundStyle(.primary)
 
-            NavigationLink("Tab Bar Order") {
+            auraNavigationLink("Tab Bar Order") {
                 TabOrderView()
             }
 
-            NavigationLink("Player Buttons") {
+            auraNavigationLink("Player Buttons") {
                 PlayerButtonsView()
             }
 
@@ -887,7 +887,7 @@ struct SettingsView: View {
     /// both ship, so their controls belong where everyone can reach them.
     private var lyricsSection: some View {
         Section {
-            NavigationLink {
+            auraNavigationLink {
                 LyricsTranslationSettingsView()
             } label: {
                 LabeledContent("Translation", value: GeminiLyricsTranslator.isConfigured ? "Gemini" : String(localized: "Off"))
@@ -929,7 +929,7 @@ struct SettingsView: View {
             }
             Toggle("Library Stats", isOn: $appSettings.showStatsOnHome)
             Toggle("Play Counts", isOn: $appSettings.showPlayCounts)
-            NavigationLink("Section Order") {
+            auraNavigationLink("Section Order") {
                 HomeSectionOrderView()
             }
         }
@@ -940,7 +940,7 @@ struct SettingsView: View {
         Section {
             Toggle("Developer Options", isOn: $appSettings.betaFeaturesEnabled)
             if appSettings.betaFeaturesEnabled {
-                NavigationLink {
+                auraNavigationLink {
                     DevLogsView()
                 } label: {
                     Label("View Logs", systemImage: "doc.text.magnifyingglass")
@@ -962,12 +962,12 @@ struct SettingsView: View {
     /// set once and rarely seen again.
     private var externalServiceSection: some View {
         Section("Soulseek") {
-            NavigationLink {
+            auraNavigationLink {
                 ExternalServiceView()
             } label: {
                 Label("Search Soulseek", systemImage: "magnifyingglass")
             }
-            NavigationLink {
+            auraNavigationLink {
                 slskdConnectionForm
             } label: {
                 HStack {
@@ -1052,7 +1052,7 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section("About") {
-            NavigationLink("About Aura") {
+            auraNavigationLink("About Aura") {
                 AboutView()
             }
         }
@@ -1292,7 +1292,7 @@ private struct LyricsOnServerRows: View {
             // Navidrome only reads the music: the .lrc is written by File Browser, which runs
             // beside it. Its address and sign-in default to the server's, so there's nothing to
             // type when they match; the fields stay one tap away for when they don't.
-            NavigationLink {
+            auraNavigationLink {
                 Form {
                     Section {
                         fields
