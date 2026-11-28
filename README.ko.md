@@ -23,7 +23,7 @@
 <br><br>
 
 [![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
-[![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%EB%AF%B8%EB%A6%AC%20%EB%B3%B4%EA%B8%B0-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
+[![macOS 15+](https://img.shields.io/badge/macOS-15%2B%20%EB%AF%B8%EB%A6%AC%20%EB%B3%B4%EA%B8%B0-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%EC%84%9C%EB%B2%84-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#aura-받기)
@@ -112,7 +112,7 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 서버의 인터넷 라디오 방송국, 다운로드됨 탭과 연결 없이도 재생되는 오프라인 재생목록, 그리고 곡에 이어 비슷한 음악을
 틀어 주는 라디오 버튼.
 
-**Mac**(macOS 26): iPhone 앱과 같은 코드로 만들었어요. 사이드바가 있는 창 하나에 보관함 전체가 들어 있어요.
+**Mac**(macOS 15): iPhone 앱과 같은 코드로 만들었어요. 사이드바가 있는 창 하나에 보관함 전체가 들어 있어요.
 다음 재생은 드래그로 순서를 바꾸는 사이드 패널이고, 오른쪽 클릭으로 다음에 재생, 라디오 시작, 평점, 다운로드를 할 수
 있어요. 전체 화면 가사, Radar, Wrapped, 다운로드, 이퀄라이저, 메뉴 막대 플레이어도 있어요.
 
@@ -144,7 +144,7 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 | | App Store | IPA(사이드로드) | Mac(미리 보기) |
 |---|---|---|---|
 | 지원 기기 | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| 요구 사항 | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구 | macOS 26, Apple 실리콘 또는 Intel |
+| 요구 사항 | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구 | macOS 15, Apple 실리콘 또는 Intel |
 | CarPlay | 지원 | 미지원: 재서명하면 Apple의 CarPlay 권한이 빠져요 | – |
 | Get It(내 [slskd](https://github.com/slskd/slskd)를 통한 Soulseek) | 미지원 | 선택 사용, 설정 → Developer Options | 선택 사용, 설정 → Developer |
 | NetEase 가사 타이밍 확인 | 미지원 | 지원 | 지원 |

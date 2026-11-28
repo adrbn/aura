@@ -23,7 +23,7 @@
 <br><br>
 
 [![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
-[![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%E3%83%97%E3%83%AC%E3%83%93%E3%83%A5%E3%83%BC-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
+[![macOS 15+](https://img.shields.io/badge/macOS-15%2B%20%E3%83%97%E3%83%AC%E3%83%93%E3%83%A5%E3%83%BC-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
 [![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%E3%82%B5%E3%83%BC%E3%83%90-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#aura-を入手)
@@ -112,7 +112,7 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 すべてのアーティスト、サーバのインターネットラジオ局、ダウンロード済みタブと接続なしで再生できるオフラインのプレイリスト、
 そして曲に続けて似た音楽を流すラジオボタン。
 
-**Mac**（macOS 26）：iPhone アプリと同じコードから作られています。サイドバー付きの 1 つのウインドウにライブラリ全体。
+**Mac**（macOS 15）：iPhone アプリと同じコードから作られています。サイドバー付きの 1 つのウインドウにライブラリ全体。
 次はこちらはドラッグで並べ替えられるサイドパネルで、右クリックで次に再生、ラジオを開始、評価、ダウンロード。歌詞のフルスクリーン表示、
 Radar、Wrapped、ダウンロード、イコライザ、メニューバーのプレーヤー。
 
@@ -144,7 +144,7 @@ Radar、Wrapped、ダウンロード、イコライザ、メニューバーの�
 | | App Store | IPA（サイドロード） | Mac（プレビュー） |
 |---|---|---|---|
 | 対応デバイス | iPhone、iPad、Apple Watch、CarPlay、Apple TV | iPhone、iPad、Apple Watch | Mac |
-| 必要なもの | iOS 18、iPadOS 18、watchOS 11、tvOS 18 | iOS 18、iPadOS 18、watchOS 11、サイドロードツール | macOS 26、Apple シリコンまたは Intel |
+| 必要なもの | iOS 18、iPadOS 18、watchOS 11、tvOS 18 | iOS 18、iPadOS 18、watchOS 11、サイドロードツール | macOS 15、Apple シリコンまたは Intel |
 | CarPlay | あり | なし：再署名すると Apple の CarPlay エンタイトルメントが外れます | – |
 | Get It（ご自身の [slskd](https://github.com/slskd/slskd) 経由の Soulseek） | なし | オプトイン、設定 → Developer Options | オプトイン、設定 → Developer |
 | NetEase による歌詞タイミングの確認 | なし | あり | あり |

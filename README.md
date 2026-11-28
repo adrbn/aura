@@ -23,7 +23,7 @@ lossless streaming, lyrics that light up word by word, mixes built from your own
 <br><br>
 
 [![iOS and iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
-[![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20preview-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
+[![macOS 15+](https://img.shields.io/badge/macOS-15%2B%20preview-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/server-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#get-aura)
@@ -113,7 +113,7 @@ download still there with no signal.
 from A to Z, your server's internet radio stations, a Downloaded tab and your offline playlists that play without a
 connection, and a Radio button that follows the song with similar music.
 
-**Mac** (macOS 26): from the same code as the iPhone app. The whole library in one window with a sidebar;
+**Mac** (macOS 15): from the same code as the iPhone app. The whole library in one window with a sidebar;
 Up Next as a side pane you drag to reorder, with a right-click for Play Next, Start Radio, rating and download; lyrics
 full screen; Radar, Year Wrapped, downloads, the equaliser and a menu bar player.
 
@@ -145,7 +145,7 @@ All free, with no account and no in-app purchases.
 | | App Store | IPA (sideload) | Mac (preview) |
 |---|---|---|---|
 | Runs on | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Needs | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 26, Apple silicon or Intel |
+| Needs | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 15, Apple silicon or Intel |
 | CarPlay | Yes | No: re-signing drops Apple's CarPlay entitlement | – |
 | Get It (Soulseek via your own [slskd](https://github.com/slskd/slskd)) | No | Opt-in, Settings → Developer Options | Opt-in, Settings → Developer |
 | NetEase lyrics-timing check | No | Yes | Yes |

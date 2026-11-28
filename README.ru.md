@@ -23,7 +23,7 @@
 <br><br>
 
 [![iOS и iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
-[![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%D0%BF%D1%80%D0%B5%D0%B4%D0%B2%D0%B0%D1%80%D0%B8%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
+[![macOS 15+](https://img.shields.io/badge/macOS-15%2B%20%D0%BF%D1%80%D0%B5%D0%B4%D0%B2%D0%B0%D1%80%D0%B8%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#где-взять-aura)
@@ -114,7 +114,7 @@ Aura воспроизводит музыку с вашего собственн�
 A до Z, интернет-радиостанции вашего сервера, вкладка «Загружено» и ваши офлайн-плейлисты, которые играют без
 подключения, и кнопка «Радио», продолжающая песню похожей музыкой.
 
-**Mac** (macOS 26): из того же кода, что и приложение для iPhone. Вся медиатека в одном окне с
+**Mac** (macOS 15): из того же кода, что и приложение для iPhone. Вся медиатека в одном окне с
 боковой панелью; «Далее» как боковая панель, порядок в которой меняется перетаскиванием, с правым кликом для
 «Воспроизвести далее», «Включить радио», оценки и загрузки; тексты на весь экран; радар, Wrapped, загрузки, эквалайзер и плеер в строке
 меню.
@@ -147,7 +147,7 @@ A до Z, интернет-радиостанции вашего сервера,
 | | App Store | IPA (сайдлоад) | Mac (предварительная версия) |
 |---|---|---|---|
 | Работает на | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Требуется | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада | macOS 26, Apple silicon или Intel |
+| Требуется | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада | macOS 15, Apple silicon или Intel |
 | CarPlay | Да | Нет: переподпись лишает приложение разрешения CarPlay от Apple | – |
 | Get It (Soulseek через ваш собственный [slskd](https://github.com/slskd/slskd)) | Нет | По желанию, Настройки → Developer Options | По желанию, Настройки → Developer |
 | Проверка тайминга текстов через NetEase | Нет | Да | Да |

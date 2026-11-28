@@ -3,9 +3,9 @@ import SwiftUI
 import UIKit
 #endif
 
-/// iOS and tvOS 26 glass has no exact 18 counterpart. These helpers keep the call sites in one
-/// shape: on 26 they use the real effect; on 18 they fall back to a translucent material with a
-/// hairline edge, so the same chrome still reads as a floating surface.
+/// Liquid Glass has no exact pre-26 counterpart. These helpers keep the call sites in one
+/// shape: on 26 they use the real effect; on iOS and tvOS 18, and macOS 15, they fall back to a
+/// translucent material with a hairline edge, so the same chrome still reads as a floating surface.
 extension View {
     @ViewBuilder
     func auraGlass<S: Shape>(
@@ -25,12 +25,16 @@ extension View {
         } else {
             legacyGlass(in: shape, tint: tint)
         }
-        #else
-        glass(in: shape, tint: tint, interactive: interactive)
+        #elseif os(macOS)
+        if #available(macOS 26.0, *) {
+            glass(in: shape, tint: tint, interactive: interactive)
+        } else {
+            legacyGlass(in: shape, tint: tint)
+        }
         #endif
     }
 
-    /// The 26 glass button style, with a plain material-backed button on 18.
+    /// The 26 glass button style, with a plain material-backed button on 18 and 15.
     /// `padding` is only applied to the fallback, where the system style no longer supplies it.
     @ViewBuilder
     func auraGlassButton<S: Shape>(
@@ -49,8 +53,12 @@ extension View {
         } else {
             legacyGlassButton(in: shape, padding: padding)
         }
-        #else
-        buttonStyle(.glass)
+        #elseif os(macOS)
+        if #available(macOS 26.0, *) {
+            buttonStyle(.glass)
+        } else {
+            legacyGlassButton(in: shape, padding: padding)
+        }
         #endif
     }
 
@@ -87,7 +95,7 @@ extension View {
     }
     #endif
 
-    @available(iOS 26.0, tvOS 26.0, *)
+    @available(iOS 26.0, tvOS 26.0, macOS 26.0, *)
     @ViewBuilder
     private func glass<S: Shape>(
         in shape: S,

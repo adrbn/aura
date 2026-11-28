@@ -23,7 +23,7 @@ streaming lossless, testi che si accendono parola per parola, mix creati da ciò
 <br><br>
 
 [![iOS e iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
-[![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20anteprima-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
+[![macOS 15+](https://img.shields.io/badge/macOS-15%2B%20anteprima-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
 [![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
 [![tvOS 18+](https://img.shields.io/badge/tvOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/server-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#scarica-aura)
@@ -113,7 +113,7 @@ tutto ciò che scarichi resta lì anche senza segnale.
 artisti dalla A alla Z, le stazioni radio internet del tuo server, un pannello Scaricato e le tue playlist offline che
 suonano senza connessione, e un pulsante Radio che prosegue il brano con musica simile.
 
-**Mac** (macOS 26): dallo stesso codice dell'app per iPhone. Tutta la libreria in una finestra con barra
+**Mac** (macOS 15): dallo stesso codice dell'app per iPhone. Tutta la libreria in una finestra con barra
 laterale; A seguire come pannello laterale da riordinare trascinando, con il clic destro per Riproduci successivo, Avvia
 radio, valutazione e download; testi a schermo intero; Radar, Wrapped, download, l'equalizzatore e un player nella barra dei menu.
 
@@ -145,7 +145,7 @@ Tutto gratuito, senza account e senza acquisti in-app.
 | | App Store | IPA (sideload) | Mac (anteprima) |
 |---|---|---|---|
 | Funziona su | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Richiede | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, uno strumento di sideload | macOS 26, Apple silicon o Intel |
+| Richiede | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, uno strumento di sideload | macOS 15, Apple silicon o Intel |
 | CarPlay | Sì | No: rifirmare toglie l'autorizzazione CarPlay di Apple | – |
 | Get It (Soulseek tramite il tuo [slskd](https://github.com/slskd/slskd)) | No | Facoltativo, Impostazioni → Developer Options | Facoltativo, Impostazioni → Developer |
 | Controllo NetEase dei tempi dei testi | No | Sì | Sì |
