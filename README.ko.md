@@ -22,9 +22,9 @@
 </picture>
 <br><br>
 
-[![iOS / iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
+[![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%EB%AF%B8%EB%A6%AC%20%EB%B3%B4%EA%B8%B0-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%EC%84%9C%EB%B2%84-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#aura-받기)
 [![navidrome.org 등재](https://img.shields.io/badge/%EB%93%B1%EC%9E%AC-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)

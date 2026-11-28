@@ -22,9 +22,9 @@
 </picture>
 <br><br>
 
-[![iOS / iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
+[![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%E3%83%97%E3%83%AC%E3%83%93%E3%83%A5%E3%83%BC-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%E3%82%B5%E3%83%BC%E3%83%90-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#aura-を入手)
 [![navidrome.org に掲載](https://img.shields.io/badge/%E6%8E%B2%E8%BC%89-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)

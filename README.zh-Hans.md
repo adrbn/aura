@@ -22,9 +22,9 @@
 </picture>
 <br><br>
 
-[![iOS / iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
+[![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%E9%A2%84%E8%A7%88%E7%89%88-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%E6%9C%8D%E5%8A%A1%E5%99%A8-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#获取-aura)
 [![已收录于 navidrome.org](https://img.shields.io/badge/%E6%94%B6%E5%BD%95%E4%BA%8E-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
