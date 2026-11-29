@@ -23,6 +23,7 @@ struct TabOrderView: View {
         }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
+        .auraSettingsRowHeight()
         .navigationTitle("tab bar order")
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.editMode, .constant(.active))
@@ -59,6 +60,7 @@ struct HomeSectionOrderView: View {
         }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
+        .auraSettingsRowHeight()
         .navigationTitle("section order")
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.editMode, .constant(.active))
@@ -155,6 +157,7 @@ struct PlayerButtonsView: View {
         }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
+        .auraSettingsRowHeight()
         .navigationTitle("player buttons")
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.editMode, .constant(.active))

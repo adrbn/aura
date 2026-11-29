@@ -82,6 +82,7 @@ struct AddServerView: View {
                 }
             }
             .auraSheet()
+            .auraSettingsRowHeight()
             .navigationTitle("add new server")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

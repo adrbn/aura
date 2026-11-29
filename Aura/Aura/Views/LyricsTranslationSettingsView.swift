@@ -63,6 +63,7 @@ struct LyricsTranslationSettingsView: View {
         }
         #if os(iOS)
         .endsAboveBottomChrome()
+        .auraSettingsRowHeight()
         .navigationBarTitleDisplayMode(.inline)
         #else
         .formStyle(.grouped)
