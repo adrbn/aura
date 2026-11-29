@@ -306,14 +306,21 @@ final class CarPlayBrowser {
         }
     }
 
-    /// The Home's shelf: the generated mixes, the radar first once it has found something,
+    /// The Home's shelf: the generated mixes, radar/discover daily first once they have something,
     /// no two covers on the same artist's face.
     private func madeForYou() async -> [Mix] {
-        await MixGenerator.shared.generateIfNeeded()
-        let mixes = MixGenerator.shared.mixes
-        guard AppSettings.shared.radarEnabled, let radar = RadarService.shared.current,
-              !radar.releases.isEmpty else { return CoverArtists.distinctLeads(mixes) }
-        return CoverArtists.distinctLeads([radar.mix] + mixes)
+        async let mixRefresh: Void = MixGenerator.shared.generateIfNeeded()
+        async let dailyRefresh: Void = DiscoverDailyService.shared.refreshIfNeeded()
+        _ = await (mixRefresh, dailyRefresh)
+        var mixes = MixGenerator.shared.mixes.filter { $0.id != "discover_daily" }
+        var head: [Mix] = []
+        if AppSettings.shared.radarEnabled, let radar = RadarService.shared.current, !radar.releases.isEmpty {
+            head.append(radar.mix)
+        }
+        if let daily = DiscoverDailyService.shared.current, !daily.songs.isEmpty {
+            head.append(daily.mix)
+        }
+        return CoverArtists.distinctLeads(head + mixes)
     }
 
     /// The mixes as a row of their covers — no caption, as on the phone: the cover already

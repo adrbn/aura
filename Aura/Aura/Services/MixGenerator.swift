@@ -12,6 +12,7 @@ enum MixKind: String, Codable {
     case discovery      // fresh, unheard songs
     case retrospective  // month / year "wrapped"
     case radar          // new releases from the artists played most
+    case discoverDaily  // daily song discoveries based on listening
     case generic
 }
 
@@ -62,7 +63,7 @@ struct Mix: Identifiable, Codable, Hashable {
         case .timeOfDay:      return templateSeed.map { .daypart($0) }
         case .mood:           return templateSeed.map { .mood($0) }
         case .retrospective:  return .retrospective(templateSeed ?? title)
-        case .discovery, .radar, .generic: return nil
+        case .discovery, .radar, .discoverDaily, .generic: return nil
         }
     }
 }
@@ -434,6 +435,7 @@ final class MixGenerator {
                              kind: .timeOfDay, templateSeed: bucket.rawValue))
             used.formUnion(nowSongs.map { $0.id })
         }
+
 
         // 2. Mood mixes.
         for mood in Mood.allCases where MixPreferences.mood(mood) {

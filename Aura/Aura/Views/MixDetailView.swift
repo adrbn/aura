@@ -11,13 +11,15 @@ struct MixDetailView: View {
     /// The cover's colour, once its photo is in.
     @State private var tint: UIColor?
     @State private var radarService = RadarService.shared
+    @State private var discoverDailyService = DiscoverDailyService.shared
     /// A radar release opened on its own page.
     @State private var openedRelease: RadarRelease?
 
     /// The radar keeps changing while its page is open — a release lands on the server, the
     /// day's catalogue comes in — so it is read live rather than from the value pushed.
     private var radar: Radar? { mix.kind == .radar ? radarService.current : nil }
-    private var shown: Mix { radar?.mix ?? mix }
+    private var discoverDaily: DiscoverDaily? { mix.kind == .discoverDaily ? discoverDailyService.current : nil }
+    private var shown: Mix { radar?.mix ?? discoverDaily?.mix ?? mix }
     private var source: PlaybackSource { .mix(id: shown.id, name: shown.title) }
     private var spec: MixCoverSpec { MixCoverSpec(shown) }
 
@@ -63,9 +65,9 @@ struct MixDetailView: View {
 
                     // Saved once this exact version of the mix has been saved; offered again
                     // automatically when the mix is regenerated with different songs. Not on
-                    // the radar: it changes by the day and half of it is previews, so a saved
-                    // copy would be a few songs of each downloaded release, frozen.
-                    if !shown.songs.isEmpty && mix.kind != .radar {
+                    // the radar or Discover Daily: previews aren't server songs, so a saved
+                    // copy would be frozen/broken.
+                    if !shown.songs.isEmpty && mix.kind != .radar && mix.kind != .discoverDaily {
                         SaveAsPlaylistButton(isSaving: isSaving, isSaved: isSaved, accent: accentColor) {
                             Task { await save() }
                         }
@@ -114,18 +116,24 @@ struct MixDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $openedRelease) { RadarReleaseView(release: $0) }
         .refreshable {
-            guard mix.kind == .radar else { return }
-            await radarService.refreshIfNeeded(force: true)
-            await radarService.loadTrackLists()
+            if mix.kind == .radar {
+                await radarService.refreshIfNeeded(force: true)
+                await radarService.loadTrackLists()
+            } else if mix.kind == .discoverDaily {
+                await discoverDailyService.refreshIfNeeded(force: true)
+            }
         }
         .task(id: shown.songs.map(\.id)) { isSaved = MixGenerator.shared.isSavedAsPlaylist(shown) }
         .task {
-            guard mix.kind == .radar else { return }
-            await radarService.refreshIfNeeded()
-            #if !APPSTORE_BUILD
-            await ReleaseFetcher.shared.settlePicked()
-            #endif
-            await radarService.loadTrackLists()
+            if mix.kind == .radar {
+                await radarService.refreshIfNeeded()
+                #if !APPSTORE_BUILD
+                await ReleaseFetcher.shared.settlePicked()
+                #endif
+                await radarService.loadTrackLists()
+            } else if mix.kind == .discoverDaily {
+                await discoverDailyService.refreshIfNeeded()
+            }
         }
         .task(id: spec.taskKey) {
             let art = await MixCoverArt.load(spec)
@@ -175,11 +183,13 @@ struct MixDetailView: View {
     }
 
     private var countLabel: String {
-        guard let radar else { return String(localized: "\(mix.songs.count) songs") }
-        // Counted once the previews are in, so it never reads "0 songs" over a page of them.
-        let songs = radarService.queue.count
-        guard songs > 0 else { return String(localized: "\(radar.releases.count) new releases") }
-        return String(localized: "\(songs) songs · \(radar.releases.count) new releases")
+        if let radar {
+            // Counted once the previews are in, so it never reads "0 songs" over a page of them.
+            let songs = radarService.queue.count
+            guard songs > 0 else { return String(localized: "\(radar.releases.count) new releases") }
+            return String(localized: "\(songs) songs · \(radar.releases.count) new releases")
+        }
+        return String(localized: "\(shown.songs.count) songs")
     }
 
     /// The radar plays its releases' previews too, so it has something to play as soon as it

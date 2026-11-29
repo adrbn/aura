@@ -1033,7 +1033,9 @@ enum PlaybackSource: Equatable, Codable {
         case .album(_, let name): return name
         case .playlist(_, let name): return name
         // The radar's full name: "Radar" alone, over Now Playing, said nothing of what it is.
-        case .mix(let id, let name): return id == "radar" ? String(localized: "Release Radar") : name
+        case .mix(let id, let name):
+            if id == "radar" { return String(localized: "Release Radar") }
+            return name
         case .wrapped(let period): return String(localized: "Wrapped • \(period.title)")
         case .radio(let name): return name
         case .artist(_, let name): return name
@@ -1058,7 +1060,10 @@ enum PlaybackSource: Equatable, Codable {
         switch self {
         case .album: return "square.stack"
         case .playlist: return "music.note.list"
-        case .mix(let id, _): return id == "radar" ? "dot.radiowaves.left.and.right" : "square.stack.3d.up.fill"
+        case .mix(let id, _):
+            if id == "radar" { return "dot.radiowaves.left.and.right" }
+            if id == "discover_daily" { return "sparkles" }
+            return "square.stack.3d.up.fill"
         case .wrapped: return "sparkles"
         case .radio: return "antenna.radiowaves.left.and.right"
         case .artist: return "music.mic"
