@@ -111,6 +111,7 @@ struct MadeForYouSettingsView: View {
         }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
+        .auraSettingsRowHeight()
         .navigationTitle("made for you")
         .navigationBarTitleDisplayMode(.inline)
         .tint(accentColor)

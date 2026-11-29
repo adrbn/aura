@@ -38,6 +38,7 @@ struct DevLogsView: View {
         }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
+        .auraSettingsRowHeight()
         .navigationTitle("dev logs (\(filteredEntries.count))")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

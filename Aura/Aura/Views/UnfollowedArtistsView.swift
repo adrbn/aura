@@ -21,6 +21,7 @@ struct UnfollowedArtistsView: View {
             }
         }
         .endsAboveBottomChrome()
+        .auraSettingsRowHeight()
         .navigationTitle("Unfollowed Artists")
         .navigationBarTitleDisplayMode(.inline)
     }

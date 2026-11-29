@@ -62,6 +62,23 @@ extension View {
         #endif
     }
 
+    /// Settings rows are tighter on iOS 18 than on 26. Give the entries vertical room
+    /// without changing the section spacing or the 26 layout; the environment reaches the
+    /// pages pushed from Settings as well.
+    @ViewBuilder
+    func auraSettingsRowHeight() -> some View {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            self
+        } else {
+            environment(\.defaultMinListRowHeight,
+                        UIDevice.current.userInterfaceIdiom == .pad ? 64 : 56)
+        }
+        #else
+        self
+        #endif
+    }
+
     #if os(iOS)
     /// iOS 26 can hide the system's top scroll edge effect; older systems simply keep theirs.
     @ViewBuilder

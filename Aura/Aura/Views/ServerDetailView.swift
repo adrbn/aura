@@ -72,6 +72,7 @@ struct ServerDetailView: View {
         }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
+        .auraSettingsRowHeight()
         .navigationTitle("server details")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

@@ -213,6 +213,7 @@ struct SettingsView: View {
         }
         .listSectionSpacing(.compact)
         .scrollIndicators(.hidden)
+        .auraSettingsRowHeight()
         .scrollContentBackground(.hidden)
         // A grouped list keeps its own side margin: on an iPad the cards and title stand
         // as far in as the other tabs' rows.
