@@ -4,6 +4,17 @@ All notable changes to Aura are documented here.
 
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] — 2026-11-30
+
+- Discover Daily on Home: 30 songs picked for you each day, from artists close to what you play. Thanks to AYDJI.
+- Artist pages tell the story: a biography, and more photos when you tap the artist's picture. Albums show their notes.
+- AAC as a streaming format next to MP3, in Settings, for servers that transcode.
+- Pick up where you left off on another device: pausing now saves your queue on the server.
+- Downloads: select several songs to remove at once, and follow a batch on the Lock Screen and in the Dynamic Island.
+- Reorder your saved servers, and find duplicates in a playlist with Select Duplicates.
+- Runs on iOS 18 and watchOS 11. Thanks to rcky844.
+- Fixes for small screens (player bar, setup keyboard, iPad welcome and playlist covers, smaller Apple Watch), crossfade inside albums, a flickering menu, and more room above the mini player.
+
 ## [1.8.0] — 2026-11-23
 
 - Apple TV: Aura on the big screen, with Home, Library, Search, album and artist pages, and a quiet Now Playing whose controls fade after a few seconds; larger synced lyrics can be switched on from the TV, the iPhone or the Mac.
