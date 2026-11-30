@@ -1493,11 +1493,11 @@ final class AudioPlayer {
         AppLogger.shared.log("⏭ Gapless: \(song.title) lined up")
     }
 
-    /// Whether the end of the current song overlaps `next`. Not between two songs of the
-    /// same album: those were mastered to run into each other, so they stay gapless.
+    /// Whether the end of the current song overlaps `next`: always, with Crossfade on, as in
+    /// the system's music app. Sparing songs of the same album made it seem broken to anyone
+    /// listening to an album through (issue 31); with Crossfade off, songs run gapless.
     private func crossfades(into next: Song) -> Bool {
-        guard AppSettings.shared.crossfadeSeconds > 0, remote == nil, let current = currentSong else { return false }
-        return current.albumId == nil || current.albumId != next.albumId
+        AppSettings.shared.crossfadeSeconds > 0 && remote == nil && currentSong != nil
     }
 
     /// In the last seconds of a song with a crossfade due, the song moves to a player of its
@@ -2091,6 +2091,9 @@ final class AudioPlayer {
         interruptedWhilePlayingAt = nil
         endCrossfade()
         player?.pause(); isPlaying = false; publishPlaybackState(); updateLiveActivity()
+        // A pause is where a listener switches devices (#33): the other Aura picks the
+        // queue up at this position on opening, without waiting for this one to close.
+        saveQueueOnServer()
     }
 
     /// Tells the system whether we are playing.
@@ -2838,18 +2841,24 @@ final class AudioPlayer {
 
         let minSongs = 30
         var pool: [Song] = []
+        // Offline, or the server out of reach (a network switch, a VPN reconnecting): the
+        // radio is made from the library this phone keeps instead of waiting on each request.
+        var serverDown = await MainActor.run { !ServerManager.shared.isConnected }
 
         // Strategy 1: getSimilarSongs2 from current seed (evolving)
-        do {
-            let similar = try await SubsonicClient.shared.getSimilarSongs2(server: server, id: seed.id, count: 50)
-            AppLogger.shared.log("📻 getSimilarSongs2 → \(similar.count) songs")
-            pool.append(contentsOf: similar)
-        } catch {
-            AppLogger.shared.log("📻 getSimilarSongs2 failed: \(error.localizedDescription)")
+        if !serverDown {
+            do {
+                let similar = try await SubsonicClient.shared.getSimilarSongs2(server: server, id: seed.id, count: 50)
+                AppLogger.shared.log("📻 getSimilarSongs2 → \(similar.count) songs")
+                pool.append(contentsOf: similar)
+            } catch {
+                AppLogger.shared.log("📻 getSimilarSongs2 failed: \(error.localizedDescription)")
+                serverDown = error is URLError
+            }
         }
 
         // Strategy 2: Similar artists via getArtistInfo2 → their top songs
-        if let artistId = seed.artistId {
+        if !serverDown, let artistId = seed.artistId {
             do {
                 let artistInfo = try await SubsonicClient.shared.getArtistInfo2(server: server, id: artistId, count: 12)
                 if let similarArtists = artistInfo.similarArtist, !similarArtists.isEmpty {
@@ -2868,7 +2877,7 @@ final class AudioPlayer {
         }
 
         // Strategy 3: Genre + era matching
-        if let genre = seed.genre {
+        if !serverDown, let genre = seed.genre {
             do {
                 let genreSongs = try await SubsonicClient.shared.getSongsByGenre(server: server, genre: genre, count: 50)
                 // Prefer songs from similar era if seed has a year
@@ -2892,7 +2901,7 @@ final class AudioPlayer {
         }
 
         // Strategy 4: Starred songs in same genre (user taste signal)
-        if let genre = seed.genre {
+        if !serverDown, let genre = seed.genre {
             do {
                 let starred = try await SubsonicClient.shared.getStarred2(server: server)
                 let starredInGenre = (starred.song ?? []).filter { $0.genre?.lowercased() == genre.lowercased() }
@@ -2901,11 +2910,17 @@ final class AudioPlayer {
         }
 
         // Strategy 5: Random songs as last resort to reach minimum
-        if pool.count < minSongs {
+        if !serverDown, pool.count < minSongs {
             do {
                 let random = try await SubsonicClient.shared.getRandomSongs(server: server, size: 50)
                 pool.append(contentsOf: random)
             } catch { }
+        }
+
+        if pool.count < minSongs {
+            let local = await MainActor.run { localRadioPicks(seed: seed) }
+            AppLogger.shared.log("📻 Smart radio: \(local.count) songs from the local library")
+            pool.append(contentsOf: local)
         }
 
         // Deduplicate against already-played radio songs
@@ -2933,6 +2948,23 @@ final class AudioPlayer {
             }
             isFetchingRadioSongs = false
         }
+    }
+
+    /// A radio from the library index this phone keeps: the seed's artist, its genre near its
+    /// year, then anything. Offline, only what is downloaded, since nothing else can play.
+    @MainActor
+    private func localRadioPicks(seed: Song) -> [Song] {
+        guard var songs = LibraryIndex.shared.songs, !songs.isEmpty else { return [] }
+        if AppSettings.shared.offlineMode { songs = songs.filter { DownloadManager.shared.isDownloaded($0.id) } }
+        let artist = songs.filter { $0.artistId != nil && $0.artistId == seed.artistId }.shuffled().prefix(8)
+        let genre = seed.genre?.lowercased()
+        let near = genre == nil ? [] : songs.filter { song in
+            guard song.genre?.lowercased() == genre else { return false }
+            guard let y = song.year, let sy = seed.year, y > 0, sy > 0 else { return true }
+            return abs(y - sy) <= 8
+        }.shuffled().prefix(30)
+        let any = songs.isEmpty ? [] : (0..<30).compactMap { _ in songs.randomElement() }
+        return Array(artist) + Array(near) + any
     }
 
     // MARK: - Previews becoming songs

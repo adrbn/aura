@@ -85,8 +85,26 @@ struct ReleaseFetchLiveActivity: Widget {
         }
     }
 
-    /// The four steps as a segmented bar: done ones full, the current one filling.
+    /// The four steps as a segmented bar: done ones full, the current one filling. While the
+    /// server adds it, one bar runs over the rest, so the wait never sits at half.
+    @ViewBuilder
     private func steps(_ state: ReleaseFetchAttributes.ContentState) -> some View {
+        if state.step == 2, state.waitStart != nil {
+            GeometryReader { geo in
+                let segment = (geo.size.width - 12) / 4
+                HStack(spacing: 4) {
+                    Capsule().fill(NowPlayingSnapshot.accent).frame(width: segment)
+                    Capsule().fill(NowPlayingSnapshot.accent).frame(width: segment)
+                    progress(state)
+                }
+            }
+            .frame(height: 5)
+        } else {
+            segments(state)
+        }
+    }
+
+    private func segments(_ state: ReleaseFetchAttributes.ContentState) -> some View {
         HStack(spacing: 4) {
             ForEach(0..<ReleaseFetchAttributes.steps, id: \.self) { index in
                 Group {
@@ -149,5 +167,58 @@ struct ReleaseFetchLiveActivity: Widget {
         }
         return Image(systemName: name)
             .foregroundStyle(step < 0 ? Color.orange : NowPlayingSnapshot.accent)
+    }
+}
+
+/// Songs downloading in a batch: what is being saved and how many are in.
+struct DownloadBatchLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: DownloadBatchAttributes.self) { context in
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    icon.font(.title2)
+                    Text(context.state.title).font(.subheadline.bold()).lineLimit(1)
+                    Spacer(minLength: 8)
+                    count(context.state).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                bar(context.state)
+            }
+            .padding(16)
+            .background(.ultraThinMaterial)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { icon.font(.title2).padding(.leading, 4) }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(context.state.title).font(.subheadline.bold()).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    count(context.state).font(.subheadline.monospacedDigit()).padding(.trailing, 4)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    bar(context.state).padding(.horizontal, 8).padding(.bottom, 4)
+                }
+            } compactLeading: {
+                icon
+            } compactTrailing: {
+                count(context.state).font(.caption2.monospacedDigit())
+            } minimal: {
+                icon
+            }
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: "arrow.down.circle").foregroundStyle(NowPlayingSnapshot.accent)
+    }
+
+    private func count(_ state: DownloadBatchAttributes.ContentState) -> some View {
+        Text(verbatim: "\(state.done)/\(state.total)")
+    }
+
+    private func bar(_ state: DownloadBatchAttributes.ContentState) -> some View {
+        ProgressView(value: Double(state.done), total: Double(max(state.total, 1)))
+            .progressViewStyle(.linear)
+            .tint(NowPlayingSnapshot.accent)
     }
 }

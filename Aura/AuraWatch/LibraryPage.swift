@@ -173,14 +173,14 @@ struct ItemPage: View {
                         .font(.system(size: 15, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .watchGlassButton(.prominent, tint: model.accent)
                 .tint(model.accent)
                 Button { model.play(item, shuffled: true) } label: {
                     Image(systemName: "shuffle")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 22)
                 }
-                .buttonStyle(.glass)
+                .watchGlassButton(.regular)
                 .accessibilityLabel("Shuffle")
                 if item.kind != .song {
                     KeepButton(item: item, songs: model.listings[item]?.songs ?? [])
@@ -226,7 +226,7 @@ struct OfflinePage: View {
                             .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glass)
+                    .watchGlassButton(.regular)
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                 }
@@ -260,14 +260,14 @@ struct OfflinePage: View {
                         .font(.system(size: 15, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .watchGlassButton(.prominent, tint: model.accent)
                 .tint(model.accent)
                 Button { model.playOffline(item, shuffled: true) } label: {
                     Image(systemName: "shuffle")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 22)
                 }
-                .buttonStyle(.glass)
+                .watchGlassButton(.regular)
                 .accessibilityLabel("Shuffle")
             }
             .disabled(arrived == 0)
@@ -311,7 +311,7 @@ private struct KeepButton: View {
             .font(.system(size: 15, weight: .semibold))
             .frame(width: 22, height: 22)
         }
-        .buttonStyle(.glass)
+        .watchGlassButton(.regular)
         .accessibilityLabel("Download to Watch")
     }
 }
@@ -486,7 +486,7 @@ private struct Unreachable: View {
                 .foregroundStyle(.white.opacity(0.7))
             Button("Try Again") { Task { await retry() } }
                 .font(.system(size: 15, weight: .semibold))
-                .buttonStyle(.glass)
+                .watchGlassButton(.regular)
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)

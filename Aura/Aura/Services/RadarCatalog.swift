@@ -311,6 +311,7 @@ struct DeezerAlbumHit: Decodable, Hashable, Identifiable {
     let cover_medium: String?
     let record_type: String?
     let link: String?
+    let nb_tracks: Int?
     let artist: DeezerHit.Artist
 }
 
@@ -397,6 +398,17 @@ enum RadarCatalog {
         return names.enumerated().filter { names.firstIndex(of: $0.element) == $0.offset }.map(\.element)
     }
 
+    private struct AlbumDate: Decodable {
+        let release_date: String?
+    }
+
+    /// A release's date (`yyyy-MM-dd`), from its own page: search results come without one.
+    static func releaseDate(albumId: String) async -> String? {
+        guard Int(albumId) != nil, let url = URL(string: "https://api.deezer.com/album/\(albumId)"),
+              let album: AlbumDate = await fetch(url) else { return nil }
+        return album.release_date
+    }
+
     private struct AlbumCover: Decodable {
         let cover_medium: String?
     }
@@ -418,11 +430,19 @@ enum RadarCatalog {
         return tracks.data ?? []
     }
 
+    /// An artist's most-played tracks on Deezer. Nil when Deezer can't be reached.
+    static func topTracks(artistId: String, limit: Int = 20) async -> [DeezerHit]? {
+        guard Int(artistId) != nil,
+              let url = URL(string: "https://api.deezer.com/artist/\(artistId)/top?limit=\(limit)"),
+              let page: Page<DeezerHit> = await fetch(url) else { return nil }
+        return page.data ?? []
+    }
+
     /// What Deezer's catalogue holds for a search, most relevant first. Nil when Deezer
     /// can't be reached.
     static func search(_ query: String) async -> (songs: [DeezerHit], albums: [DeezerAlbumHit])? {
         guard let songsURL = searchURL("search", query: query, limit: 15),
-              let albumsURL = searchURL("search/album", query: query, limit: 8) else { return nil }
+              let albumsURL = searchURL("search/album", query: query, limit: 25) else { return nil }
         async let songs: Page<DeezerHit>? = fetch(songsURL)
         async let albums: Page<DeezerAlbumHit>? = fetch(albumsURL)
         guard let found = await songs else { return nil }

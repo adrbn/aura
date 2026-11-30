@@ -31,9 +31,10 @@ for page in pages:
     s = re.sub(r"(?:Font)?\.system\(size: (\w+)\)", r"compact(\1)", s)
     s = re.sub(r"(font: |\.font\()\.(%s)\b" % "|".join(sizes), lambda m: m.group(1) + "compact(%s)" % sizes[m.group(2)], s)
     # Liquid Glass renders only on screen; the shims draw a likeness of it.
-    s = re.sub(r"\.glassEffect\([^)]*\), in: \.circle\)", ".harnessGlass(in: Circle())", s)
-    s = s.replace(".buttonStyle(.glassProminent)", ".buttonStyle(HarnessProminent())")
-    s = s.replace(".buttonStyle(.glass)", ".buttonStyle(HarnessGlassButton())")
+    s = re.sub(r"\.watchGlass\(in: \.circle\)", ".harnessGlass(in: Circle())", s)
+    s = re.sub(r"\.watchGlass\(in: \.capsule\)", ".harnessGlass(in: Capsule())", s)
+    s = re.sub(r"\.watchGlassButton\(\.prominent[^)]*\)", ".buttonStyle(HarnessProminent())", s)
+    s = re.sub(r"\.watchGlassButton\(\.regular[^)]*\)", ".buttonStyle(HarnessGlassButton())", s)
     open(os.path.join(work, os.path.basename(page)), "w").write(s)
 PY
 

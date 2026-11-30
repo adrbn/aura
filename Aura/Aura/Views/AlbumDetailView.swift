@@ -9,6 +9,9 @@ struct AlbumDetailView: View {
     @State private var album: AlbumWithSongs?
     @State private var isLoading = true
     @State private var isStarred = false
+    @State private var notes: String?
+    /// The server's own answer is in: the phone's copy shown before it may lack the songs.
+    @State private var serverAnswered = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var wide: Bool { horizontalSizeClass == .regular }
     private var headerLayout: AnyLayout {
@@ -160,6 +163,19 @@ struct AlbumDetailView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
 
+                    // An album the server lists without a song: its files moved or are still
+                    // being imported. Said, rather than a page that ends at its buttons.
+                    if serverAnswered, (album.song ?? []).isEmpty {
+                        Text("No songs on the server for this album yet. Pull down to check again.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
+
                     // Song list
                     if let songs = album.song {
                         let isSingle = songs.count <= 1
@@ -202,6 +218,8 @@ struct AlbumDetailView: View {
                     }
                     #endif
 
+                    if let notes { AboutSection(text: notes) }
+
                     ListEndSpacer()
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -233,6 +251,8 @@ struct AlbumDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(QueueAllMenu(songs: album?.song ?? [], name: album?.name ?? ""))
         .task { await loadAlbum() }
+        .task { await loadNotes() }
+        .refreshable { await loadAlbum() }
         #if !APPSTORE_BUILD
         .task(id: album?.id) {
             guard let album, ReleaseFetcher.shared.isAvailable else { return }
@@ -321,6 +341,7 @@ struct AlbumDetailView: View {
             let albumStarred = starred?.album?.contains(where: { $0.id == albumId }) ?? false
             await MainActor.run {
                 album = result
+                serverAnswered = true
                 isStarred = albumStarred
                 isLoading = false
                 Self.shown[albumId] = (result, albumStarred)
@@ -329,6 +350,16 @@ struct AlbumDetailView: View {
             AppLogger.shared.log("❌ Album load error: \(error.localizedDescription)")
             await MainActor.run { isLoading = false }
         }
+    }
+
+    @MainActor private static var shownNotes: [String: String?] = [:]
+
+    private func loadNotes() async {
+        if let last = Self.shownNotes[albumId] { notes = last; return }
+        guard let server = serverManager.currentServer,
+              let info = try? await SubsonicClient.shared.getAlbumInfo2(server: server, id: albumId) else { return }
+        notes = AboutSection.clean(info.notes)
+        Self.shownNotes[albumId] = notes
     }
 
     private func toggleAlbumStar() {

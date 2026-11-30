@@ -44,10 +44,15 @@ struct ContentView: View {
         return frame.height > 120
     }
 
-    /// Room left above the tab bar for what floats over the tabs. On an iPhone Duo the tab
-    /// bar sits in the side column, by the status bar, so there is none to clear there: the
-    /// mini player dips into the bottom inset to end level with the side tab bar's foot.
-    private var tabBarGap: CGFloat { BottomChrome.isPad ? 0 : tabBarBeside ? -10 : 57 }
+    /// Room left above the tab bar for what floats over the tabs. On a phone with a home
+    /// button (no bottom inset) it is measured from the tab's own safe area plus an
+    /// eight-point breath: the 57 the other phones keep sat on the bar's top edge there. The download card
+    /// and the fetch cards use the same gap, so they ride up with the mini player.
+    /// On an iPhone Duo the tab bar sits in the side column, by the status bar, so there is
+    /// none to clear there: the mini player dips into the bottom inset to end level with it.
+    private var tabBarGap: CGFloat {
+        BottomChrome.isPad ? 0 : tabBarBeside ? -10 : BottomChrome.shared.windowBottomInset == 0 ? BottomChrome.shared.tabBarHeight + 8 : 57
+    }
     /// Read from the layout, not the window: at launch the window has no insets yet, and a
     /// value read once then kept the phone's gap until something else redrew the bars.
     @State private var tabBarBeside = false
@@ -71,7 +76,7 @@ struct ContentView: View {
             TabView(selection: tabSelection) {
                 ForEach(Array(appSettings.tabOrder.enumerated()), id: \.element.id) { index, tab in
                     Tab(tab.title, systemImage: tab.icon, value: index, role: tab.role) {
-                        tabContent(for: tab)
+                        tabContent(for: tab).readsTabBottomInset().environment(\.isSelectedTab, index == selectedTab)
                     }
                 }
             }
@@ -87,15 +92,22 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 Spacer()
 
+                // A selecting page's Pin and Delete, over everything else down here.
+                if let selection = BottomChrome.shared.selection {
+                    SelectionBar(actions: selection)
+                        .padding(.bottom, 10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
                 // Download indicator; the sideload build shows it first in the fetch row.
                 #if APPSTORE_BUILD
                 if DownloadManager.shared.isDownloading {
                     DownloadIndicatorView()
-                        .padding(.bottom, audioPlayer.hasQueue ? 0 : tabBarGap - 8)
+                        .padding(.bottom, audioPlayer.hasQueue ? 10 : tabBarGap - 8)
                         .onTapGesture { showDownloadManager = true }
                 }
                 #else
-                FetchProgressBanner(bottomGap: audioPlayer.hasQueue ? 6 : tabBarGap, height: $fetchCardHeight,
+                FetchProgressBanner(bottomGap: audioPlayer.hasQueue ? 10 : tabBarGap, height: $fetchCardHeight,
                                     openDownloads: { showDownloadManager = true })
                     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: ReleaseFetcher.shared.fetches.map(\.id))
                 #endif
@@ -121,6 +133,7 @@ struct ContentView: View {
 
             ToastOverlay()
         }
+        .readsWindowBottomInset()
         // Floats, and tab roots reserve its height via TabChrome.contentTop — they ignore
         // the top safe area, so an inset here would do nothing.
         .overlay(alignment: .top) {
@@ -142,14 +155,14 @@ struct ContentView: View {
         }
         .onChange(of: audioPlayer.pendingArtistId) { _, newId in
             guard newId != nil else { return }
-            switchToLibraryTab()
+            openLinkInLibraryIfSettings()
         }
         #if DEBUG
         .task { await shoot() }
         #endif
         .onChange(of: audioPlayer.pendingAlbumId) { _, newId in
             guard newId != nil else { return }
-            switchToLibraryTab()
+            openLinkInLibraryIfSettings()
         }
         .onChange(of: audioPlayer.pendingPlaylistId) { _, newId in
             guard newId != nil else { return }
@@ -169,7 +182,7 @@ struct ContentView: View {
         }
         .onChange(of: audioPlayer.pendingGenreName) { _, newName in
             guard newName != nil else { return }
-            switchToLibraryTab()
+            openLinkInLibraryIfSettings()
         }
         .onChange(of: audioPlayer.pendingRecentlyPlayedOpen) { _, newValue in
             if newValue { switchToLibraryTab() }
@@ -207,7 +220,7 @@ struct ContentView: View {
             TabView(selection: tabSelection) {
                 ForEach(Array(appSettings.tabOrder.enumerated()), id: \.element.id) { index, tab in
                     Tab(tab.title, systemImage: tab.icon, value: index, role: tab.role) {
-                        offlineTabContent(for: tab)
+                        offlineTabContent(for: tab).readsTabBottomInset().environment(\.isSelectedTab, index == selectedTab)
                     }
                 }
             }
@@ -215,6 +228,13 @@ struct ContentView: View {
 
             VStack(spacing: 0) {
                 Spacer()
+
+                // A selecting page's Pin and Delete, over everything else down here.
+                if let selection = BottomChrome.shared.selection {
+                    SelectionBar(actions: selection)
+                        .padding(.bottom, 10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 if audioPlayer.hasQueue || RemoteLink.shared.connected != nil {
                     MiniPlayerView()
                         .padding(.bottom, tabBarGap)
@@ -226,6 +246,7 @@ struct ContentView: View {
 
             ToastOverlay()
         }
+        .readsWindowBottomInset()
         .fullScreenCover(isPresented: Binding(
             get: { audioPlayer.isShowingNowPlaying },
             set: { audioPlayer.isShowingNowPlaying = $0 }
@@ -235,15 +256,15 @@ struct ContentView: View {
             NowPlayingView()
                 .duoPreview()
         }
-        // Now Playing's links open in the tab that holds them, as online.
+        // Now Playing's links open in the tab on screen, as online.
         .onChange(of: audioPlayer.pendingArtistId) { _, newId in
-            if newId != nil { switchToLibraryTab() }
+            if newId != nil { openLinkInLibraryIfSettings() }
         }
         .onChange(of: audioPlayer.pendingAlbumId) { _, newId in
-            if newId != nil { switchToLibraryTab() }
+            if newId != nil { openLinkInLibraryIfSettings() }
         }
         .onChange(of: audioPlayer.pendingGenreName) { _, newName in
-            if newName != nil { switchToLibraryTab() }
+            if newName != nil { openLinkInLibraryIfSettings() }
         }
         .onChange(of: audioPlayer.pendingFavoritesOpen) { _, open in
             if open && !audioPlayer.isShowingNowPlaying { switchToLibraryTab() }
@@ -282,11 +303,12 @@ struct ContentView: View {
     /// (`ListEndSpacer`).
     /// The other device's pill counts too, as the mini player does.
     private var fetchCardInset: CGFloat {
-        let elsewhere = elsewhereHeight > 0 ? elsewhereHeight + 6 : 0
+        let elsewhere = (elsewhereHeight > 0 ? elsewhereHeight + 6 : 0)
+            + (BottomChrome.shared.selection != nil ? 62 : 0)
         #if APPSTORE_BUILD
         return elsewhere
         #else
-        return elsewhere + (ReleaseFetcher.shared.visible.isEmpty ? 0 : fetchCardHeight + 6)
+        return elsewhere + (ReleaseFetcher.shared.visible.isEmpty ? 0 : fetchCardHeight + 10)
         #endif
     }
 
@@ -365,6 +387,13 @@ struct ContentView: View {
         }
     }
 
+    /// Links open in the tab on screen (OpensLinks); Settings has no pages for them.
+    private func openLinkInLibraryIfSettings() {
+        if appSettings.tabOrder.indices.contains(selectedTab), appSettings.tabOrder[selectedTab] == .settings {
+            switchToLibraryTab()
+        }
+    }
+
     private func switchToPlaylistsTab() {
         if let idx = appSettings.tabOrder.firstIndex(of: .playlists) {
             selectedTab = idx
@@ -393,12 +422,6 @@ struct ContentView: View {
                 try? await Task.sleep(for: .milliseconds(300))
                 // LibraryView .onAppear / .onChange will pick up the flag
             }
-        }
-        if audioPlayer.pendingArtistId != nil {
-            switchToLibraryTab()
-        }
-        if audioPlayer.pendingGenreName != nil {
-            switchToLibraryTab()
         }
         if audioPlayer.pendingRecentlyPlayedOpen {
             switchToLibraryTab()
@@ -476,7 +499,7 @@ struct DownloadIndicatorView: View {
             .padding(.vertical, 12)
             .contentShape(Rectangle())
             .foregroundStyle(.primary)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22))
+            .auraGlass(in: RoundedRectangle(cornerRadius: 22))
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .padding(.horizontal, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))

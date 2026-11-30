@@ -1,6 +1,9 @@
 import Foundation
 import SwiftUI
 import CryptoKit
+#if os(iOS)
+import ActivityKit
+#endif
 
 enum DownloadItemState: String {
     case waiting, downloading, completed, failed, cancelled, paused
@@ -469,7 +472,7 @@ final class DownloadManager: NSObject {
             // `format` as well as `maxBitRate`: without it the server is free to answer in
             // the source container, and a 320 kbps stream still wrapped as FLAC saves none
             // of the space the setting was chosen for.
-            urlString += "&maxBitRate=\(capBitRate)&format=mp3"
+            urlString += "&maxBitRate=\(capBitRate)&format=\(TranscodeFormat.current.rawValue)"
             // A transcoded stream has no Content-Length, so every row's progress ring sat at
             // its floor; the estimate gives the ring a size to fill against.
             urlString += "&estimateContentLength=true"
@@ -484,7 +487,7 @@ final class DownloadManager: NSObject {
     private func downloadExtension(for songId: String) -> String {
         downloadBitRate(for: songId) == nil
             ? (knownSong(songId)?.suffix ?? "mp3")
-            : "mp3"
+            : TranscodeFormat.current.fileExtension
     }
 
     // MARK: - Group progress helpers
@@ -539,6 +542,7 @@ final class DownloadManager: NSObject {
         currentDownloadTitle = song.title
         currentDownloadAlbum = song.album
         currentDownloadId = song.id
+        syncBatchActivity()
         // A transfer restarting from resume data keeps its shown progress; only a
         // from-scratch download starts back at zero.
         let resuming = FileManager.default.fileExists(atPath: resumeDataURL(for: song.id).path)
@@ -637,6 +641,7 @@ final class DownloadManager: NSObject {
             queueItems[idx].state = .completed
             queueItems[idx].progress = 1.0
         }
+        batchDone += 1
         AppLogger.shared.log("✅ Downloaded: \(song.title) (\(fileSize) bytes)")
         deleteResumeData(for: songId)
 
@@ -697,6 +702,7 @@ final class DownloadManager: NSObject {
     }
 
     private func cleanupQueueCounts() {
+        syncBatchActivity()
         if activeDownloads.isEmpty {
             #if os(iOS)
             // The whole batch is on the phone: one tap of success, not one per song.
@@ -710,6 +716,47 @@ final class DownloadManager: NSObject {
             totalQueueCount = 0
             completedQueueCount = 0
         }
+    }
+
+    // MARK: - Live Activity (issue 31)
+
+    /// Songs saved since the batch card went up, and the most the batch has counted.
+    @ObservationIgnored private var batchDone = 0
+    @ObservationIgnored private var batchTotal = 0
+    #if os(iOS)
+    @ObservationIgnored private var batchActivity: Activity<DownloadBatchAttributes>?
+    #endif
+
+    /// Up while two or more songs are on their way, gone when none is left to download.
+    private func syncBatchActivity() {
+        #if os(iOS)
+        let pending = queueItems.filter { $0.state == .waiting || $0.state == .downloading }.count
+        guard pending > 0 else {
+            if let activity = batchActivity {
+                // The full count stays up a moment, so the batch is seen to finish.
+                let last = DownloadBatchAttributes.ContentState(title: activity.content.state.title,
+                                                                done: min(batchDone, batchTotal), total: batchTotal)
+                Task { await activity.end(ActivityContent(state: last, staleDate: nil), dismissalPolicy: .after(.now + 4)) }
+            }
+            batchActivity = nil
+            batchDone = 0
+            batchTotal = 0
+            return
+        }
+        if batchActivity == nil { batchDone = 0 }
+        batchTotal = max(batchTotal, batchDone + pending)
+        guard batchTotal >= 2 else { return }
+        let state = DownloadBatchAttributes.ContentState(
+            title: currentGroup?.name ?? currentDownloadTitle ?? "", done: min(batchDone, batchTotal), total: batchTotal)
+        let content = ActivityContent(state: state, staleDate: nil)
+        if let activity = batchActivity {
+            Task { await activity.update(content) }
+        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+            for old in Activity<DownloadBatchAttributes>.activities { Task { await old.end(nil, dismissalPolicy: .immediate) } }
+            NowPlayingSnapshot.saveAccent(.appAccent)
+            batchActivity = try? Activity.request(attributes: DownloadBatchAttributes(), content: content, pushType: nil)
+        }
+        #endif
     }
 
     /// Resume ONLY the downloads parked automatically for lack of network

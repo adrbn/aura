@@ -17,6 +17,8 @@ struct ArtistDetailView: View {
     @State private var isLoading = true
     @State private var isStarred = false
     @State private var artistImageURL: URL?
+    @State private var bio: String?
+    @State private var showAbout = false
     @State private var selectedAlbumId: String?
     @State private var isDownloadingAll = false
     @State private var downloadedAlbumIds: Set<String> = []
@@ -45,7 +47,8 @@ struct ArtistDetailView: View {
                     name: displayName,
                     plays: albums.isEmpty ? nil : albums.compactMap(\.playCount).reduce(0, +),
                     isLoading: isLoading,
-                    stretch: heroScroll.stretch
+                    stretch: heroScroll.stretch,
+                    onTap: { showAbout = true }
                 )
 
                 // Instant Mix and Shuffle share the row, the heart keeping its own small size:
@@ -218,6 +221,8 @@ struct ArtistDetailView: View {
                 if !shortPlays.isEmpty { albumGrid("Singles & EPs", shortPlays) }
             }
 
+            if let bio { AboutSection(text: bio) }
+
             ListEndSpacer()
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -244,6 +249,12 @@ struct ArtistDetailView: View {
         }
         .navigationDestination(item: $selectedAlbumId) { albumId in
             AlbumDetailView(albumId: albumId)
+        }
+        .navigationDestination(isPresented: $showAbout) {
+            ArtistAboutView(name: displayName, coverArt: artist?.coverArt ?? coverArt,
+                            artistImageURL: artistImageURL, bio: bio,
+                            plays: albums.isEmpty ? nil : albums.compactMap(\.playCount).reduce(0, +),
+                            albumCount: albums.count, songCount: topSongs.count)
         }
         .task { await loadArtist() }
     }
@@ -280,7 +291,7 @@ struct ArtistDetailView: View {
     /// What this session last showed of each artist, photo and heart included, so a
     /// reopened page comes back whole at once while the server is asked again.
     private struct Shown {
-        var artist: ArtistWithAlbums, topSongs: [Song], albums: [Album], isStarred: Bool, imageURL: URL?
+        var artist: ArtistWithAlbums, topSongs: [Song], albums: [Album], isStarred: Bool, imageURL: URL?, bio: String?
     }
     @MainActor private static var shown: [String: Shown] = [:]
 
@@ -292,6 +303,7 @@ struct ArtistDetailView: View {
             albums = last.albums
             isStarred = last.isStarred
             artistImageURL = last.imageURL
+            bio = last.bio
             isLoading = false
         }
         // Drawn from the phone at once; the server's answers below replace it.
@@ -321,7 +333,9 @@ struct ArtistDetailView: View {
 
             // Fetch artist info for the image URL
             var imageURL: URL? = nil
+            var biography: String? = nil
             if let info = try? await SubsonicClient.shared.getArtistInfo2(server: server, id: artistId) {
+                biography = AboutSection.clean(info.biography)
                 if let urlStr = info.largeImageUrl ?? info.mediumImageUrl, !urlStr.isEmpty {
                     imageURL = URL(string: urlStr)
                 }
@@ -374,9 +388,10 @@ struct ArtistDetailView: View {
                 // Newest → oldest (albums without a year sink to the bottom).
                 albums = allAlbums.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
                 artistImageURL = imageURL
+                bio = biography
                 isLoading = false
                 Self.shown[artistId] = Shown(artist: result, topSongs: topSongs, albums: albums,
-                                             isStarred: artistStarred, imageURL: imageURL)
+                                             isStarred: artistStarred, imageURL: imageURL, bio: biography)
             }
         } catch {
             AppLogger.shared.log("❌ Artist load error: \(error.localizedDescription)")
@@ -478,7 +493,7 @@ extension View {
             }
             // Our own fade where the songs meet the bar, not the system's edge effect: that one
             // switched itself off part-way down the page, when the bar took the artist's name.
-            .scrollEdgeEffectHidden(true, for: .top)
+            .auraScrollEdgeEffectHidden(true)
             .background(Color.themeBg)
             // Once the portrait has scrolled away, the bar says whose page this is.
             .navigationTitle(scroll.wrappedValue.showsTitle ? title : "")
@@ -505,6 +520,8 @@ struct ArtistHero: View {
     let isLoading: Bool
     /// How far the list is pulled past its top, in points. Zero at rest.
     let stretch: CGFloat
+    /// Opens the artist's About page, from the photo or the name.
+    var onTap: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -531,7 +548,8 @@ struct ArtistHero: View {
             // The pull grows the header upward, so the face target moves down with it: the
             // photo zooms in as it is pulled, the face riding down with the page.
             ArtistImageView(coverArt: coverArt, artistImageURL: artistImageURL, fillsFrame: true,
-                            faceTarget: .init(faceCenterY: stretch + Self.faceCenterY), artistName: name)
+                            faceTarget: .init(faceCenterY: stretch + Self.faceCenterY), artistName: name,
+                            onTap: onTap)
                 .frame(maxWidth: .infinity)
                 .frame(height: height + stretch)
                 .clipped()
@@ -584,6 +602,8 @@ struct ArtistHero: View {
             // white type stays legible across it. Over a light page it fades to white, so
             // there the name is held clear of the band instead.
             .padding(.bottom, pageIsDark ? 20 : Self.dissolve)
+            .contentShape(Rectangle())
+            .onTapGesture { onTap?() }
         }
         .frame(height: height + stretch)
         // Laid out at the resting height, with the stretch growing upward into the space
@@ -609,6 +629,10 @@ struct ArtistImageView: View {
     var faceTarget: FaceFraming.Target? = nil
     /// With `faceTarget`, whose portrait to look for elsewhere when this one crops the head.
     var artistName: String? = nil
+    /// Replaces the full-screen viewer a tap otherwise opens.
+    var onTap: (() -> Void)? = nil
+    /// Hands out the picture once shown, so a parent can compare it with another one.
+    var onImage: ((UIImage) -> Void)? = nil
 
     @State private var image: UIImage?
     /// The `cacheKey` that `image` was loaded for. The key can change under the same view —
@@ -658,7 +682,7 @@ struct ArtistImageView: View {
     var body: some View {
         shape
             .onTapGesture {
-                if resolvedImage != nil { showFullScreen = true }
+                if let onTap { onTap() } else if resolvedImage != nil { showFullScreen = true }
             }
             .onAppear {
                 if image == nil, let key = cacheKey, let cached = ArtworkCache.shared.image(for: key) {
@@ -668,6 +692,9 @@ struct ArtistImageView: View {
             .task(id: cacheKey) {
                 await loadImage()
                 await analyseFace()
+            }
+            .onChange(of: currentImage, initial: true) { _, img in
+                if let img { onImage?(img) }
             }
             .fullScreenCover(isPresented: $showFullScreen) {
                 if let img = resolvedImage {
@@ -835,6 +862,208 @@ struct ArtistImageView: View {
             return UIImage(data: data)
         } catch {
             return nil
+        }
+    }
+}
+
+/// The server's words about an artist or an album (Last.fm's, through Navidrome): four
+/// lines, the rest a tap away.
+struct AboutSection: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("About").font(.title2.bold())
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(expanded ? nil : 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() } }
+        }
+        .scrollEnter()
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 24, leading: 16, bottom: 4, trailing: 16))
+    }
+
+    /// Plain text from Last.fm's HTML: the "Read more on Last.fm" link cut, tags and the
+    /// usual entities gone. Nil when nothing is left.
+    static func clean(_ html: String?) -> String? {
+        guard var s = html else { return nil }
+        if let link = s.range(of: "<a ", options: .backwards), s[link.lowerBound...].contains("Last.fm") {
+            s = String(s[..<link.lowerBound])
+        }
+        s = s.replacingOccurrences(of: "<br ?/?>", with: "\n", options: .regularExpression)
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        for (entity, char) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&#34;", "\""),
+                               ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
+            s = s.replacingOccurrences(of: entity, with: char)
+        }
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
+    }
+}
+
+/// An artist's own page: their photos to swipe through (the server's, and Deezer's when it
+/// has another), the name, what the reader has of them, and the whole biography.
+struct ArtistAboutView: View {
+    let name: String
+    let coverArt: String?
+    let artistImageURL: URL?
+    let bio: String?
+    let plays: Int?
+    let albumCount: Int
+    let songCount: Int
+
+    /// Deezer's photo then TheAudioDB's, as they arrive.
+    @State private var candidates: [UIImage] = []
+    @State private var serverPhoto: UIImage?
+    /// `candidates` without the server's picture and without repeats.
+    @State private var morePhotos: [UIImage] = []
+    @State private var page = 0
+    private static let photoHeight: CGFloat = TabChrome.windowSafeTop + 420
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                TabView(selection: $page) {
+                    photoPage {
+                        ArtistImageView(coverArt: coverArt, artistImageURL: artistImageURL, fillsFrame: true,
+                                        onImage: { serverPhoto = $0; refreshGallery() })
+                    }
+                    .tag(0)
+                    ForEach(morePhotos.indices, id: \.self) { i in
+                        photoPage { Image(uiImage: morePhotos[i]).resizable().aspectRatio(contentMode: .fill) }
+                            .tag(i + 1)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: morePhotos.isEmpty ? .never : .always))
+                .frame(height: Self.photoHeight)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, Color.themeBg], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 80).allowsHitTesting(false)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(name).font(.largeTitle.bold()).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(facts).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16 + Pad.side)
+
+                if let bio {
+                    Text(bio)
+                        .font(.body)
+                        .lineSpacing(4)
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 16 + Pad.side)
+                }
+            }
+            .padding(.bottom, 120)
+        }
+        .ignoresSafeArea(edges: .top)
+        .background(Color.themeBg.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .task {
+            async let deezer = ArtistPhotos.image(for: name)
+            async let gallery = ArtistGallery.images(for: name)
+            if let photo = await deezer { candidates.insert(photo, at: 0); refreshGallery() }
+            candidates += await gallery
+            refreshGallery()
+        }
+    }
+
+    /// A fill picture is wider than its page: laid over a fixed clear frame and clipped
+    /// there, it no longer bleeds over its neighbours while swiping.
+    private func photoPage(@ViewBuilder _ content: () -> some View) -> some View {
+        Color.clear
+            .frame(maxWidth: .infinity).frame(height: Self.photoHeight)
+            .overlay { content() }
+            .clipped()
+            .contentShape(Rectangle())
+    }
+
+    /// Drops what repeats the server's picture (Navidrome often fetches it from Deezer)
+    /// or an earlier page. Waits for the server picture so a duplicate never flashes in.
+    private func refreshGallery() {
+        let hasServerPicture = coverArt != nil || artistImageURL != nil
+        if hasServerPicture && serverPhoto == nil { return }
+        var seen = [serverPhoto].compactMap { $0 }.compactMap(ImageHash.hash)
+        var kept: [UIImage] = []
+        for photo in candidates {
+            guard let h = ImageHash.hash(photo) else { continue }
+            if seen.contains(where: { ImageHash.close($0, h) }) { continue }
+            seen.append(h)
+            kept.append(photo)
+        }
+        morePhotos = kept
+    }
+
+    /// Plays · albums · songs, the parts that are known.
+    private var facts: String {
+        var parts: [String] = []
+        if let plays { parts.append(plays == 1 ? String(localized: "1 play") : String(localized: "\(plays.formatted()) plays")) }
+        if albumCount > 0 { parts.append(String(localized: "\(albumCount) albums")) }
+        if songCount > 0 { parts.append(String(localized: "\(songCount) songs")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// 8×8 grey average hash: two pictures that differ only in size or compression
+/// land within a few bits of each other.
+enum ImageHash {
+    static func hash(_ image: UIImage) -> UInt64? {
+        guard let cg = image.cgImage,
+              let ctx = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 8,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        guard let data = ctx.data else { return nil }
+        let px = (0..<64).map { Int(data.load(fromByteOffset: $0, as: UInt8.self)) }
+        let mean = px.reduce(0, +) / 64
+        return px.enumerated().reduce(UInt64(0)) { $1.element > mean ? $0 | (1 << UInt64($1.offset)) : $0 }
+    }
+
+    static func close(_ a: UInt64, _ b: UInt64) -> Bool {
+        (a ^ b).nonzeroBitCount <= 10
+    }
+}
+
+/// Up to five more photos of an artist from TheAudioDB (its public key): the portrait
+/// and the four fan-art shots. Only for an exact name match.
+enum ArtistGallery {
+    private struct Search: Decodable {
+        let artists: [[String: String?]]?
+    }
+
+    static func images(for name: String) async -> [UIImage] {
+        var parts = URLComponents(string: "https://www.theaudiodb.com/api/v1/json/123/search.php")!
+        parts.queryItems = [URLQueryItem(name: "s", value: name)]
+        guard let url = parts.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let artist = (try? JSONDecoder().decode(Search.self, from: data))?.artists?.first,
+              artist["strArtist"]??.caseInsensitiveCompare(name) == .orderedSame else { return [] }
+        let urls = ["strArtistThumb", "strArtistFanart", "strArtistFanart2", "strArtistFanart3", "strArtistFanart4"]
+            .compactMap { artist[$0] ?? nil }.compactMap(URL.init(string:))
+        return await withTaskGroup(of: (Int, UIImage?).self) { group in
+            for (i, url) in urls.enumerated() {
+                group.addTask {
+                    let key = "adb_" + SHA256.hash(data: Data(url.absoluteString.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+                    if let hit = ArtworkCache.shared.image(for: key) { return (i, hit) }
+                    guard let (data, _) = try? await URLSession.shared.data(from: url),
+                          let img = UIImage(data: data) else { return (i, nil) }
+                    ArtworkCache.shared.store(img, for: key)
+                    return (i, img)
+                }
+            }
+            var out: [(Int, UIImage)] = []
+            for await (i, img) in group { if let img { out.append((i, img)) } }
+            return out.sorted { $0.0 < $1.0 }.map(\.1)
         }
     }
 }

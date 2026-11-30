@@ -261,9 +261,23 @@ struct SettingsView: View {
                     Button("Remove", role: .destructive) { serverManager.removeServer(server) }
                 }
                 .contextMenu {
+                    if let index = serverManager.servers.firstIndex(of: server) {
+                        if index > 0 {
+                            Button("Move Up", systemImage: "arrow.up") {
+                                withAnimation { serverManager.moveServers(from: [index], to: index - 1) }
+                            }
+                        }
+                        if index < serverManager.servers.count - 1 {
+                            Button("Move Down", systemImage: "arrow.down") {
+                                withAnimation { serverManager.moveServers(from: [index], to: index + 2) }
+                            }
+                        }
+                    }
                     Button("Remove", systemImage: "trash", role: .destructive) { serverManager.removeServer(server) }
                 }
             }
+            // Order matters: the switcher lists them this way and the fallback tries them top-down (issue 31).
+            .onMove { serverManager.moveServers(from: $0, to: $1) }
 
             if serverManager.servers.count > 1 {
                 Toggle("Switch When Unreachable", isOn: $autoSwitch)
@@ -407,6 +421,13 @@ struct SettingsView: View {
                 Text("Same as Wi-Fi").tag(StreamingQuality?.none)
                 ForEach(StreamingQuality.allCases, id: \.self) { q in
                     Text(LocalizedStringKey(q.rawValue)).tag(StreamingQuality?.some(q))
+                }
+            }
+
+            // Lossless never converts, so the format only matters below it.
+            Picker("Transcode Format", selection: $appSettings.transcodeFormat) {
+                ForEach(TranscodeFormat.allCases, id: \.self) { f in
+                    Text(verbatim: f.label).tag(f)
                 }
             }
 

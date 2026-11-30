@@ -27,7 +27,7 @@ struct MacReleaseView: View {
     @State private var held: [Song]?
     @Environment(\.appAccentColor) private var accentColor
 
-    private var source: PlaybackSource { .mix(id: "radar", name: String(localized: "Radar")) }
+    private var source: PlaybackSource { .mix(id: "radar", name: release.title) }
     private var songs: [Song] {
         tracks?.compactMap { librarySong(for: $0) ?? $0.previewSong(of: release) } ?? []
     }

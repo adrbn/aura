@@ -7,5 +7,6 @@ struct AuraWidgetBundle: WidgetBundle {
         NowPlayingWidget()
         MusicLiveActivity()
         ReleaseFetchLiveActivity()
+        DownloadBatchLiveActivity()
     }
 }

@@ -53,6 +53,53 @@ extension View {
                     turned: @escaping (Double) -> Void, idle: @escaping () -> Void) -> some View {
         modifier(LyricCrown(line: line, lines: lines, turned: turned, idle: idle))
     }
+
+    /// Liquid Glass on watchOS 26; on watchOS 11 a pale, rimmed shape keeps the same
+    /// affordance without the material.
+    @ViewBuilder
+    func watchGlass<S: Shape>(in shape: S) -> some View {
+        if #available(watchOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: shape)
+        } else {
+            background {
+                shape.fill(Color.white.opacity(0.16))
+                shape.stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+            }
+        }
+    }
+
+    /// The watch's glass button styles, with a capsule of the same material on watchOS 11.
+    @ViewBuilder
+    func watchGlassButton(_ style: WatchGlassButtonStyle, tint: Color = .white) -> some View {
+        if #available(watchOS 26.0, *) {
+            switch style {
+            case .regular: buttonStyle(.glass)
+            case .prominent: buttonStyle(.glassProminent)
+            }
+        } else {
+            buttonStyle(WatchGlassFallbackButtonStyle(prominent: style == .prominent, tint: tint))
+        }
+    }
+}
+
+enum WatchGlassButtonStyle: Equatable {
+    case regular, prominent
+}
+
+private struct WatchGlassFallbackButtonStyle: ButtonStyle {
+    let prominent: Bool
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(minHeight: 32)
+            .padding(.horizontal, prominent ? 14 : 8)
+            .background(Capsule().fill(prominent ? tint : Color.white.opacity(0.16)))
+            .overlay(Capsule().stroke(Color.white.opacity(prominent ? 0 : 0.22), lineWidth: 0.5))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
 }
 
 private struct LyricCrown: ViewModifier {
@@ -96,7 +143,7 @@ struct SearchField: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .watchGlass(in: .capsule)
     }
 }
 

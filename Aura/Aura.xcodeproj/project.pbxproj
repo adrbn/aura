@@ -46,6 +46,7 @@
 		2874BA7E6F59FAE3CA2D1809 /* MusicIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000060 /* MusicIntents.swift */; };
 		287CCFB5CF7C9AF117427F7A /* ToastManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F3 /* ToastManager.swift */; };
 		29F95A1E6F129EC959200EB6 /* RadarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A002 /* RadarService.swift */; };
+		A1D15C0DD001000000000001 /* DiscoverDailyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000D001 /* DiscoverDailyService.swift */; };
 		2A26205247DC4A5946E2A737 /* PinSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = E789F4384A074A1B5C0CC509 /* PinSync.swift */; };
 		2C45DC5100FFE3F6F6ECFFF6 /* LyricsVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A005 /* LyricsVersion.swift */; };
 		303A113024F282DB52D93321 /* MusicBrainzService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCAA00020000000000000001 /* MusicBrainzService.swift */; };
@@ -282,6 +283,9 @@
 		E100000100000000000000D1 /* AudioOutputButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000D1 /* AudioOutputButton.swift */; };
 		E100000100000000000000D2 /* BufferedProgressBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000D2 /* BufferedProgressBar.swift */; };
 		E100000100000000000000D3 /* TabRootChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000D3 /* TabRootChrome.swift */; };
+		E10000010000000000000110 /* LegacyGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000110 /* LegacyGlass.swift */; };
+		E10000010000000000000111 /* LegacyGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000110 /* LegacyGlass.swift */; };
+		E10000010000000000000112 /* LegacyGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000110 /* LegacyGlass.swift */; };
 		E100000100000000000000D4 /* FolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000D4 /* FolderPicker.swift */; };
 		E100000100000000000000D5 /* SongInfoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000D5 /* SongInfoSheet.swift */; };
 		E100000100000000000000D6 /* SongCreditsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000D6 /* SongCreditsSheet.swift */; };
@@ -308,6 +312,7 @@
 		E100000100000000000000FE /* PageTint.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000FE /* PageTint.swift */; };
 		E1000001000000000000A001 /* RadarCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A001 /* RadarCatalog.swift */; };
 		E1000001000000000000A002 /* RadarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A002 /* RadarService.swift */; };
+		E1000001000000000000D001 /* DiscoverDailyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000D001 /* DiscoverDailyService.swift */; };
 		E1000001000000000000A003 /* RadarReleasesSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A003 /* RadarReleasesSection.swift */; };
 		E1000001000000000000A004 /* RadarRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A004 /* RadarRulesTests.swift */; };
 		E1000001000000000000A005 /* LyricsVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A005 /* LyricsVersion.swift */; };
@@ -347,6 +352,7 @@
 		EAD18EB0F47BC2E6F77CB899 /* MacServerPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2840376375D75F5F54A64277 /* MacServerPicker.swift */; };
 		EBA1389D873C96B20ECBC2AD /* BouncingDotsLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000F7 /* BouncingDotsLoader.swift */; };
 		EBB33AE1686A3F35A18E85CE /* RadarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A002 /* RadarService.swift */; };
+		A1D15C0DD001000000000002 /* DiscoverDailyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000D001 /* DiscoverDailyService.swift */; };
 		EBEB7A689B00639BFDCF12E6 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000050 /* DownloadManager.swift */; };
 		EE512248F159953168EFB22B /* OfflineTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76A8532DB3793B0BFB41DBF6 /* OfflineTabs.swift */; };
 		EEB81E7387698FE3B237C4D2 /* LastfmService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000009C /* LastfmService.swift */; };
@@ -583,6 +589,7 @@
 		E100000200000000000000D1 /* AudioOutputButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutputButton.swift; sourceTree = "<group>"; };
 		E100000200000000000000D2 /* BufferedProgressBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BufferedProgressBar.swift; sourceTree = "<group>"; };
 		E100000200000000000000D3 /* TabRootChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabRootChrome.swift; sourceTree = "<group>"; };
+		E10000020000000000000110 /* LegacyGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyGlass.swift; sourceTree = "<group>"; };
 		E100000200000000000000D4 /* FolderPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPicker.swift; sourceTree = "<group>"; };
 		E100000200000000000000D5 /* SongInfoSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongInfoSheet.swift; sourceTree = "<group>"; };
 		E100000200000000000000D6 /* SongCreditsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCreditsSheet.swift; sourceTree = "<group>"; };
@@ -609,6 +616,7 @@
 		E100000200000000000000FE /* PageTint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageTint.swift; sourceTree = "<group>"; };
 		E1000002000000000000A001 /* RadarCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarCatalog.swift; sourceTree = "<group>"; };
 		E1000002000000000000A002 /* RadarService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarService.swift; sourceTree = "<group>"; };
+		E1000002000000000000D001 /* DiscoverDailyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverDailyService.swift; sourceTree = "<group>"; };
 		E1000002000000000000A003 /* RadarReleasesSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarReleasesSection.swift; sourceTree = "<group>"; };
 		E1000002000000000000A004 /* RadarRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarRulesTests.swift; sourceTree = "<group>"; };
 		E1000002000000000000A005 /* LyricsVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricsVersion.swift; sourceTree = "<group>"; };
@@ -939,6 +947,7 @@
 				E100000200000000000000F9 /* FaceFraming.swift */,
 				E1000002000000000000A001 /* RadarCatalog.swift */,
 				E1000002000000000000A002 /* RadarService.swift */,
+				E1000002000000000000D001 /* DiscoverDailyService.swift */,
 				E1000002000000000000A012 /* PlaylistCovers.swift */,
 				E1000002000000000000A009 /* ReleaseFetcher.swift */,
 				E1000002000000000000B001 /* PreviewAligner.swift */,
@@ -1036,6 +1045,7 @@
 				E100000200000000000000D1 /* AudioOutputButton.swift */,
 				E100000200000000000000D2 /* BufferedProgressBar.swift */,
 				E100000200000000000000D3 /* TabRootChrome.swift */,
+				E10000020000000000000110 /* LegacyGlass.swift */,
 				E100000200000000000000F6 /* MarqueeText.swift */,
 				E100000200000000000000F7 /* BouncingDotsLoader.swift */,
 				E100000200000000000000F4 /* AlphabetIndexBar.swift */,
@@ -1488,6 +1498,7 @@
 				7C68D86E4C75132AD3BE2A57 /* LyricsTranslator.swift in Sources */,
 				62252FBEFF02B86C223B47F3 /* GeminiLyricsTranslator.swift in Sources */,
 				29F95A1E6F129EC959200EB6 /* RadarService.swift in Sources */,
+				A1D15C0DD001000000000001 /* DiscoverDailyService.swift in Sources */,
 				7EB97020E572256C6B9BC1E4 /* RadarCatalog.swift in Sources */,
 				B559A4D09D732F1DC0B8BAFD /* SoulSyncWatchlist.swift in Sources */,
 				258A937D24BFD2D0FE26B062 /* PreviewAligner.swift in Sources */,
@@ -1501,6 +1512,7 @@
 				CAC7C41023E240442EB1DED4 /* PageTint.swift in Sources */,
 				D48CE70A6D38988CAF7AD632 /* FaceFraming.swift in Sources */,
 				C573B249FFAC81277B4ECB13 /* RemoteLink.swift in Sources */,
+				E10000010000000000000111 /* LegacyGlass.swift in Sources */,
 				37288D1A997E73BE6647E98D /* AuraURL.swift in Sources */,
 				F4DFCA6D8B67546CD1643706 /* AuraTVApp.swift in Sources */,
 				9DE232355A6E8D71B5E26918 /* TVShims.swift in Sources */,
@@ -1599,6 +1611,7 @@
 				BC53C870BB1A0B5438F7E37E /* LyricsOnServer.swift in Sources */,
 				A0C5E1D20000000000000001 /* LyricsSyncView.swift in Sources */,
 				A0C5E1D20000000000000002 /* BufferedProgressBar.swift in Sources */,
+				E10000010000000000000112 /* LegacyGlass.swift in Sources */,
 				A0C5E1D20000000000000003 /* SongInfoSheet.swift in Sources */,
 				C1C5793381313E62BF02811A /* PlaylistCovers.swift in Sources */,
 				E6D21EF991F5EA4A588D4CFF /* LocalSearch.swift in Sources */,
@@ -1608,6 +1621,7 @@
 				FAA4E169C5417E5CAF16E1CD /* GeminiLyricsTranslator.swift in Sources */,
 				0AA3AF383DFB71CA7D2EED6B /* LyricsTranslationSettingsView.swift in Sources */,
 				EBB33AE1686A3F35A18E85CE /* RadarService.swift in Sources */,
+				A1D15C0DD001000000000002 /* DiscoverDailyService.swift in Sources */,
 				F61BC3BBC71CDE612D34FED8 /* RadarCatalog.swift in Sources */,
 				8C822FA98F2F275D8C714B74 /* SoulSyncWatchlist.swift in Sources */,
 				FAD4BC08256BB71A4DAA1318 /* PreviewAligner.swift in Sources */,
@@ -1736,6 +1750,7 @@
 				E100000100000000000000D1 /* AudioOutputButton.swift in Sources */,
 				E100000100000000000000D2 /* BufferedProgressBar.swift in Sources */,
 				E100000100000000000000D3 /* TabRootChrome.swift in Sources */,
+				E10000010000000000000110 /* LegacyGlass.swift in Sources */,
 				E100000100000000000000F6 /* MarqueeText.swift in Sources */,
 				E100000100000000000000F7 /* BouncingDotsLoader.swift in Sources */,
 				E100000100000000000000F4 /* AlphabetIndexBar.swift in Sources */,
@@ -1755,6 +1770,7 @@
 				E384C913F8C88AB732ED752D /* MusicEntities.swift in Sources */,
 				E1000001000000000000A001 /* RadarCatalog.swift in Sources */,
 				E1000001000000000000A002 /* RadarService.swift in Sources */,
+				E1000001000000000000D001 /* DiscoverDailyService.swift in Sources */,
 				E1000001000000000000A012 /* PlaylistCovers.swift in Sources */,
 				E1000001000000000000A003 /* RadarReleasesSection.swift in Sources */,
 				E1000001000000000000A010 /* RadarReleaseView.swift in Sources */,
@@ -1898,7 +1914,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1929,8 +1945,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.9.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).mac";
 				PRODUCT_NAME = Aura;
 				SDKROOT = macosx;
@@ -1963,7 +1979,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) APPSTORE_BUILD";
@@ -1991,7 +2007,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -2000,7 +2016,7 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				VALIDATE_PRODUCT = YES;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Release;
 		};
@@ -2024,8 +2040,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.9.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).mac";
 				PRODUCT_NAME = Aura;
 				SDKROOT = macosx;
@@ -2052,7 +2068,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -2061,7 +2077,7 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				VALIDATE_PRODUCT = YES;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = "Release-AppStore";
 		};
@@ -2072,7 +2088,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).AuraTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2102,7 +2118,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -2110,7 +2126,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Debug;
 		};
@@ -2131,14 +2147,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE)";
 				PRODUCT_NAME = Aura;
 				SDKROOT = appletvos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 3;
-				TVOS_DEPLOYMENT_TARGET = 26.0;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
 			};
 			name = Debug;
 		};
@@ -2149,7 +2165,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).AuraTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2214,7 +2230,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -2272,7 +2288,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -2304,7 +2320,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -2335,7 +2351,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -2360,7 +2376,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2387,7 +2403,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2445,7 +2461,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -2476,8 +2492,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.9.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).mac";
 				PRODUCT_NAME = Aura;
 				SDKROOT = macosx;
@@ -2503,14 +2519,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE)";
 				PRODUCT_NAME = Aura;
 				SDKROOT = appletvos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 3;
-				TVOS_DEPLOYMENT_TARGET = 26.0;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -2532,7 +2548,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.10.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE)";
 				PRODUCT_NAME = Aura;
 				SDKROOT = appletvos;
@@ -2540,7 +2556,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 3;
-				TVOS_DEPLOYMENT_TARGET = 26.0;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = "Release-AppStore";
@@ -2552,7 +2568,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(AURA_BUNDLE_BASE).AuraTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

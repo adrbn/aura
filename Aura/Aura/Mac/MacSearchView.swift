@@ -213,14 +213,20 @@ struct MacSearchView: View {
     private var matchingMixes: [Mix] {
         let typed = SongQuery.fold(trimmed)
         guard typed.count >= 2 else { return [] }
-        var mixes = MixGenerator.shared.mixes
+        var mixes = MixGenerator.shared.mixes.filter { $0.id != "discover_daily" }
         if AppSettings.shared.radarEnabled {
             mixes.insert(RadarService.shared.current?.mix ?? Radar.emptyMix, at: 0)
+        }
+        if let daily = DiscoverDailyService.shared.current, !daily.songs.isEmpty {
+            mixes.insert(daily.mix, at: min(1, mixes.count))
         }
         return CoverArtists.distinctLeads(mixes).filter { mix in
             var names = [mix.title]
             if mix.kind == .radar {
                 names += [String(localized: "New releases"), "release radar", "nouveautés", "sorties"]
+            }
+            if mix.kind == .discoverDaily {
+                names += [String(localized: "Daily discoveries"), "discover"]
             }
             return names.contains { name in
                 let folded = SongQuery.fold(name)

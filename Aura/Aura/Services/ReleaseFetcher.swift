@@ -630,6 +630,18 @@ final class ReleaseFetcher {
 
 extension ReleaseFetch {
     /// The step it's at, in a few words.
+    /// Where it's at in a word, for a button or a row with no room for the headline.
+    var shortStatus: String {
+        switch stage {
+        case .searching: return String(localized: "Searching…")
+        case .downloading where progress > 0:
+            return "\(String(localized: "Downloading…")) \(progress.formatted(.percent.precision(.fractionLength(0))))"
+        case .downloading: return String(localized: "Downloading…")
+        case .importing: return String(localized: "Adding…")
+        default: return headline
+        }
+    }
+
     var headline: String {
         switch stage {
         case .searching:

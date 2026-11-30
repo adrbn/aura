@@ -29,6 +29,10 @@ final class ServerManager {
     private var consecutiveFailures = 0
     /// Number of failures required before auto-switching to offline
     private let autoOfflineThreshold = 3
+    /// How long the server has to stay out of reach before offline mode takes over.
+    private let outageBeforeOffline: TimeInterval = 15
+    private var firstFailureDate: Date?
+    private var outageRecheck: Task<Void, Never>?
     /// Timestamp when user manually went online — suppresses auto-offline for a grace period
     private var manualOnlineDate: Date?
 
@@ -46,7 +50,7 @@ final class ServerManager {
     private var pathKnown = false
     /// How long the network has to stay gone, while the app is in use, before offline mode
     /// takes over — long enough that a tunnel or a lift doesn't flip the whole app.
-    private let lostNetworkGrace: TimeInterval = 10
+    private let lostNetworkGrace: TimeInterval = 15
     private var lostNetworkTask: Task<Void, Never>?
 
     /// Polling interval grows exponentially while server is unreachable: 30s → 60s → 120s → 300s (max)
@@ -108,6 +112,11 @@ final class ServerManager {
             currentServer = server
             saveCurrentServer()
         }
+    }
+
+    func moveServers(from source: IndexSet, to destination: Int) {
+        servers.move(fromOffsets: source, toOffset: destination)
+        saveServers()
     }
 
     @MainActor
@@ -272,7 +281,22 @@ final class ServerManager {
         if let manualDate = manualOnlineDate, Date().timeIntervalSince(manualDate) < manualOnlineGracePeriod {
             return
         }
+        if consecutiveFailures == 1 { firstFailureDate = Date() }
+        // A network switch (Wi-Fi taking over, a VPN reconnecting) fails a few pings in a
+        // few seconds; offline mode then rebuilt the tabs and closed the page the user was
+        // on. Only an outage that lasts switches it.
         guard consecutiveFailures >= autoOfflineThreshold else { return }
+        let waited = Date().timeIntervalSince(firstFailureDate ?? .distantPast)
+        guard waited >= outageBeforeOffline else {
+            // Asked again once the outage has lasted, so a real one still switches.
+            outageRecheck?.cancel()
+            outageRecheck = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds((self?.outageBeforeOffline ?? 15) - waited))
+                guard !Task.isCancelled else { return }
+                await self?.testConnection()
+            }
+            return
+        }
         goOfflineAutomatically(announce: true)
     }
 
@@ -392,7 +416,7 @@ final class ServerManager {
     private func goOfflineIfNetworkStaysLost() {
         lostNetworkTask?.cancel()
         lostNetworkTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(self?.lostNetworkGrace ?? 10))
+            try? await Task.sleep(for: .seconds(self?.lostNetworkGrace ?? 15))
             guard let self, !Task.isCancelled, !self.hasNetwork else { return }
             if let manualDate = self.manualOnlineDate,
                Date().timeIntervalSince(manualDate) < self.manualOnlineGracePeriod { return }

@@ -90,7 +90,11 @@ struct OnboardingView: View {
                     }
                     .offset(x: pageX)
                     .frame(width: width, alignment: .leading)
+                    // Takes what the buttons leave, so a tall page can never push them off the screen.
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .clipped()
                     bottomControls
+                        .layoutPriority(1)
                 }
 
             }
@@ -291,8 +295,9 @@ struct OnboardingView: View {
     private enum Field: Hashable { case url, username, password, name }
 
     private var serverSetupPage: some View {
-        // Scrolls, so the last field stays reachable once the keyboard and the Connect button
-        // have taken the bottom half of the screen.
+        // Scrolls while typing, so the field being filled stays above the keyboard on a short
+        // screen (an iPhone SE, an iPad mini), where the keyboard covered the password.
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 OnboardingTitle(key: "Connect *your* server")
@@ -367,7 +372,12 @@ struct OnboardingView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .scrollDisabled(true)
+        .scrollDisabled(focused == nil)
+        .onChange(of: focused) { _, field in
+            guard let field else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(field, anchor: .center) }
+        }
+        }
     }
 
     private var divider: some View {
@@ -394,6 +404,7 @@ struct OnboardingView: View {
         .padding(.trailing, 8)
         .contentShape(Rectangle())
         .onTapGesture { focused = field }
+        .id(field)
     }
 
     private func submit(from field: Field) {

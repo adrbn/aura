@@ -246,7 +246,7 @@ struct MacDownloadNotice: View {
         }
         .padding(.horizontal, 16)
         .frame(width: 300, height: 46)
-        .glassEffect(.regular, in: Capsule())
+        .auraGlass(in: Capsule())
         .transition(.move(edge: .trailing).combined(with: .opacity))
     }
 }

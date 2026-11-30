@@ -4,6 +4,7 @@ import SwiftUI
 struct TVHomeView: View {
     @State private var serverManager = ServerManager.shared
     @State private var generator = MixGenerator.shared
+    @State private var discoverDailyService = DiscoverDailyService.shared
     @State private var player = AudioPlayer.shared
 
     @State private var recent: [Album] = []
@@ -35,7 +36,11 @@ struct TVHomeView: View {
             .animation(.easeOut(duration: 0.5), value: generator.mixes.isEmpty)
         }
         .scrollClipDisabled()
-        .task { await load() }
+        .task {
+            async let data: Void = load()
+            async let daily: Void = discoverDailyService.refreshIfNeeded()
+            _ = await (data, daily)
+        }
     }
 
     private var madeForYou: some View {
@@ -69,9 +74,14 @@ struct TVHomeView: View {
 
     /// Nonstop first, as on the phone, once the mixes are there to stand beside it.
     private var shelf: [Mix] {
-        guard !generator.mixes.isEmpty else { return [] }
+        let daily = discoverDailyService.current
+        let generated = generator.mixes.filter { $0.id != "discover_daily" }
+        guard !generated.isEmpty || (daily?.songs.isEmpty == false) else { return [] }
         let nonstop = Mix(id: Self.nonstopId, title: AudioPlayer.nonstopName, subtitle: "", songs: starred.song ?? [])
-        return CoverArtists.distinctLeads([nonstop] + generator.mixes)
+        var mixes = [nonstop]
+        if let daily, !daily.songs.isEmpty { mixes.append(daily.mix) }
+        mixes += generated
+        return CoverArtists.distinctLeads(mixes)
     }
 
     private static let nonstopId = "aura.nonstop"

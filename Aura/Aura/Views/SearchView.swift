@@ -61,6 +61,7 @@ struct SearchView: View {
                 .tabRootCanvas()
                 .toolbar(.hidden, for: .navigationBar)
                 .searchDestinations()
+                .opensLinks($path)
         }
         .onReceive(NotificationCenter.default.publisher(for: .searchTabReselected)) { _ in
             query = ""
@@ -273,6 +274,18 @@ struct SearchResultsContainer: View {
         let finds = DeezerFinds(query: q, songs: found.songs, albums: found.albums, library: results)
         RadarService.shared.remember(finds.releases + finds.songs.map(\.release))
         deezer = finds
+        // Each album's songs, matched as its page matches them, say what the library lacks:
+        // the search's own album names miss most of them, and track counts mislead.
+        for release in finds.releases where release.type != "single" {
+            guard !Task.isCancelled, deezer.query == q else { return }
+            guard let count = await RadarService.shared.missingCount(release), deezer.query == q else { continue }
+            if count > 0 {
+                deezer.missing[release.id] = count
+            } else {
+                deezer.missing[release.id] = nil
+                deezer.releases.removeAll { $0.id == release.id }
+            }
+        }
     }
 
     // MARK: Recently searched (history with thumbnails)
@@ -476,15 +489,21 @@ struct SearchResultsContainer: View {
     private var matchingMixes: [Mix] {
         let typed = SongQuery.fold(trimmedQuery)
         guard typed.count >= 2 else { return [] }
-        var mixes = MixGenerator.shared.mixes
+        var mixes = MixGenerator.shared.mixes.filter { $0.id != "discover_daily" }
         if appSettings.radarEnabled {
             mixes.insert(RadarService.shared.current?.mix ?? Radar.emptyMix, at: 0)
+        }
+        if let daily = DiscoverDailyService.shared.current, !daily.songs.isEmpty {
+            mixes.insert(daily.mix, at: min(1, mixes.count))
         }
         // The shelf's covers, as Home draws them.
         return CoverArtists.distinctLeads(mixes).filter { mix in
             var names = [mix.title]
             if mix.kind == .radar {
                 names += [String(localized: "New releases"), "release radar", "nouveautés", "sorties"]
+            }
+            if mix.kind == .discoverDaily {
+                names += [String(localized: "Daily discoveries"), "discover"]
             }
             return names.contains { name in
                 let folded = SongQuery.fold(name)

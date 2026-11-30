@@ -181,9 +181,12 @@ struct MacHomeView: View {
     }
 
     private var mixesShelf: some View {
-        MacShelf(title: "Made For You",
-                 subtitle: "Built from what you've been listening to",
-                 items: CoverArtists.distinctLeads(generator.mixes)) { mix in
+        let daily = DiscoverDailyService.shared.current
+        var mixes = generator.mixes.filter { $0.id != "discover_daily" }
+        if let daily, !daily.songs.isEmpty { mixes.insert(daily.mix, at: 0) }
+        return MacShelf(title: "Made For You",
+                        subtitle: "Built from what you've been listening to",
+                        items: CoverArtists.distinctLeads(mixes)) { mix in
             NavigationLink(value: mix) {
                 MacPlayableCard(
                     coverArt: nil,

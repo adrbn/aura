@@ -11,7 +11,7 @@ struct OfflineHomeView: View {
     @Environment(\.appAccentColor) private var accentColor
     @State private var library = OfflineLibrary.shared
     @State private var appSettings = AppSettings.shared
-    @State private var navPath: [OfflineRoute] = []
+    @State private var navPath = NavigationPath()
 
     /// Section titles, as online: they name a row, they don't shout over it.
     private static let sectionFont = Font.title3.weight(.semibold)
@@ -70,6 +70,7 @@ struct OfflineHomeView: View {
             .tabRootCanvas(grid: true)
             .toolbar(.hidden, for: .navigationBar)
             .offlineDestinations()
+            .opensLinks($navPath, offline: true)
         }
         .onAppear {
             library.refresh()
@@ -82,7 +83,7 @@ struct OfflineHomeView: View {
     private func consumePendingMix() {
         guard let id = player.pendingMixId else { return }
         player.pendingMixId = nil
-        navPath.append(.mix(id))
+        navPath.append(OfflineRoute.mix(id))
     }
 
     @ViewBuilder
@@ -234,6 +235,7 @@ struct OfflineSearchView: View {
     @Environment(AudioPlayer.self) private var player
     @State private var library = OfflineLibrary.shared
     @State private var query = ""
+    @State private var navPath = NavigationPath()
     @State private var scrollY: CGFloat = 0
 
     private static let sectionLimit = 6
@@ -247,7 +249,7 @@ struct OfflineSearchView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navPath) {
             List {
                 TabTitleRow("search").clearRow()
                 SearchFieldBar(text: $query, prompt: "Songs, Artists, Albums on This iPhone")
@@ -267,6 +269,7 @@ struct OfflineSearchView: View {
             .scrollDismissesKeyboard(.immediately)
             .tabRootGlass(scrollY: $scrollY)
             .offlineDestinations()
+            .opensLinks($navPath, offline: true)
         }
         .onAppear { library.refresh() }
     }

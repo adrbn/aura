@@ -151,30 +151,19 @@ struct PlaylistsView: View {
     @ViewBuilder private var playlistsActions: some View {
         HStack(spacing: 14) {
             if isSelecting {
+                // Photos' pair: select or clear everything, and leave. Pin and Delete wait
+                // in the bar above the player.
+                let allSelected = !playlists.isEmpty && selectedPlaylistIds.count == playlists.count
+                Button(allSelected ? "Deselect All" : "Select All") {
+                    selectedPlaylistIds = allSelected ? [] : Set(playlists.map(\.id))
+                }
                 Button("Cancel") {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                         isSelecting = false
                         selectedPlaylistIds.removeAll()
                     }
                 }
-                Menu {
-                    Button {
-                        Task { await findAndSelectDuplicates() }
-                    } label: {
-                        Label(isFindingDuplicates ? "Scanning..." : "Select Duplicates", systemImage: "doc.on.doc")
-                    }
-                    .disabled(isFindingDuplicates)
-                    Button { selectedPlaylistIds = Set(playlists.map { $0.id }) } label: {
-                        Label("Select All", systemImage: "checkmark.circle.fill")
-                    }
-                    Button { selectedPlaylistIds.removeAll() } label: {
-                        Label("Deselect All", systemImage: "circle")
-                    }
-                } label: {
-                    if isFindingDuplicates { ProgressView() } else { Image(systemName: "checklist") }
-                }
-                // Pin/Delete now live in the floating bottom bar so they're reachable
-                // without scrolling back up to the title.
+                .fontWeight(.semibold)
             } else {
                 // Beside the menu rather than at the end of the filters, where the chips
                 // scrolled under it. Both in the secondary colour, as Library's options
@@ -212,6 +201,12 @@ struct PlaylistsView: View {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { isSelecting = true }
                         } label: {
                             Label("Select", systemImage: "checkmark.circle")
+                        }
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { isSelecting = true }
+                            Task { await findAndSelectDuplicates() }
+                        } label: {
+                            Label("Select Duplicates", systemImage: "doc.on.doc")
                         }
                     }
                     Divider()
@@ -330,42 +325,6 @@ struct PlaylistsView: View {
                 }
                 }
 
-                // Floating selection bar — Pin/Delete stay reachable no matter how far
-                // you've scrolled (mirrors the Photos multi-select toolbar).
-                if isSelecting {
-                    HStack(spacing: 24) {
-                        Text(selectedPlaylistIds.isEmpty ? "Select playlists"
-                                                         : "\(selectedPlaylistIds.count) selected")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(selectedPlaylistIds.isEmpty ? .secondary : .primary)
-                        Spacer()
-                        Button { pinSelectedPlaylists() } label: {
-                            VStack(spacing: 2) {
-                                Image(systemName: "pin.fill").font(.body)
-                                Text("Pin").font(.caption2)
-                            }
-                            .foregroundStyle(selectedPlaylistIds.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(accentColor))
-                        }
-                        .disabled(selectedPlaylistIds.isEmpty)
-                        Button {
-                            if selectedPlaylistIds.isEmpty { return }
-                            showDeleteConfirmation = true
-                        } label: {
-                            VStack(spacing: 2) {
-                                Image(systemName: "trash.fill").font(.body)
-                                Text("Delete").font(.caption2)
-                            }
-                            .foregroundStyle(selectedPlaylistIds.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.red))
-                        }
-                        .disabled(selectedPlaylistIds.isEmpty)
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 20)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
             }
             .tabRootGlass(scrollY: $scrollY)
             .refreshable { await refreshTabContent { await loadPlaylists() } }
@@ -407,6 +366,7 @@ struct PlaylistsView: View {
             .navigationDestination(for: RadioNavLink.self) { _ in
                 RadioPlaylistView()
             }
+            .opensLinks($navPath, offline: offline)
             .onChange(of: player.isShowingRadioPlaylist) { _, newValue in
                 if newValue {
                     player.isShowingRadioPlaylist = false
@@ -414,6 +374,10 @@ struct PlaylistsView: View {
                     pushRadio()
                 }
             }
+            // Pin and Delete ride above the mini player and whatever stands over it, drawn
+            // by ContentView's bottom stack, so nothing ever covers them.
+            .onChange(of: selectionSignature, initial: true) { publishSelection() }
+            .onDisappear { BottomChrome.shared.selection = nil }
             .sheet(isPresented: $showReorderPinned) {
                 ReorderPinnedView(playlists: playlists)
             }
@@ -763,6 +727,21 @@ struct PlaylistsView: View {
         // Re-add to local list
         playlists.append(contentsOf: recentlyDeletedPlaylists)
         recentlyDeletedPlaylists = []
+    }
+
+    private var selectionSignature: [Int] {
+        [isSelecting ? 1 : 0, selectedPlaylistIds.count, isFindingDuplicates ? 1 : 0]
+    }
+
+    private func publishSelection() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            BottomChrome.shared.selection = isSelecting ? SelectionActions(
+                count: selectedPlaylistIds.count,
+                scanning: isFindingDuplicates,
+                pin: { pinSelectedPlaylists() },
+                delete: { if !selectedPlaylistIds.isEmpty { showDeleteConfirmation = true } }
+            ) : nil
+        }
     }
 
     private func pinSelectedPlaylists() {

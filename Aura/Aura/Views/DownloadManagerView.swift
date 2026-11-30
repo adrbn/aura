@@ -15,6 +15,9 @@ struct DownloadManagerView: View {
     @State private var addingToPlaylist: Song?
     @State private var freeBytes: Int64 = 0
     @State private var capacityBytes: Int64 = 0
+    /// Select mode (issue 31): tap rows to pick them, then delete them in one go.
+    @State private var selecting = false
+    @State private var selected: Set<String> = []
 
     // MARK: - Shared state
 
@@ -149,10 +152,39 @@ struct DownloadManagerView: View {
         .task(id: dm.downloadedSongs.count) { refreshStorage() }
         .sheet(item: $addingToPlaylist) { AddToPlaylistView(song: $0) }
         .toolbar {
-            if !dm.downloadedSongs.isEmpty || !dm.queueItems.isEmpty || dm.hasPaused {
+            if selecting {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(selected.count == filteredDownloads.count ? "Deselect All" : "Select All") {
+                        selected = selected.count == filteredDownloads.count ? [] : Set(filteredDownloads.map(\.id))
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { withAnimation(.snappy) { selecting = false; selected = [] } }.fontWeight(.semibold)
+                }
+            } else if !dm.downloadedSongs.isEmpty || !dm.queueItems.isEmpty || dm.hasPaused {
                 ToolbarItem(placement: .topBarTrailing) { overflowMenu }
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if selecting && !selected.isEmpty {
+                Button(role: .destructive) {
+                    withAnimation(.snappy) {
+                        selected.forEach { dm.deleteSong($0) }
+                        selected = []
+                        selecting = false
+                    }
+                } label: {
+                    Label { Text("Delete") + Text(verbatim: " (\(selected.count))") } icon: { Image(systemName: "trash") }
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(Color.red, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 20).padding(.bottom, 8)
+            }
+        }
+        .onChange(of: dm.downloadedSongs.count) { selected.formIntersection(dm.downloadedSongs.map(\.id)) }
     }
 
     private var overflowMenu: some View {
@@ -171,6 +203,7 @@ struct DownloadManagerView: View {
             }
             if !dm.downloadedSongs.isEmpty {
                 Divider()
+                Button { withAnimation(.snappy) { selecting = true } } label: { Label("Select", systemImage: "checkmark.circle") }
                 Button("Play All") { playAll() }
                 Button("Shuffle All") { playAll(shuffled: true) }
             }
@@ -190,7 +223,7 @@ struct DownloadManagerView: View {
                     .font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(accentColor)
                     .frame(width: 80, height: 80)
-                    .glassEffect(.regular.tint(accentColor.opacity(0.18)), in: Circle())
+                    .auraGlass(in: Circle(), tint: accentColor.opacity(0.18))
             }
             VStack(spacing: 6) {
                 Text("No Downloads").font(.title3.weight(.semibold))
@@ -315,11 +348,18 @@ struct DownloadManagerView: View {
 
     private func downloadedSongRow(_ downloaded: DownloadedSong, cover: CGFloat, queue: [Song]) -> some View {
         Button {
-            if let idx = queue.firstIndex(where: { $0.id == downloaded.song.id }) {
+            if selecting {
+                if selected.remove(downloaded.id) == nil { selected.insert(downloaded.id) }
+            } else if let idx = queue.firstIndex(where: { $0.id == downloaded.song.id }) {
                 player.playSong(downloaded.song, fromQueue: queue, startIndex: idx, source: .songs)
             }
         } label: {
             HStack(spacing: 12) {
+                if selecting {
+                    Image(systemName: selected.contains(downloaded.id) ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(selected.contains(downloaded.id) ? accentColor : .secondary)
+                }
                 CoverArtImage(coverArt: downloaded.song.coverArt, size: cover, cornerRadius: cover > 48 ? 8 : 6,
                               fallbackCoverArt: downloaded.song.albumId)
                 VStack(alignment: .leading, spacing: 3) {

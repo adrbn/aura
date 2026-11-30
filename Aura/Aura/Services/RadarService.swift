@@ -235,6 +235,16 @@ final class RadarService {
 
     /// Every song of a release the server has, whatever album it's filed under and whenever
     /// it came in — for its page to tell them from those still to get.
+    /// How many of a release's songs the library lacks, matched as its page matches them —
+    /// so a count in search is the one its Get button says. Nil when Deezer can't be reached
+    /// or the library holds none of it.
+    func missingCount(_ release: RadarRelease) async -> Int? {
+        guard let tracks = await tracks(of: release) else { return nil }
+        let owned = await held(release)
+        guard !owned.isEmpty else { return nil }
+        return tracks.filter { track in !owned.contains { RadarRules.sameTitle($0.title, track.title) } }.count
+    }
+
     func held(_ release: RadarRelease) async -> [Song] {
         guard let server = ServerManager.shared.currentServer else { return current?.inLibrary[release.id] ?? [] }
         let found = await Self.find(release, among: await Self.albums(of: release, server: server),

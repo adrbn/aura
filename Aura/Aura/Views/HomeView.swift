@@ -59,6 +59,7 @@ struct HomeView: View {
     @State private var appSettings = AppSettings.shared
     @State private var mixGenerator = MixGenerator.shared
     @State private var radarService = RadarService.shared
+    @State private var discoverDailyService = DiscoverDailyService.shared
     @State private var navPath = NavigationPath()
     @State private var songCount: Int = 0
     @State private var albumCount: Int = 0
@@ -135,6 +136,7 @@ struct HomeView: View {
             .navigationDestination(for: Artist.self) { ArtistDetailView(artistId: $0.id, artistName: $0.name, coverArt: $0.coverArt) }
             .navigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id) }
             .navigationDestination(for: Mix.self) { MixDetailView(mix: $0) }
+            .opensLinks($navPath)
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .albumList(let title, let listType):
@@ -196,9 +198,11 @@ struct HomeView: View {
             // concurrently with the main data load.
             async let mixRefresh: Void = mixGenerator.generateIfNeeded()
             async let radarRefresh: Void = radarService.refreshIfNeeded()
+            async let dailyRefresh: Void = discoverDailyService.refreshIfNeeded()
             await loadData()
             await mixRefresh
             await radarRefresh
+            await dailyRefresh
         }
         .onChange(of: serverManager.currentServer?.id) { _, newId in
             // Server switched: clear the previous server's content immediately, then show
@@ -217,6 +221,7 @@ struct HomeView: View {
                 await loadData(force: true)
                 await mixGenerator.generateIfNeeded()
                 await radarService.refreshIfNeeded()
+                await discoverDailyService.refreshIfNeeded()
             }
         }
     }
@@ -235,15 +240,10 @@ struct HomeView: View {
                 // The title is drawn outside the Menu, which only lies over it, clear. The
                 // menu's closing animation redraws its own label in the old frame for a second
                 // or two, so a new name used to slide in clipped ("rome" of "Navidrome Demo").
-                HStack(spacing: 8) {
-                    Text(homeTitle)
-                        .auraDisplay(Pad.titleSize)
-                        .dynamicTypeSize(Pad.titleType)
-                        .foregroundStyle(.primary)
-                    Image(systemName: "chevron.down")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
+                Text(homeTitle)
+                    .auraDisplay(Pad.titleSize)
+                    .dynamicTypeSize(Pad.titleType)
+                    .foregroundStyle(.primary)
                 .animation(nil, value: homeTitle)
                 .overlay {
                     Menu {
@@ -414,15 +414,20 @@ struct HomeView: View {
 
     // MARK: - Made For You (auto-mixes)
 
-    /// The generated mixes, led by the radar once it has found something — no two covers on
-    /// the same artist's face.
+    /// The generated mixes, led by the radar and Discover Daily once they have something — no
+    /// two covers on the same artist's face.
     private var shelf: [Mix] {
         let nonstop = Mix(id: Self.nonstopId, title: AudioPlayer.nonstopName, subtitle: "", songs: starredSongs)
-        let mixes = [nonstop] + mixGenerator.mixes
-        guard appSettings.radarEnabled, let radar = radarService.current, !radar.releases.isEmpty else {
-            return CoverArtists.distinctLeads(mixes)
+        let rest = mixGenerator.mixes.filter { $0.id != "discover_daily" }
+        var mixes = [nonstop]
+        if appSettings.radarEnabled, let radar = radarService.current, !radar.releases.isEmpty {
+            mixes.append(radar.mix)
         }
-        return CoverArtists.distinctLeads([nonstop, radar.mix] + mixGenerator.mixes)
+        if let daily = discoverDailyService.current, !daily.songs.isEmpty {
+            mixes.append(daily.mix)
+        }
+        mixes += rest
+        return CoverArtists.distinctLeads(mixes)
     }
 
     /// Nonstop sits on the shelf as a mix, its cover led by an artist you like, but plays

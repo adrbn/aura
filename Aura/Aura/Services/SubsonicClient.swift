@@ -303,6 +303,13 @@ actor SubsonicClient {
         return try decodeSubsonic(data: data, key: "artistInfo2", as: ArtistInfo2Container.self)
     }
 
+    func getAlbumInfo2(server: ServerConfig, id: String) async throws -> AlbumInfo {
+        guard let url = buildURL(server: server, endpoint: "getAlbumInfo2", params: ["id": id])
+        else { throw SubsonicClientError.invalidURL }
+        let data = try await fetchData(from: url)
+        return try decodeSubsonic(data: data, key: "albumInfo", as: AlbumInfo.self)
+    }
+
     func getGenres(server: ServerConfig) async throws -> [GenreEntry] {
         guard let url = buildURL(server: server, endpoint: "getGenres") else {
             throw SubsonicClientError.invalidURL
@@ -616,7 +623,7 @@ extension SubsonicClient {
             // iOS can't decode the file at all, so the server converts it at every quality,
             // Lossless included — sent raw, a WMA or an APE was a song that never started.
             let br = quality.bitRate ?? 320
-            urlString += "&format=mp3&maxBitRate=\(br)"
+            urlString += "&format=\(TranscodeFormat.current.rawValue)&maxBitRate=\(br)"
         } else if isLossy {
             // mp3, m4a, aac — never downsample
         } else {
@@ -625,9 +632,9 @@ extension SubsonicClient {
                 // Stream original — format=raw avoids server's default OGG transcoding
                 urlString += "&format=raw"
             } else {
-                // Transcode to MP3 at the selected quality
+                // Transcode at the selected quality, to MP3 or AAC
                 let br = quality.bitRate ?? 320
-                urlString += "&format=mp3&maxBitRate=\(br)"
+                urlString += "&format=\(TranscodeFormat.current.rawValue)&maxBitRate=\(br)"
             }
         }
 

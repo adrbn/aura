@@ -59,13 +59,28 @@ enum TabChrome {
 final class BottomChrome {
     static let shared = BottomChrome()
     var cardInset: CGFloat = 0
+    /// A page's multi-selection actions, shown above the mini player while it selects.
+    var selection: SelectionActions?
+    /// The bottom safe area a tab's own content sees, and the window's own bottom inset.
+    /// The old fixed 57-point gap guessed at the bar's height and put the mini player on
+    /// top of it on short phones, where the bar takes more. Both are read from geometry:
+    /// a window has no insets yet at launch, so UIKit's key window is not a safe source.
+    var tabBottomInset: CGFloat?
+    var windowBottomInset: CGFloat?
+    var tabBarHeight: CGFloat {
+        guard let tab = tabBottomInset, let window = windowBottomInset else { return 49 }
+        let bar = tab - window
+        return bar > 0 ? bar : 49
+    }
     /// An iPad keeps its tabs at the top: the bottom holds only the mini player, drawn larger.
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
 }
 
 /// Covers, circles and grid cells on an iPad: the phone's sizes, a third larger.
 enum Pad {
-    static let scale: CGFloat = BottomChrome.isPad ? 1.3 : 1
+    /// Covers and rows grow on an iPad and shrink a little on a 375-pt phone (SE, mini, issue 28).
+    static let scale: CGFloat = BottomChrome.isPad ? 1.3
+        : min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) < 390 ? 0.9 : 1
     /// A tab title's room above and below: on an iPad it clears the tab bar floating at the top.
     static let titleTop: CGFloat = BottomChrome.isPad ? 64 : 4
     static let titleBottom: CGFloat = BottomChrome.isPad ? 24 : 8
@@ -191,6 +206,37 @@ extension View {
     /// `List(data)`, a grouped settings list, a scroll view of cards.
     func endsAboveBottomChrome(_ height: CGFloat = 80) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) { ListEndSpacer(height: height) }
+    }
+
+    /// Reports the bottom inset of a tab root, which includes the tab bar as well as the
+    /// home indicator. Anything floating over the tabs can then clear the real bar instead
+    /// of a guessed height. Put on the root of a tab's content, before its own safe-area
+    /// modifiers; a reader outside the TabView would only see the window's inset.
+    func readsTabBottomInset() -> some View {
+        modifier(TabBottomInsetReader())
+    }
+
+    /// Reads the window's own bottom inset, to take away from the tab's reading.
+    func readsWindowBottomInset() -> some View {
+        modifier(WindowBottomInsetReader())
+    }
+}
+
+private struct TabBottomInsetReader: ViewModifier {
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
+            guard BottomChrome.shared.tabBottomInset.map({ abs($0 - inset) > 0.5 }) ?? true else { return }
+            BottomChrome.shared.tabBottomInset = inset
+        }
+    }
+}
+
+private struct WindowBottomInsetReader: ViewModifier {
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
+            guard BottomChrome.shared.windowBottomInset.map({ abs($0 - inset) > 0.5 }) ?? true else { return }
+            BottomChrome.shared.windowBottomInset = inset
+        }
     }
 }
 
@@ -399,7 +445,7 @@ struct SearchFieldBar: View {
             }
             .padding(.horizontal, 12)
             .frame(height: height)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12))
+            .auraGlass(in: RoundedRectangle(cornerRadius: 12))
             // Only the text itself used to take a tap: the magnifier, the padding and every
             // gap between them were dead, so aiming at the box could leave the keyboard shut.
             // The whole box is one target, focused or not, and it clears 44pt tall.
@@ -416,7 +462,7 @@ struct SearchFieldBar: View {
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary)
                         .frame(width: height, height: height)
-                        .glassEffect(.regular.interactive(), in: Circle())
+                        .auraGlass(in: Circle(), interactive: true)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -451,5 +497,63 @@ extension View {
         scrollContentBackground(.hidden)
             .background(Color.themeBg)
             .presentationBackground(Color.themeBg)
+            .auraSettleTopBar()
+    }
+}
+
+/// What a selecting page offers on its selection.
+struct SelectionActions {
+    let count: Int
+    var scanning = false
+    let pin: () -> Void
+    let delete: () -> Void
+}
+
+/// The selection's actions: a narrow light capsule, unlike the dark full-width player
+/// under it, with the count and two round buttons.
+struct SelectionBar: View {
+    let actions: SelectionActions
+    @Environment(\.appAccentColor) private var accentColor
+
+    var body: some View {
+        let empty = actions.count == 0
+        HStack(spacing: 14) {
+            Group {
+                if actions.scanning {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Scanning...") }
+                } else if empty {
+                    Text("Select playlists")
+                } else {
+                    Text("\(actions.count) selected").contentTransition(.numericText())
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(empty && !actions.scanning ? .secondary : .primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.leading, 6)
+
+            button("pin.fill", "Pin", tint: accentColor, action: actions.pin)
+            button("trash.fill", "Delete", tint: .red, action: actions.delete)
+        }
+        .padding(6)
+        .background(Capsule().fill(Color(.tertiarySystemBackground)))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+        .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+        .disabled(empty)
+        .animation(.snappy, value: actions.count)
+    }
+
+    private func button(_ icon: String, _ label: LocalizedStringKey, tint: Color,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(actions.count == 0 ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.white))
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(actions.count == 0 ? AnyShapeStyle(.quaternary) : AnyShapeStyle(tint)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
     }
 }

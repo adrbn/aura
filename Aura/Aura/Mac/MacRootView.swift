@@ -449,7 +449,7 @@ struct MacSearchBar: View {
         .frame(maxWidth: 440)
         // Glass, as on the phone: what scrolls under it is blurred out of the way of the
         // words rather than read through an 8% tint.
-        .glassEffect(.regular.interactive(), in: Capsule())
+        .auraGlass(in: Capsule(), interactive: true)
         .overlay(
             Capsule().strokeBorder(searching ? Color.appAccent.opacity(0.85) : .primary.opacity(0.07),
                                    lineWidth: searching ? 1.5 : 1)

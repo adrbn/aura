@@ -78,7 +78,7 @@ struct OfflineLibraryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var appSettings = AppSettings.shared
     @State private var library = OfflineLibrary.shared
-    @State private var navPath: [OfflineRoute] = []
+    @State private var navPath = NavigationPath()
     @State private var scrollY: CGFloat = 0
 
     /// The enabled categories that open something offline, each once.
@@ -128,6 +128,7 @@ struct OfflineLibraryView: View {
             .scrollIndicators(.hidden)
             .tabRootGlass(scrollY: $scrollY)
             .offlineDestinations()
+            .opensLinks($navPath, offline: true)
         }
         .onAppear {
             library.refresh()
@@ -136,9 +137,6 @@ struct OfflineLibraryView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { library.refresh() }
         }
-        .onChange(of: player.pendingArtistId) { _, _ in consumePending() }
-        .onChange(of: player.pendingAlbumId) { _, _ in consumePending() }
-        .onChange(of: player.pendingGenreName) { _, _ in consumePending() }
         .onChange(of: player.pendingFavoritesOpen) { _, _ in consumePending() }
     }
 
@@ -155,24 +153,12 @@ struct OfflineLibraryView: View {
         }
     }
 
-    /// Now Playing's links — the album, the artist, the genre, the favourites — opened
-    /// here. Each is read live and cleared before the push, so it can't open twice.
+    /// Now Playing's favourites link, opened here. Its artist, album and genre links open
+    /// in the tab on screen (`opensLinks`).
     private func consumePending() {
-        if let id = player.pendingArtistId {
-            player.pendingArtistId = nil
-            navPath.append(.artist(id))
-        }
-        if let id = player.pendingAlbumId {
-            player.pendingAlbumId = nil
-            navPath.append(.album(id))
-        }
-        if let name = player.pendingGenreName {
-            player.pendingGenreName = nil
-            navPath.append(.songs(.genre(name)))
-        }
         if player.pendingFavoritesOpen {
             player.pendingFavoritesOpen = false
-            navPath.append(.songs(.favourites))
+            navPath.append(OfflineRoute.songs(.favourites))
         }
     }
 
@@ -419,6 +405,7 @@ struct QueueAllMenu: ViewModifier {
                 .disabled(songs.isEmpty)
             }
         }
+        .auraSettleTopBar()
     }
 }
 

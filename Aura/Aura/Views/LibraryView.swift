@@ -80,18 +80,10 @@ struct LibraryView: View {
             .navigationDestination(for: Artist.self) { artist in
                 ArtistDetailView(artistId: artist.id, artistName: artist.name, coverArt: artist.coverArt)
             }
-            .navigationDestination(for: DeepLinkArtist.self) { link in
-                ArtistDetailView(artistId: link.id)
-            }
-            .navigationDestination(for: DeepLinkAlbum.self) { link in
-                AlbumDetailView(albumId: link.id)
-            }
             .navigationDestination(for: DeepLinkFavorites.self) { _ in
                 SongsListView(title: "Favorite Songs", fetchType: .starred)
             }
-            .navigationDestination(for: DeepLinkGenre.self) { link in
-                GenreSongsView(genre: GenreEntry(songCount: nil, albumCount: nil, value: link.name))
-            }
+            .opensLinks($navPath)
             .navigationDestination(for: DeepLinkRecentlyPlayed.self) { _ in
                 RecentlyPlayedSongsView()
             }
@@ -105,10 +97,7 @@ struct LibraryView: View {
             if Shot.name == "downloads", navPath.isEmpty { navPath.append(LibraryCategory.downloaded) }
             #endif
         }
-        .onChange(of: player.pendingArtistId) { _, _ in consumePendingArtist() }
-        .onChange(of: player.pendingAlbumId) { _, _ in consumePendingAlbum() }
         .onChange(of: player.pendingFavoritesOpen) { _, _ in consumePendingFavorites() }
-        .onChange(of: player.pendingGenreName) { _, _ in consumePendingGenre() }
         .onChange(of: player.pendingRecentlyPlayedOpen) { _, _ in consumePendingRecentlyPlayed() }
         .onChange(of: player.pendingFrequentlyPlayedOpen) { _, _ in consumePendingFrequentlyPlayed() }
     }
@@ -118,46 +107,15 @@ struct LibraryView: View {
     // before pushing, so onAppear and onChange can never both push for one flag.
 
     private func consumeAllPending() {
-        consumePendingArtist()
-        consumePendingAlbum()
         consumePendingFavorites()
-        consumePendingGenre()
         consumePendingRecentlyPlayed()
         consumePendingFrequentlyPlayed()
-    }
-
-    private func consumePendingArtist() {
-        guard let id = player.pendingArtistId else { return }
-        player.pendingArtistId = nil
-        // Pop back to root then push the artist
-        if !navPath.isEmpty {
-            navPath = NavigationPath()
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                guard !Task.isCancelled else { return }
-                navPath.append(DeepLinkArtist(id: id))
-            }
-        } else {
-            navPath.append(DeepLinkArtist(id: id))
-        }
-    }
-
-    private func consumePendingAlbum() {
-        guard let id = player.pendingAlbumId else { return }
-        player.pendingAlbumId = nil
-        navPath.append(DeepLinkAlbum(id: id))
     }
 
     private func consumePendingFavorites() {
         guard player.pendingFavoritesOpen else { return }
         player.pendingFavoritesOpen = false
         navPath.append(DeepLinkFavorites())
-    }
-
-    private func consumePendingGenre() {
-        guard let name = player.pendingGenreName else { return }
-        player.pendingGenreName = nil
-        navPath.append(DeepLinkGenre(name: name))
     }
 
     private func consumePendingRecentlyPlayed() {
@@ -186,8 +144,32 @@ struct LibraryCategoriesEditor: View {
     @Environment(\.appAccentColor) private var accentColor
     @State private var appSettings = AppSettings.shared
 
+    private struct AvailableRow: Identifiable {
+        let id: String
+        let category: LibraryCategory
+    }
+
     var disabledCategories: [LibraryCategory] {
         LibraryCategory.allCases.filter { !appSettings.enabledLibraryCategories.contains($0) }
+    }
+
+    /// A category moving out of "Available" used to keep that section's row identity, so it
+    /// arrived in "Enabled" without the reorder control. A separate identity rebuilds it.
+    private var availableRows: [AvailableRow] {
+        disabledCategories.map { AvailableRow(id: "available-\($0.id)", category: $0) }
+    }
+
+    /// The row's add/remove icon. An editing List takes a row's `Button` taps for itself,
+    /// which left reorder working but made these controls dead. A tap directly on the
+    /// shaped icon keeps the same look and still leaves the row's drag handle alone.
+    private func categoryActionIcon(_ name: String, color: Color,
+                                    action: @escaping () -> Void) -> some View {
+        Image(systemName: name)
+            .foregroundStyle(color)
+            .frame(width: 30, height: 30)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityAddTraits(.isButton)
     }
 
     var body: some View {
@@ -200,12 +182,9 @@ struct LibraryCategoriesEditor: View {
                             .frame(width: 28)
                         Text(LocalizedStringKey(category.rawValue))
                         Spacer()
-                        Button {
+                        categoryActionIcon("minus.circle.fill", color: .red) {
                             appSettings.enabledLibraryCategories.removeAll { $0 == category }
                             appSettings.save()
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(.red)
                         }
                     }
                 }
@@ -217,7 +196,8 @@ struct LibraryCategoriesEditor: View {
 
             if !disabledCategories.isEmpty {
                 Section("Available") {
-                    ForEach(disabledCategories) { category in
+                    ForEach(availableRows) { row in
+                        let category = row.category
                         HStack {
                             Image(systemName: category.icon)
                                 .foregroundStyle(.secondary)
@@ -225,12 +205,9 @@ struct LibraryCategoriesEditor: View {
                             Text(LocalizedStringKey(category.rawValue))
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Button {
+                            categoryActionIcon("plus.circle.fill", color: accentColor) {
                                 appSettings.enabledLibraryCategories.append(category)
                                 appSettings.save()
-                            } label: {
-                                Image(systemName: "plus.circle.fill")
-                                    .foregroundStyle(accentColor)
                             }
                         }
                     }
@@ -641,5 +618,56 @@ struct ArtistsFullListView: View {
                 loadFailed = true
             }
         }
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether this view's tab is the one on screen.
+    @Entry var isSelectedTab = true
+}
+
+/// Artist, album and genre links (Now Playing, Wrapped, context menus) open in the tab on
+/// screen, on top of where the user was, so back returns there.
+struct OpensLinks: ViewModifier {
+    @Binding var path: NavigationPath
+    /// Offline, the links open the pages of what this iPhone holds.
+    var offline = false
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.isSelectedTab) private var selected
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(for: DeepLinkArtist.self) { ArtistDetailView(artistId: $0.id) }
+            .navigationDestination(for: DeepLinkAlbum.self) { AlbumDetailView(albumId: $0.id) }
+            .navigationDestination(for: DeepLinkGenre.self) {
+                GenreSongsView(genre: GenreEntry(songCount: nil, albumCount: nil, value: $0.name))
+            }
+            .onAppear(perform: consume)
+            .onChange(of: selected) { consume() }
+            .onChange(of: player.pendingArtistId) { consume() }
+            .onChange(of: player.pendingAlbumId) { consume() }
+            .onChange(of: player.pendingGenreName) { consume() }
+    }
+
+    private func consume() {
+        guard selected else { return }
+        if let id = player.pendingArtistId {
+            player.pendingArtistId = nil
+            if offline { path.append(OfflineRoute.artist(id)) } else { path.append(DeepLinkArtist(id: id)) }
+        }
+        if let id = player.pendingAlbumId {
+            player.pendingAlbumId = nil
+            if offline { path.append(OfflineRoute.album(id)) } else { path.append(DeepLinkAlbum(id: id)) }
+        }
+        if let name = player.pendingGenreName {
+            player.pendingGenreName = nil
+            if offline { path.append(OfflineRoute.songs(.genre(name))) } else { path.append(DeepLinkGenre(name: name)) }
+        }
+    }
+}
+
+extension View {
+    func opensLinks(_ path: Binding<NavigationPath>, offline: Bool = false) -> some View {
+        modifier(OpensLinks(path: path, offline: offline))
     }
 }

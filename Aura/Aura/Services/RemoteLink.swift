@@ -173,9 +173,12 @@ final class RemoteLink: NSObject {
         // afresh every few seconds is what shows a song started on the other device.
         ticks += 1
         // Each fresh browser finds the others again; one not found for a while has gone.
-        devices.removeAll { device in
+        // Written only when one has gone: a write, even of the same list, redraws every view
+        // that reads it, and once a second that made an open menu in Now Playing blink.
+        let gone: (Device) -> Bool = { [connected, lastFound] device in
             device != connected && Date().timeIntervalSince(lastFound[device.name] ?? .distantPast) > 20
         }
+        if devices.contains(where: gone) { devices.removeAll(where: gone) }
         if ticks % 6 == 0, connected == nil, controllers.isEmpty, let old = browser {
             // A fresh browser rather than the same one stopped and started: restarting one
             // crashed in CFNetwork, cancelling a search still being torn down.
@@ -632,7 +635,7 @@ struct PlayingElsewhereRow: View {
             .padding(.vertical, pad ? 14 : 12)
             .contentShape(Rectangle())
             .onTapGesture { link.connect(to: device, bringing: false) }
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: pad ? 28 : 22))
+            .auraGlass(in: RoundedRectangle(cornerRadius: pad ? 28 : 22))
             #if os(iOS)
             .padding(.horizontal, pad ? 24 : 16)
             .padding(.bottom, 8)

@@ -225,7 +225,7 @@ private struct FetchCard: View {
             }
         }
         .foregroundStyle(.primary)
-        .glassEffect(.regular, in: Capsule())
+        .auraGlass(in: Capsule())
         .clipShape(Capsule())
         .padding(.horizontal, 16)
         .offset(y: max(dragY, 0))
@@ -319,6 +319,11 @@ struct FetchStepsRing: View {
     }
 
     var body: some View {
+        // The server's wait has no ticks of its own: the ring redraws itself while it runs.
+        TimelineView(.periodic(from: .now, by: fetch.stage == .importing ? 1 : 3600)) { _ in ring }
+    }
+
+    private var ring: some View {
         ZStack {
             ForEach(0..<steps, id: \.self) { index in
                 let start = Double(index) / Double(steps) + Self.gap / 2
@@ -355,19 +360,25 @@ enum FetchSteps {
     static func fill(_ index: Int, of fetch: ReleaseFetch) -> CGFloat {
         if fetch.stage == .failed { return index == 0 ? 1 : 0 }
         if index < fetch.step || fetch.stage == .ready { return 1 }
+        // The server's wait runs over the last two arcs, so the ring never sits at half.
+        if fetch.stage == .importing, index >= fetch.step {
+            let share = importShare(fetch) * 2 - Double(index - fetch.step)
+            return max(index == fetch.step ? 0.05 : 0, min(share, 1))
+        }
         guard index == fetch.step else { return 0 }
         switch fetch.stage {
         case .searching:
             return fetch.found > 0 ? 0.7 : 0.25
         case .downloading:
             return max(0.04, min(fetch.progress, 1))
-        case .importing:
-            guard let start = fetch.downloaded else { return 0.1 }
-            let share = Date().timeIntervalSince(start) / ImportPace.estimate
-            return max(0.05, min(share, 0.95))
         default:
             return 0
         }
+    }
+
+    private static func importShare(_ fetch: ReleaseFetch) -> Double {
+        guard let start = fetch.downloaded else { return 0.05 }
+        return min(Date().timeIntervalSince(start) / ImportPace.estimate, 0.95)
     }
 }
 

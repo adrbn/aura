@@ -85,65 +85,67 @@ struct SongRowView: View {
             Button { player.addToQueue(song) } label: {
                 Label("Add to Queue", systemImage: "text.append")
             }
-            Divider()
-            Button { toggleStar() } label: {
-                Label(song.isStarred ? "Unfavorite" : "Favorite",
-                      systemImage: song.isStarred ? "heart.slash" : "heart")
-            }
-            Button { showAddToPlaylist = true } label: {
-                Label("Add to Playlist", systemImage: "text.badge.plus")
-            }
-            let isDownloaded = downloadManager.isDownloaded(song.id)
-            let itemState = downloadManager.itemStates[song.id]
-            let isInFlight = itemState == .downloading || itemState == .waiting
-            Button {
-                switch itemState {
-                case .paused:
-                    downloadManager.resumeDownload(song.id)
-                case .cancelled, .failed:
-                    downloadManager.retryDownload(song)
-                default:
-                    Task { await downloadManager.downloadSong(song) }
-                }
-            } label: {
-                if isDownloaded {
-                    Label("Downloaded", systemImage: "checkmark.circle.fill")
-                } else if itemState == .downloading {
-                    Label("Downloading…", systemImage: "arrow.down.circle")
-                } else if itemState == .waiting {
-                    Label("Queued…", systemImage: "clock")
-                } else if itemState == .paused {
-                    Label("Resume", systemImage: "play.circle")
-                } else {
-                    Label("Download", systemImage: "arrow.down.circle")
-                }
-            }
-            .disabled(isDownloaded || isInFlight)
-            Divider()
-            Button { showShareSheet = true } label: {
-                Label("Share", systemImage: "square.and.arrow.up")
-            }
-            Button { showFileInfo = true } label: {
-                Label("File Info", systemImage: "info.circle")
-            }
-            Button {
-                startRadioWithCheck()
-            } label: {
-                Label("Start Radio", systemImage: "antenna.radiowaves.left.and.right")
-            }
-            if let albumId = song.albumId {
+            if !song.isPreview {
                 Divider()
-                Button {
-                    player.pendingAlbumId = albumId
-                } label: {
-                    Label("Go to Album", systemImage: "square.stack")
+                Button { toggleStar() } label: {
+                    Label(song.isStarred ? "Unfavorite" : "Favorite",
+                          systemImage: song.isStarred ? "heart.slash" : "heart")
                 }
-            }
-            if let artistId = song.artistId {
+                Button { showAddToPlaylist = true } label: {
+                    Label("Add to Playlist", systemImage: "text.badge.plus")
+                }
+                let isDownloaded = downloadManager.isDownloaded(song.id)
+                let itemState = downloadManager.itemStates[song.id]
+                let isInFlight = itemState == .downloading || itemState == .waiting
                 Button {
-                    player.pendingArtistId = artistId
+                    switch itemState {
+                    case .paused:
+                        downloadManager.resumeDownload(song.id)
+                    case .cancelled, .failed:
+                        downloadManager.retryDownload(song)
+                    default:
+                        Task { await downloadManager.downloadSong(song) }
+                    }
                 } label: {
-                    Label("Go to Artist", systemImage: "person")
+                    if isDownloaded {
+                        Label("Downloaded", systemImage: "checkmark.circle.fill")
+                    } else if itemState == .downloading {
+                        Label("Downloading…", systemImage: "arrow.down.circle")
+                    } else if itemState == .waiting {
+                        Label("Queued…", systemImage: "clock")
+                    } else if itemState == .paused {
+                        Label("Resume", systemImage: "play.circle")
+                    } else {
+                        Label("Download", systemImage: "arrow.down.circle")
+                    }
+                }
+                .disabled(isDownloaded || isInFlight)
+                Divider()
+                Button { showShareSheet = true } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                Button { showFileInfo = true } label: {
+                    Label("File Info", systemImage: "info.circle")
+                }
+                Button {
+                    startRadioWithCheck()
+                } label: {
+                    Label("Start Radio", systemImage: "antenna.radiowaves.left.and.right")
+                }
+                if let albumId = song.albumId {
+                    Divider()
+                    Button {
+                        player.pendingAlbumId = albumId
+                    } label: {
+                        Label("Go to Album", systemImage: "square.stack")
+                    }
+                }
+                if let artistId = song.artistId {
+                    Button {
+                        player.pendingArtistId = artistId
+                    } label: {
+                        Label("Go to Artist", systemImage: "person")
+                    }
                 }
             }
         }

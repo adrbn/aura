@@ -91,6 +91,8 @@ struct MixCoverSpec {
             template = .mix(kicker: String(localized: "Mix"), title: Self.mood(key))
         case .discovery:
             template = .mix(kicker: String(localized: "For You"), title: String(localized: "Discoveries"))
+        case .discoverDaily:
+            template = .mix(kicker: String(localized: "For You"), title: String(localized: "Discover Daily"))
         case .radar:
             template = .mix(kicker: String(localized: "New Releases"), title: String(localized: "Radar"))
         case .retrospective:

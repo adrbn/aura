@@ -23,3 +23,14 @@ struct ReleaseFetchAttributes: ActivityAttributes {
 
     static let steps = 4
 }
+
+/// Several songs downloading at once (an album, a playlist, a selection), on the Lock Screen
+/// and in the Dynamic Island (issue 31).
+struct DownloadBatchAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        /// The album or playlist being saved, else the song in flight.
+        var title: String
+        var done: Int
+        var total: Int
+    }
+}

@@ -165,9 +165,22 @@ private struct Controls: View {
 
     /// The clock's band.
     static let top: CGFloat = 38
+    /// On a display under 230 pt tall (40–45 mm) the toolbar's corner buttons hang lower
+    /// than the band, and a centred group put the title under them: start below them.
+    static let shortTop: CGFloat = 52
+    static let shortScreen: CGFloat = 230
 
     var body: some View {
-        VStack(spacing: 12) {
+        GeometryReader { proxy in
+            let short = proxy.size.height < Self.shortScreen
+            group(spacing: short ? 8 : 12)
+                .padding(.top, short ? Self.shortTop : Self.top)
+                .padding(.bottom, Foot.inset + Foot.button)
+        }
+    }
+
+    private func group(spacing: CGFloat) -> some View {
+        VStack(spacing: spacing) {
             HStack(spacing: 4) {
                 SongTitle(state: state, direction: model.songDirection)
                 FavoriteButton(state: state)
@@ -179,8 +192,6 @@ private struct Controls: View {
                 .opacity(isDimmed ? 0.5 : 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.top, Self.top)
-        .padding(.bottom, Foot.inset + Foot.button)
     }
 }
 
@@ -255,7 +266,7 @@ private struct PlayButton: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .frame(width: side, height: side)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .watchGlass(in: .circle)
         }
         .buttonStyle(Pressable(scale: 0.9))
         .primaryAction()
@@ -303,7 +314,7 @@ private struct CornerButton: View {
                 .foregroundStyle(.white)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 32, height: 32)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .watchGlass(in: .circle)
         }
         .buttonStyle(Pressable(scale: 0.88))
         .disabled(!isEnabled)
@@ -356,9 +367,14 @@ private struct IdlePage: View {
     var body: some View {
         VStack(spacing: 6) {
             Spacer(minLength: 0)
-            Text("aura")
-                .font(.custom("VavinCondensed-Bold", size: 46))
-                .foregroundStyle(.white)
+            // The phone's lockup, as its opening screen ends: the icon's glyph, then the name.
+            HStack(spacing: 10) {
+                WatchGlyph().fill(.white).frame(width: 27, height: 31)
+                Text(verbatim: "Aura")
+                    .font(.custom("VavinCondensed-Bold", size: 40))
+                    .foregroundStyle(.white)
+                    .fixedSize()
+            }
             Text(model.isReachable ? "Nothing playing" : "Open Aura on your iPhone")
                 .font(.system(size: 15))
                 .multilineTextAlignment(.center)
@@ -370,13 +386,33 @@ private struct IdlePage: View {
                         .font(.system(size: 16, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .watchGlassButton(.prominent, tint: model.accent)
                 .tint(model.accent)
                 // Clear of the display's rounded foot.
                 .padding(.bottom, 4)
             }
         }
         .padding(.horizontal, 14)
+    }
+}
+
+/// The app icon's play glyph, path for path from AppIcon.icon/Assets/play_glyph.svg — the
+/// phone's `AppIconGlyph`, which the watch target doesn't compile.
+private struct WatchGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        let ox = 400.0, oy = 337.3, w = 304.9, h = 349.4
+        func p(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: r.minX + (x - ox) / w * r.width, y: r.minY + (y - oy) / h * r.height)
+        }
+        var path = Path()
+        path.move(to: p(494.2, 356.8))
+        path.addQuadCurve(to: p(400, 410), control: p(400, 300))
+        path.addLine(to: p(400, 614))
+        path.addQuadCurve(to: p(494.2, 667.2), control: p(400, 724))
+        path.addLine(to: p(657.8, 568.8))
+        path.addQuadCurve(to: p(657.8, 455.2), control: p(752, 512))
+        path.closeSubpath()
+        return path
     }
 }
 

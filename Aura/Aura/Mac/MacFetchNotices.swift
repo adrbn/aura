@@ -82,7 +82,7 @@ private struct MacFetchGroupBubble: View {
             .padding(5)
             .frame(width: 46, height: 46)
             .contentShape(Circle())
-            .glassEffect(.regular.interactive(), in: Circle())
+            .auraGlass(in: Circle(), interactive: true)
         }
         .buttonStyle(MacPressStyle())
         .animation(.smooth, value: done)
@@ -139,7 +139,7 @@ private struct MacFetchNotice: View {
         .padding(.trailing, isOpen ? 8 : 0)
         .frame(width: isOpen ? 340 : Self.bubble, height: Self.bubble)
         .contentShape(Capsule())
-        .glassEffect(.regular.interactive(), in: Capsule())
+        .auraGlass(in: Capsule(), interactive: true)
         .onTapGesture {
             if isOpen, fetch.stage == .ready { Task { await play() } } else { reopen() }
         }

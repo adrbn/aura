@@ -243,7 +243,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
             touchFile(at: file)
             enforceCacheLimit()
         }
-        let ext = transcoded ? "mp3" : (song.suffix?.lowercased() ?? "mp3")
+        let ext = transcoded ? TranscodeFormat.current.fileExtension : (song.suffix?.lowercased() ?? "mp3")
         let named = FileManager.default.temporaryDirectory.appendingPathComponent("\(song.id)-copy.\(ext)")
         try? FileManager.default.removeItem(at: named)
         do {
@@ -375,7 +375,8 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
 
     private func cacheFileURL(songId: String, bitRate: Int?, transcoded: Bool) -> URL {
         let suffix = bitRate.map { "_\($0)" } ?? "_orig"
-        let mode = transcoded ? "_mp3" : "_src"
+        // The format is in the name, so switching MP3/AAC never serves the other's copy.
+        let mode = transcoded ? (TranscodeFormat.current == .mp3 ? "_mp3" : "_\(TranscodeFormat.current.rawValue)") : "_src"
         return cacheDirectory.appendingPathComponent("\(songId)\(suffix)\(mode).audio")
     }
 
@@ -652,6 +653,11 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         // MP4/M4A: "ftyp" at offset 4
         if data.count >= 8, bytes[4] == 0x66, bytes[5] == 0x74, bytes[6] == 0x79, bytes[7] == 0x70 {
             return UTType.mpeg4Audio.identifier
+        }
+        // AAC in ADTS frames (the server's `aac` transcoding): sync word with layer bits 00.
+        // Checked before MP3's frame sync, which would otherwise claim it.
+        if bytes[0] == 0xFF, (bytes[1] & 0xF6) == 0xF0 {
+            return UTType("public.aac-audio")?.identifier ?? "public.aac-audio"
         }
         // MP3: ID3 tag
         if bytes[0] == 0x49, bytes[1] == 0x44, bytes[2] == 0x33 {

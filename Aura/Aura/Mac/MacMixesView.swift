@@ -88,9 +88,9 @@ struct MacMixDetailView: View {
             ) {
                 Button { play(shuffled: false) } label: { Label("Play", systemImage: "play.fill") }
                 Button { play(shuffled: true) } label: { Label("Shuffle", systemImage: "shuffle") }
-                // Offered again once the mix is regenerated with other songs. Not the radar's:
-                // it changes by the day and half of it is previews.
-                if !mix.songs.isEmpty && mix.kind != .radar {
+                // Offered again once the mix is regenerated with other songs. Not radar/Discover Daily:
+                // previews aren't server songs.
+                if !mix.songs.isEmpty && mix.kind != .radar && mix.kind != .discoverDaily {
                     SaveAsPlaylistButton(isSaving: isSaving, isSaved: isSaved, accent: accentColor) {
                         Task { await save() }
                     }

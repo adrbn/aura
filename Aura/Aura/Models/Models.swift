@@ -168,6 +168,8 @@ final class AppSettings {
     var streamingQuality: StreamingQuality = .high
     /// The quality on cellular data and personal hotspots; nil streams as on Wi-Fi.
     var cellularQuality: StreamingQuality? = nil
+    /// What the server converts to when a quality below Lossless asks for it.
+    var transcodeFormat: TranscodeFormat = .mp3
     var maxBitRate: Int = 320
     var cacheEnabled: Bool = true
     var cacheMaxSize: Int = 2048 // MB
@@ -326,6 +328,7 @@ final class AppSettings {
             }
             landscapeClockEnabled = decoded.landscapeClockEnabled ?? false
             cellularQuality = decoded.cellularQuality
+            transcodeFormat = decoded.transcodeFormat ?? .mp3
             displayFont = decoded.displayFont ?? .vavinCondensed
             betaKaraokeLyrics = decoded.betaKaraokeLyrics ?? true
             lyricsOffset = decoded.lyricsOffset ?? 0
@@ -391,7 +394,8 @@ final class AppSettings {
             translateLyrics: translateLyrics,
             customAccentRGB: customAccentRGB,
             crossfadeSeconds: crossfadeSeconds,
-            listenbrainzUsername: listenbrainzUsername
+            listenbrainzUsername: listenbrainzUsername,
+            transcodeFormat: transcodeFormat
         )
         if let encoded = try? JSONEncoder().encode(data) {
             UserDefaults.standard.set(encoded, forKey: settingsKey)
@@ -485,6 +489,7 @@ struct SettingsData: Codable {
     var customAccentRGB: [Double]?
     var crossfadeSeconds: Double?
     var listenbrainzUsername: String?
+    var transcodeFormat: TranscodeFormat?
 }
 
 enum AppAccentColor: String, Codable, CaseIterable {
@@ -767,6 +772,18 @@ enum TabItem: String, Codable, Identifiable, CaseIterable {
     static var defaultOrder: [TabItem] { [.home, .library, .playlists, .settings, .search] }
 }
 
+/// The server's output when it converts. Both play natively; AAC sounds better at the
+/// same bit rate. The server needs an `aac` transcoding (Navidrome ships one).
+enum TranscodeFormat: String, Codable, CaseIterable {
+    case mp3, aac
+
+    var label: String { rawValue.uppercased() }
+    /// Raw ADTS AAC from the server keeps `.aac`; AVFoundation plays it by extension.
+    var fileExtension: String { rawValue }
+
+    nonisolated static var current: TranscodeFormat { AppSettings.shared.transcodeFormat }
+}
+
 enum StreamingQuality: String, Codable, CaseIterable {
     case low = "Low (128kbps)"
     case medium = "Medium (192kbps)"
@@ -1035,7 +1052,10 @@ enum PlaybackSource: Equatable, Codable {
         case .album(_, let name): return name
         case .playlist(_, let name): return name
         // The radar's full name: "Radar" alone, over Now Playing, said nothing of what it is.
-        case .mix(let id, let name): return id == "radar" ? String(localized: "Release Radar") : name
+        case .mix(let id, let name):
+            // A release page names its own songs; the radar's list keeps its name.
+            if id == "radar", name.isEmpty || name == String(localized: "Radar") { return String(localized: "Release Radar") }
+            return name
         case .wrapped(let period): return String(localized: "Wrapped • \(period.title)")
         case .radio(let name): return name
         case .artist(_, let name): return name
@@ -1060,7 +1080,10 @@ enum PlaybackSource: Equatable, Codable {
         switch self {
         case .album: return "square.stack"
         case .playlist: return "music.note.list"
-        case .mix(let id, _): return id == "radar" ? "dot.radiowaves.left.and.right" : "square.stack.3d.up.fill"
+        case .mix(let id, _):
+            if id == "radar" { return "dot.radiowaves.left.and.right" }
+            if id == "discover_daily" { return "sparkles" }
+            return "square.stack.3d.up.fill"
         case .wrapped: return "sparkles"
         case .radio: return "antenna.radiowaves.left.and.right"
         case .artist: return "music.mic"
@@ -1125,6 +1148,10 @@ struct ArtistInfo2Container: Decodable {
     let smallImageUrl: String?
     let mediumImageUrl: String?
     let largeImageUrl: String?
+}
+
+struct AlbumInfo: Decodable {
+    let notes: String?
 }
 
 struct SimilarArtist: Identifiable, Decodable {

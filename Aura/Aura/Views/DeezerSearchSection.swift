@@ -15,6 +15,8 @@ struct DeezerFinds: Equatable {
     var query = ""
     var songs: [DeezerFind] = []
     var releases: [RadarRelease] = []
+    /// Releases the library holds only in part, by id: how many of Deezer's songs it lacks.
+    var missing: [String: Int] = [:]
 
     var isEmpty: Bool { songs.isEmpty && releases.isEmpty }
 
@@ -41,16 +43,24 @@ struct DeezerFinds: Equatable {
                     id: String(hit.album.id), title: hit.album.title, artist: artist(hit.artist),
                     released: "", type: "album", cover: hit.album.cover_medium, link: nil))
             }
+        // One the library holds whole goes; one it holds in part stays, to be completed.
         self.releases = albums
             .filter { hit in
-                !library.albums.contains {
+                guard let owned = library.albums.first(where: {
                     RadarRules.sameTitle($0.name, hit.title) && RadarRules.credits($0.artist, hit.artist.name)
-                }
+                }) else { return true }
+                // Held whole by the track count: gone. Otherwise its songs are matched after.
+                return (hit.nb_tracks ?? 0) > (owned.songCount ?? 0)
             }
             .map { hit in
                 RadarRelease(id: String(hit.id), title: hit.title, artist: artist(hit.artist), released: "",
                              type: hit.record_type ?? "album", cover: hit.cover_medium, link: hit.link)
             }
+        // Albums lead, then EPs, then singles, each kept in Deezer's own order.
+        let weight = ["album": 0, "compile": 0, "ep": 1]
+        self.releases = releases.enumerated()
+            .sorted { (weight[$0.element.type] ?? 2, $0.offset) < (weight[$1.element.type] ?? 2, $1.offset) }
+            .map(\.element)
     }
 }
 
@@ -84,7 +94,7 @@ struct DeezerSearchRows: View {
             SearchSectionHeader(title: "Albums on Deezer", hidden: finds.releases.count - collapsedLimit,
                                 isExpanded: showsAllReleases) { showsAllReleases.toggle() }
             ForEach(showsAllReleases ? finds.releases : Array(finds.releases.prefix(collapsedLimit))) { release in
-                Button { navPath.append(release) } label: { DeezerReleaseRow(release: release) }
+                Button { navPath.append(release) } label: { DeezerReleaseRow(release: release, missing: finds.missing[release.id]) }
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: density + 2, leading: 16, bottom: density + 2, trailing: 16))
@@ -176,18 +186,37 @@ private struct DeezerSongRow: View {
 /// A release on Deezer, opening its page.
 private struct DeezerReleaseRow: View {
     let release: RadarRelease
+    /// Songs of it the library lacks, when it holds the rest.
+    let missing: Int?
+    @Environment(\.appAccentColor) private var accentColor
 
     var body: some View {
         HStack(spacing: 12) {
             CoverArtImage(coverArt: release.cover, size: 44, cornerRadius: 6, placeholderName: release.title)
             VStack(alignment: .leading, spacing: 2) {
                 Text(release.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                Text("\(release.artist.name) · \(release.typeLabel)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let missing {
+                    (Text("\(release.artist.name) · ") + Text("\(missing) missing").foregroundStyle(accentColor)
+                        + fetching)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    Text("\(release.artist.name) · \(release.typeLabel)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer()
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
         .contentShape(Rectangle())
+    }
+
+    /// The missing songs on their way, once their Get is tapped.
+    private var fetching: Text {
+        #if os(iOS) && !APPSTORE_BUILD
+        if let fetch = ReleaseFetcher.shared.fetch(for: ReleaseFetch.restId(release.id)), fetch.isActive {
+            return Text("  \(Image(systemName: "arrow.down.circle.fill")) \(fetch.shortStatus)")
+        }
+        #endif
+        return Text("")
     }
 }

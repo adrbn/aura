@@ -15,8 +15,18 @@ struct RadarReleaseView: View {
     @State private var tint: UIColor?
     /// The release's songs on the server, looked up in full once the page opens.
     @State private var held: [Song]?
+    /// The date Deezer gives on the release's own page, for one opened from search (issue: no year).
+    @State private var fetchedDate: Date?
+    private var date: Date? { release.releaseDate ?? fetchedDate }
 
-    private var source: PlaybackSource { .mix(id: "radar", name: String(localized: "Radar")) }
+    /// Named after the release, never "Release Radar": it is also opened from search and
+    /// from a partly owned album. Its album on the server when the songs held are all filed
+    /// in one, so the source opens that album.
+    private var source: PlaybackSource {
+        let albums = Set(onServer.compactMap(\.albumId))
+        if albums.count == 1, let id = albums.first { return .album(id: id, name: release.title) }
+        return .mix(id: "radar", name: release.title)
+    }
     /// The release in its own order: the server's copy of each song it has, the preview of
     /// the rest.
     private var songs: [Song] {
@@ -132,6 +142,10 @@ struct RadarReleaseView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            Text(verbatim: [release.typeLabel, date.map { String(Calendar.current.component(.year, from: $0)) }]
+                    .compactMap { $0 }.joined(separator: " · "))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         } controls: {
             HStack(spacing: 12) {
                 Button { play(nil) } label: {
@@ -169,7 +183,7 @@ struct RadarReleaseView: View {
     /// "Single · 25 Sept 2026 · 12 songs · 41 min"
     private var meta: String {
         var parts = [release.typeLabel]
-        if let date = release.releaseDate { parts.append(date.formatted(date: .abbreviated, time: .omitted)) }
+        if let date { parts.append(date.formatted(date: .abbreviated, time: .omitted)) }
         if let tracks {
             parts.append(String(localized: "\(tracks.count) songs"))
             let seconds = tracks.compactMap(\.duration).reduce(0, +)
@@ -182,9 +196,14 @@ struct RadarReleaseView: View {
     @ViewBuilder
     private var getAllButton: some View {
         #if !APPSTORE_BUILD
-        let fetch = ReleaseFetcher.shared.fetch(for: release.id)
+        let gaps = gapsToFill
+        let fetch = ReleaseFetcher.shared.fetch(for: gaps == nil ? release.id : ReleaseFetch.restId(release.id))
         let failed = fetch?.stage == .failed
-        Button { ReleaseFetcher.shared.get(release) } label: {
+        Button {
+            // Part of it already on the server: only the songs it lacks, filed into that album.
+            if let gaps { ReleaseFetcher.shared.complete(release, missing: gaps.tracks, album: gaps.album) }
+            else { ReleaseFetcher.shared.get(release) }
+        } label: {
             Label(getAllTitle(fetch), systemImage: getAllIcon(fetch))
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
@@ -199,14 +218,24 @@ struct RadarReleaseView: View {
     }
 
     #if !APPSTORE_BUILD
+    /// The release's songs the server lacks and the library album they belong in, when the
+    /// server already holds some of it; nil when it holds none.
+    private var gapsToFill: (tracks: [SoulseekPick.Track], album: String)? {
+        guard let tracks, !onServer.isEmpty else { return nil }
+        let missing = tracks.filter { librarySong(for: $0) == nil }
+        let albums = Dictionary(grouping: onServer.compactMap(\.albumId), by: { $0 })
+        guard !missing.isEmpty, let album = albums.max(by: { $0.value.count < $1.value.count })?.key else { return nil }
+        return (missing.map(SoulseekPick.Track.init), album)
+    }
+
     private func getAllTitle(_ fetch: ReleaseFetch?) -> String {
         switch fetch?.stage {
-        case nil: return String(localized: "Get \(release.typeLabel)")
+        case nil:
+            if let count = gapsToFill?.tracks.count { return String(localized: "Get \(count) Missing") }
+            return String(localized: "Get \(release.typeLabel)")
         case .failed?: return String(localized: "Try Again")
         case .ready?: return String(localized: "In Your Library")
-        case .downloading? where fetch!.progress > 0:
-            return "\(fetch!.headline) · \(fetch!.progress.formatted(.percent.precision(.fractionLength(0))))"
-        default: return fetch!.headline
+        default: return fetch!.shortStatus
         }
     }
 
@@ -260,6 +289,10 @@ struct RadarReleaseView: View {
         if let loaded { tracks = loaded }
         unreachable = loaded == nil && tracks == nil
         held = await radarService.held(release)
+        if release.releaseDate == nil, fetchedDate == nil,
+           let text = await RadarCatalog.releaseDate(albumId: release.id) {
+            fetchedDate = RadarWindow.formatter.date(from: text)
+        }
     }
 }
 

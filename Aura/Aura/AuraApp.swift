@@ -158,9 +158,9 @@ struct AuraApp: App {
                 // sayable until this runs.
                 AuraAppShortcuts.updateAppShortcutParameters()
                 SpokenRequestHandler.prepare(ask: !onboarding)
-                // Wordmark finishes its entrance at ~1.5s (0.3s delay + 1.2s ease); hold a
-                // beat past that, then fade. 2.5s felt draggy.
-                try? await Task.sleep(for: .seconds(1.8))
+                // The lockup settles at ~2.3s (glyph in by 0.5s, still until 1.5s, name out
+                // over 0.8s); hold a beat past that, then fade.
+                try? await Task.sleep(for: .seconds(2.8))
                 if isFirstLaunchFlow {
                     // First launch: show onboarding immediately, keep splash behind it
                     showOnboarding = true
@@ -237,6 +237,9 @@ struct AuraApp: App {
 
 struct SplashScreen: View {
     @State private var appeared = false
+    @State private var revealed = false
+    @State private var nameWidth: CGFloat = 0
+    private static let gap: CGFloat = 12
 
     var body: some View {
         ZStack {
@@ -342,16 +345,53 @@ struct SplashScreen: View {
                 .blendMode(.overlay)
                 .ignoresSafeArea()
 
-            // "aura" text
-            Text("aura")
-                .font(AppTypography.display(52, relativeTo: .largeTitle))
-                .foregroundStyle(.white)
-                .opacity(appeared ? 1.0 : 0.0)
-                .scaleEffect(appeared ? 1.0 : 0.85)
-                .animation(.easeOut(duration: 1.2).delay(0.3), value: appeared)
+            // The glyph is already in the middle (the launch screen draws it too), then slides left while the name comes
+            // out of it to the right, ending as the ▶ Aura lockup.
+            HStack(spacing: Self.gap) {
+                AppIconGlyph().fill(.white).frame(width: 30.4, height: 34.8)
+                Text(verbatim: "Aura")
+                    .font(AppTypography.display(45, relativeTo: .largeTitle))
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nameWidth = $0 }
+                    .offset(x: revealed ? 0 : -(nameWidth + Self.gap))
+                    .opacity(revealed ? 1 : 0)
+                    // Clipped at its own left edge, so it seems to leave the glyph.
+                    .mask(Rectangle().padding(.trailing, -40))
+            }
+            .offset(x: revealed ? 0 : (nameWidth + Self.gap) / 2)
+            // Hidden only until the name is measured, so the glyph's first frame is
+            // already centred, right where the launch screen left it. No fade, no slide.
+            .opacity(nameWidth > 0 ? 1 : 0)
+            .animation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.8), value: revealed)
         }
         .ignoresSafeArea()
         .onAppear { appeared = true }
+        .task {
+            // The glyph stands still a full second before the name comes out of it.
+            try? await Task.sleep(for: .seconds(1.5))
+            revealed = true
+        }
+    }
+}
+
+/// The app icon's play glyph, path for path from AppIcon.icon/Assets/play_glyph.svg,
+/// scaled from its own bounds (x 400–704.9, y 337.3–686.7) into the frame.
+struct AppIconGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        let ox = 400.0, oy = 337.3, w = 304.9, h = 349.4
+        func p(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: r.minX + (x - ox) / w * r.width, y: r.minY + (y - oy) / h * r.height)
+        }
+        var path = Path()
+        path.move(to: p(494.2, 356.8))
+        path.addQuadCurve(to: p(400, 410), control: p(400, 300))
+        path.addLine(to: p(400, 614))
+        path.addQuadCurve(to: p(494.2, 667.2), control: p(400, 724))
+        path.addLine(to: p(657.8, 568.8))
+        path.addQuadCurve(to: p(657.8, 455.2), control: p(752, 512))
+        path.closeSubpath()
+        return path
     }
 }
 
