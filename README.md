@@ -22,9 +22,9 @@ lossless streaming, lyrics that light up word by word, mixes built from your own
 </picture>
 <br><br>
 
-[![iOS and iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
+[![iOS and iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20preview-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/server-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#get-aura)
 [![Listed on navidrome.org](https://img.shields.io/badge/listed%20on-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
@@ -145,11 +145,13 @@ All free, with no account and no in-app purchases.
 | | App Store | IPA (sideload) | Mac (preview) |
 |---|---|---|---|
 | Runs on | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Needs | iOS 26, iPadOS 26, watchOS 26, tvOS 26 | iOS 26, iPadOS 26, watchOS 26, a sideloading tool | macOS 26, Apple silicon or Intel |
+| Needs | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 26, Apple silicon or Intel |
 | CarPlay | Yes | No: re-signing drops Apple's CarPlay entitlement | – |
 | Get It (Soulseek via your own [slskd](https://github.com/slskd/slskd)) | No | Opt-in, Settings → Developer Options | Opt-in, Settings → Developer |
 | NetEase lyrics-timing check | No | Yes | Yes |
 | Download | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Latest IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+
+On iOS 15 to 17? [rcky844](https://github.com/rcky844) keeps an unofficial build for older devices: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
 Every build needs a [Navidrome](https://www.navidrome.org) server, or any server speaking Subsonic API 1.16.1
 (OpenSubsonic extensions are used when offered). No server yet? Try Navidrome's public demo:
@@ -260,10 +262,14 @@ To the people whose reports and ideas shaped Aura:
 - [iSchack](https://github.com/iSchack): the Apple TV app, AirPlay on the Mac
 - [xkd88](https://github.com/xkd88): AirPlay to an Apple TV and a HomePod stereo pair
 - [eibhei](https://github.com/eibhei): favoriting the playing song from the widget and the Lock Screen
+- [vieirabiel](https://github.com/vieirabiel): AAC streaming
+- [LuckyRUS38](https://github.com/LuckyRUS38): picking up a queue on another device
 
 And to the people whose code is in Aura:
 
-- [Wai Han](https://github.com/waihankan): the search keyboard that goes away on scroll, the round close button, and the fix for two compile errors under Xcode 26.6
+- [Wai Han](https://github.com/waihankan): the search keyboard that goes away on scroll, the round close button, the fix for two compile errors under Xcode 26.6, and download progress on song rows
+- [rcky844](https://github.com/rcky844): iOS 18 and watchOS 11 support, the player bar on small screens, library actions in edit mode, and small-screen reports
+- [AYDJI](https://github.com/AYDJI): Discover Daily
 
 And to the people whose coffees on [Ko-fi](https://ko-fi.com/adrbn) keep Aura going: Greg and DummyHead.
 

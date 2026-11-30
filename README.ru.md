@@ -22,9 +22,9 @@
 </picture>
 <br><br>
 
-[![iOS и iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
+[![iOS и iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%D0%BF%D1%80%D0%B5%D0%B4%D0%B2%D0%B0%D1%80%D0%B8%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#где-взять-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#где-взять-aura)
 [![В каталоге navidrome.org](https://img.shields.io/badge/%D0%B2%20%D0%BA%D0%B0%D1%82%D0%B0%D0%BB%D0%BE%D0%B3%D0%B5-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
@@ -147,11 +147,13 @@ A до Z, интернет-радиостанции вашего сервера,
 | | App Store | IPA (сайдлоад) | Mac (предварительная версия) |
 |---|---|---|---|
 | Работает на | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Требуется | iOS 26, iPadOS 26, watchOS 26, tvOS 26 | iOS 26, iPadOS 26, watchOS 26, инструмент для сайдлоада | macOS 26, Apple silicon или Intel |
+| Требуется | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада | macOS 26, Apple silicon или Intel |
 | CarPlay | Да | Нет: переподпись лишает приложение разрешения CarPlay от Apple | – |
 | Get It (Soulseek через ваш собственный [slskd](https://github.com/slskd/slskd)) | Нет | По желанию, Настройки → Developer Options | По желанию, Настройки → Developer |
 | Проверка тайминга текстов через NetEase | Нет | Да | Да |
 | Скачать | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Последний IPA](https://github.com/adrbn/aura/releases/latest) | [DMG для Mac](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+
+На iOS 15–17? [rcky844](https://github.com/rcky844) поддерживает неофициальную сборку для старых устройств: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
 Любой версии нужен сервер [Navidrome](https://www.navidrome.org) или любой сервер с API Subsonic 1.16.1 (расширения
 OpenSubsonic используются, если сервер их предлагает). Сервера еще нет? Попробуйте публичную демо-версию Navidrome:
@@ -259,6 +261,10 @@ Aura — проект одного человека, созданный с по�
 - [willvebert](https://github.com/willvebert): кнопки и навигация назад в CarPlay, поиск через Siri, исключение жанров из миксов
 - [dominak3](https://github.com/dominak3): автоматическое переключение сервера, настраиваемые кнопки плеера, загрузка Избранного, мини-плеер, следующий за жестом, чешский язык и множество сообщений об ошибках
 - [eibhei](https://github.com/eibhei): добавление играющей песни в избранное из виджета и с экрана блокировки
+- [vieirabiel](https://github.com/vieirabiel): потоковая передача в AAC
+- [LuckyRUS38](https://github.com/LuckyRUS38): продолжение очереди на другом устройстве
+- [rcky844](https://github.com/rcky844): поддержка iOS 18 и watchOS 11, панель плеера на маленьких экранах и действия медиатеки в режиме правки
+- [AYDJI](https://github.com/AYDJI): «Открытия дня»
 - [nClarke0101](https://github.com/nClarke0101): собственные HTTP-заголовки, загрузки на Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): несколько папок с музыкой одновременно
 - [Dedeham](https://github.com/Dedeham): фильтры песен, которые сохраняются при возвращении

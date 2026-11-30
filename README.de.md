@@ -22,9 +22,9 @@ verlustfreies Streaming, Songtexte, die Wort für Wort aufleuchten, Mixe aus dem
 </picture>
 <br><br>
 
-[![iOS und iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
+[![iOS und iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20Vorschau-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
 [![Navidrome / Subsonic](https://img.shields.io/badge/Server-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#aura-herunterladen)
 [![Gelistet auf navidrome.org](https://img.shields.io/badge/gelistet%20auf-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
@@ -146,11 +146,13 @@ Alles kostenlos, ohne Konto und ohne In-App-Käufe.
 | | App Store | IPA (Sideload) | Mac (Vorschau) |
 |---|---|---|---|
 | Läuft auf | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Benötigt | iOS 26, iPadOS 26, watchOS 26, tvOS 26 | iOS 26, iPadOS 26, watchOS 26, ein Sideloading-Tool | macOS 26, Apple Silicon oder Intel |
+| Benötigt | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, ein Sideloading-Tool | macOS 26, Apple Silicon oder Intel |
 | CarPlay | Ja | Nein: Das Neusignieren entfernt Apples CarPlay-Berechtigung | – |
 | Get It (Soulseek über dein eigenes [slskd](https://github.com/slskd/slskd)) | Nein | Optional, Einstellungen → Developer Options | Optional, Einstellungen → Developer |
 | NetEase-Prüfung der Songtext-Zeiten | Nein | Ja | Ja |
 | Download | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Neueste IPA](https://github.com/adrbn/aura/releases/latest) | [Mac-DMG](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+
+Noch auf iOS 15 bis 17? [rcky844](https://github.com/rcky844) pflegt eine inoffizielle Version für ältere Geräte: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
 Jede Version braucht einen [Navidrome](https://www.navidrome.org)-Server oder einen anderen Server, der die
 Subsonic-API 1.16.1 spricht (OpenSubsonic-Erweiterungen werden genutzt, wenn er sie anbietet). Noch kein Server?
@@ -261,6 +263,10 @@ An die Menschen, deren Meldungen und Ideen Aura geprägt haben:
 - [willvebert](https://github.com/willvebert): die Tasten und die Zurück-Navigation in CarPlay, die Siri-Suche, ausgeschlossene Genres in Mixen
 - [dominak3](https://github.com/dominak3): automatischer Serverwechsel, anpassbare Player-Tasten, Downloads der Favoriten, der Mini-Player, der der Wischgeste folgt, Tschechisch und viele Fehlermeldungen
 - [eibhei](https://github.com/eibhei): den laufenden Song aus dem Widget und vom Sperrbildschirm favorisieren
+- [vieirabiel](https://github.com/vieirabiel): Streaming in AAC
+- [LuckyRUS38](https://github.com/LuckyRUS38): die Warteschlange auf einem anderen Gerät fortsetzen
+- [rcky844](https://github.com/rcky844): Unterstützung für iOS 18 und watchOS 11, die Player-Leiste auf kleinen Bildschirmen und Bibliotheksaktionen im Bearbeitungsmodus
+- [AYDJI](https://github.com/AYDJI): die Tagesentdeckungen
 - [nClarke0101](https://github.com/nClarke0101): eigene HTTP-Header, Downloads auf die Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): mehrere Musikordner gleichzeitig
 - [Dedeham](https://github.com/Dedeham): Titelfilter, die bleiben, wenn du zurückkommst

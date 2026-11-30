@@ -22,9 +22,9 @@ streaming sans perte, paroles qui s'allument mot à mot, mix tirés de ce que vo
 </picture>
 <br><br>
 
-[![iOS et iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#obtenir-aura)
+[![iOS et iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#obtenir-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20aper%C3%A7u-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#obtenir-aura)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#obtenir-aura)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#obtenir-aura)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#obtenir-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/serveur-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#obtenir-aura)
 [![Référencé sur navidrome.org](https://img.shields.io/badge/r%C3%A9f%C3%A9renc%C3%A9%20sur-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
@@ -147,11 +147,13 @@ Tout est gratuit, sans compte et sans achats intégrés.
 | | App Store | IPA (à installer soi-même) | Mac (aperçu) |
 |---|---|---|---|
 | Fonctionne sur | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Demande | iOS 26, iPadOS 26, watchOS 26, tvOS 26 | iOS 26, iPadOS 26, watchOS 26, un outil de sideload | macOS 26, Apple silicon ou Intel |
+| Demande | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, un outil de sideload | macOS 26, Apple silicon ou Intel |
 | CarPlay | Oui | Non : re-signer fait perdre l'autorisation CarPlay d'Apple | – |
 | Get It (Soulseek via votre propre [slskd](https://github.com/slskd/slskd)) | Non | À activer, Réglages → Developer Options | À activer, Réglages → Developer |
 | Vérification NetEase du minutage des paroles | Non | Oui | Oui |
 | Télécharger | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Dernier IPA](https://github.com/adrbn/aura/releases/latest) | [DMG Mac](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+
+Sous iOS 15 à 17 ? [rcky844](https://github.com/rcky844) maintient une version non officielle pour les anciens appareils : [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
 Chaque version demande un serveur [Navidrome](https://www.navidrome.org), ou n'importe quel serveur qui parle l'API
 Subsonic 1.16.1 (les extensions OpenSubsonic sont utilisées quand il les propose). Pas encore de serveur ? Essayez la
@@ -266,10 +268,14 @@ Aux personnes dont les retours et les idées ont façonné Aura :
 - [iSchack](https://github.com/iSchack) : l'app Apple TV, AirPlay sur le Mac
 - [xkd88](https://github.com/xkd88) : AirPlay vers une Apple TV et une paire stéréo de HomePod
 - [eibhei](https://github.com/eibhei) : les favoris depuis le widget et l'écran verrouillé
+- [vieirabiel](https://github.com/vieirabiel) : le streaming en AAC
+- [LuckyRUS38](https://github.com/LuckyRUS38) : la reprise de la file sur un autre appareil
 
 Et aux personnes dont le code est dans Aura :
 
-- [Wai Han](https://github.com/waihankan) : le clavier de recherche qui se ferme au défilement, le bouton rond pour fermer, et la correction de deux erreurs de compilation sous Xcode 26.6
+- [Wai Han](https://github.com/waihankan) : le clavier de recherche qui se ferme au défilement, le bouton rond pour fermer, la correction de deux erreurs de compilation sous Xcode 26.6, et la progression des téléchargements sur les lignes de morceau
+- [rcky844](https://github.com/rcky844) : la prise en charge d'iOS 18 et watchOS 11, la barre du lecteur sur petits écrans, les actions de la bibliothèque en mode édition, et les signalements sur petits écrans
+- [AYDJI](https://github.com/AYDJI) : les Découvertes du jour
 
 Et aux personnes dont les cafés sur [Ko-fi](https://ko-fi.com/adrbn) font vivre Aura : Greg et DummyHead.
 

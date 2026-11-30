@@ -22,9 +22,9 @@ streaming lossless, testi che si accendono parola per parola, mix creati da ciò
 </picture>
 <br><br>
 
-[![iOS e iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
+[![iOS e iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20anteprima-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/server-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#scarica-aura)
 [![Elencata su navidrome.org](https://img.shields.io/badge/elencata%20su-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
@@ -145,11 +145,13 @@ Tutto gratuito, senza account e senza acquisti in-app.
 | | App Store | IPA (sideload) | Mac (anteprima) |
 |---|---|---|---|
 | Funziona su | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Richiede | iOS 26, iPadOS 26, watchOS 26, tvOS 26 | iOS 26, iPadOS 26, watchOS 26, uno strumento di sideload | macOS 26, Apple silicon o Intel |
+| Richiede | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, uno strumento di sideload | macOS 26, Apple silicon o Intel |
 | CarPlay | Sì | No: rifirmare toglie l'autorizzazione CarPlay di Apple | – |
 | Get It (Soulseek tramite il tuo [slskd](https://github.com/slskd/slskd)) | No | Facoltativo, Impostazioni → Developer Options | Facoltativo, Impostazioni → Developer |
 | Controllo NetEase dei tempi dei testi | No | Sì | Sì |
 | Download | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Ultimo IPA](https://github.com/adrbn/aura/releases/latest) | [DMG per Mac](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+
+Su iOS da 15 a 17? [rcky844](https://github.com/rcky844) mantiene una versione non ufficiale per i dispositivi più vecchi: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
 Ogni versione richiede un server [Navidrome](https://www.navidrome.org), o qualsiasi server che parli l'API Subsonic
 1.16.1 (le estensioni OpenSubsonic vengono usate quando offerte). Non hai ancora un server? Prova la demo pubblica di
@@ -258,6 +260,10 @@ Alle persone le cui segnalazioni e idee hanno dato forma ad Aura:
 - [willvebert](https://github.com/willvebert): i pulsanti e la navigazione indietro di CarPlay, la ricerca con Siri, i generi esclusi dai mix
 - [dominak3](https://github.com/dominak3): il cambio automatico di server, i pulsanti del player personalizzabili, i download dei Preferiti, il mini player che segue il gesto, il ceco e molte segnalazioni di bug
 - [eibhei](https://github.com/eibhei): aggiungere ai preferiti il brano in riproduzione dal widget e dalla schermata di blocco
+- [vieirabiel](https://github.com/vieirabiel): lo streaming in AAC
+- [LuckyRUS38](https://github.com/LuckyRUS38): riprendere la coda su un altro dispositivo
+- [rcky844](https://github.com/rcky844): il supporto a iOS 18 e watchOS 11, la barra del player sugli schermi piccoli e le azioni della libreria in modalità modifica
+- [AYDJI](https://github.com/AYDJI): le Scoperte del giorno
 - [nClarke0101](https://github.com/nClarke0101): le intestazioni HTTP personalizzate, i download sull'Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): più cartelle musicali insieme
 - [Dedeham](https://github.com/Dedeham): filtri dei brani che restano quando torni

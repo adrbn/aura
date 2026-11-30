@@ -22,9 +22,9 @@
 </picture>
 <br><br>
 
-[![iOS / iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
+[![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20%EB%AF%B8%EB%A6%AC%20%EB%B3%B4%EA%B8%B0-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
 [![Navidrome / Subsonic](https://img.shields.io/badge/%EC%84%9C%EB%B2%84-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#aura-받기)
 [![navidrome.org 등재](https://img.shields.io/badge/%EB%93%B1%EC%9E%AC-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
@@ -144,11 +144,13 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 | | App Store | IPA(사이드로드) | Mac(미리 보기) |
 |---|---|---|---|
 | 지원 기기 | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| 요구 사항 | iOS 26, iPadOS 26, watchOS 26, tvOS 26 | iOS 26, iPadOS 26, watchOS 26, 사이드로드 도구 | macOS 26, Apple 실리콘 또는 Intel |
+| 요구 사항 | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구 | macOS 26, Apple 실리콘 또는 Intel |
 | CarPlay | 지원 | 미지원: 재서명하면 Apple의 CarPlay 권한이 빠져요 | – |
 | Get It(내 [slskd](https://github.com/slskd/slskd)를 통한 Soulseek) | 미지원 | 선택 사용, 설정 → Developer Options | 선택 사용, 설정 → Developer |
 | NetEase 가사 타이밍 확인 | 미지원 | 지원 | 지원 |
 | 다운로드 | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [최신 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+
+iOS 15~17을 쓰고 있다면 [rcky844](https://github.com/rcky844) 님이 구형 기기용 비공식 빌드를 관리합니다: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
 모든 빌드에는 [Navidrome](https://www.navidrome.org) 서버나 Subsonic API 1.16.1을 지원하는 서버가 필요해요
 (OpenSubsonic 확장을 제공하면 사용해요). 아직 서버가 없다면 Navidrome의 공개 데모를 써 보세요:
@@ -253,6 +255,10 @@ Aura는 한 사람이 만드는 프로젝트로, Anthropic의 코딩 어시스�
 - [willvebert](https://github.com/willvebert): CarPlay의 버튼과 뒤로 가기 탐색, Siri 검색, 믹스의 장르 제외
 - [dominak3](https://github.com/dominak3): 자동 서버 전환, 사용자 지정 플레이어 버튼, 즐겨찾기 다운로드, 스와이프를 따라오는 미니 플레이어, 체코어, 그리고 많은 버그 보고
 - [eibhei](https://github.com/eibhei): 위젯과 잠금 화면에서 재생 중인 곡을 즐겨찾기
+- [vieirabiel](https://github.com/vieirabiel): AAC 스트리밍
+- [LuckyRUS38](https://github.com/LuckyRUS38): 다른 기기에서 대기열 이어 듣기
+- [rcky844](https://github.com/rcky844): iOS 18 및 watchOS 11 지원, 작은 화면의 플레이어 막대, 편집 모드의 보관함 동작
+- [AYDJI](https://github.com/AYDJI): 오늘의 발견
 - [nClarke0101](https://github.com/nClarke0101): 사용자 지정 HTTP 헤더, Apple Watch로 다운로드
 - [DMcWetty](https://github.com/DMcWetty): 여러 음악 폴더 동시 사용
 - [Dedeham](https://github.com/Dedeham): 돌아와도 유지되는 곡 필터

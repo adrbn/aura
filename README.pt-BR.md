@@ -22,9 +22,9 @@ streaming sem perdas, letras que se acendem palavra por palavra, mixes feitos co
 </picture>
 <br><br>
 
-[![iOS e iPadOS 26+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#baixe-o-aura)
+[![iOS e iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#baixe-o-aura)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20pr%C3%A9via-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#baixe-o-aura)
-[![watchOS 26+](https://img.shields.io/badge/watchOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#baixe-o-aura)
+[![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#baixe-o-aura)
 [![tvOS 26+](https://img.shields.io/badge/tvOS-26%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#baixe-o-aura)
 [![Navidrome / Subsonic](https://img.shields.io/badge/servidor-Navidrome%20%2F%20Subsonic-EB534D?style=flat-square&labelColor=121212)](#baixe-o-aura)
 [![Listado em navidrome.org](https://img.shields.io/badge/listado%20em-navidrome.org-EB534D?style=flat-square&labelColor=121212)](https://www.navidrome.org/apps/)
@@ -145,11 +145,13 @@ Tudo gratuito, sem conta e sem compras dentro do app.
 | | App Store | IPA (sideload) | Mac (prévia) |
 |---|---|---|---|
 | Funciona em | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| Requer | iOS 26, iPadOS 26, watchOS 26, tvOS 26 | iOS 26, iPadOS 26, watchOS 26, uma ferramenta de sideload | macOS 26, Apple silicon ou Intel |
+| Requer | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, uma ferramenta de sideload | macOS 26, Apple silicon ou Intel |
 | CarPlay | Sim | Não: assinar de novo remove a permissão de CarPlay da Apple | – |
 | Get It (Soulseek pelo seu próprio [slskd](https://github.com/slskd/slskd)) | Não | Opcional, Ajustes → Developer Options | Opcional, Ajustes → Developer |
 | Verificação de tempo das letras pela NetEase | Não | Sim | Sim |
 | Download | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [IPA mais recente](https://github.com/adrbn/aura/releases/latest) | [DMG para Mac](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+
+No iOS 15 a 17? [rcky844](https://github.com/rcky844) mantém uma versão não oficial para aparelhos antigos: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
 Todas as versões precisam de um servidor [Navidrome](https://www.navidrome.org), ou de qualquer servidor que fale a API
 do Subsonic 1.16.1 (as extensões OpenSubsonic são usadas quando oferecidas). Ainda não tem servidor? Experimente a demo
@@ -258,6 +260,10 @@ Uma estrela no repositório também ajuda outras pessoas a encontrá-lo.
 - [willvebert](https://github.com/willvebert): os botões e a navegação de volta no CarPlay, a busca pela Siri, os gêneros excluídos dos mixes
 - [dominak3](https://github.com/dominak3): a troca automática de servidor, os botões personalizáveis do player, os downloads das Favoritas, o miniplayer que acompanha o gesto, o tcheco e muitos relatos de bugs
 - [eibhei](https://github.com/eibhei): favoritar a música tocando pelo widget e pela tela bloqueada
+- [vieirabiel](https://github.com/vieirabiel): o streaming em AAC
+- [LuckyRUS38](https://github.com/LuckyRUS38): retomar a fila em outro aparelho
+- [rcky844](https://github.com/rcky844): o suporte ao iOS 18 e watchOS 11, a barra do player em telas pequenas e as ações da biblioteca no modo de edição
+- [AYDJI](https://github.com/AYDJI): as Descobertas do dia
 - [nClarke0101](https://github.com/nClarke0101): os cabeçalhos HTTP personalizados, os downloads no Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): várias pastas de música ao mesmo tempo
 - [Dedeham](https://github.com/Dedeham): filtros de músicas que continuam quando você volta
