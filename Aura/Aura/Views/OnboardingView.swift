@@ -25,7 +25,13 @@ struct OnboardingView: View {
     @State private var demoError: String?
     @State private var showNoServer = false
     @State private var showPassword = false
+#if APPSTORE_BUILD
     @State private var siriStatus = INPreferences.siriAuthorizationStatus()
+#else
+    /// Sideloaded builds are not signed with the Siri entitlement. Asking iOS for the
+    /// status aborts the process, so Siri is simply not offered in those builds.
+    @State private var siriStatus: INSiriAuthorizationStatus = .restricted
+#endif
     /// iOS never says whether the local network was allowed, only that it was asked.
     @AppStorage("localNetworkAsked") private var localNetworkAsked = false
     // Springs back with the same curve as the page turn when the finger lifts.
@@ -214,6 +220,7 @@ struct OnboardingView: View {
                     localNetworkAsked = true
                     RemoteLink.shared.start()
                 }
+#if APPSTORE_BUILD
                 permission("waveform", "Siri",
                            "To ask for an artist, an album or a playlist out loud.",
                            state: siriStatus == .authorized ? .allowed
@@ -222,6 +229,7 @@ struct OnboardingView: View {
                         Task { @MainActor in withAnimation(.easeOut(duration: 0.25)) { siriStatus = status } }
                     }
                 }
+#endif
             }
             .padding(.top, 40)
             Text("You can change both later in the Settings app.")

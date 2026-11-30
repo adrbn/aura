@@ -445,7 +445,10 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
     /// Asks once for Siri, then tells it what it cannot guess: the names in this library,
     /// which it would otherwise mishear, and what gets played here, which it then offers.
     /// Without `ask`, a Siri never asked about stays unasked: the onboarding asks for it.
+    /// Sideloaded builds have no Siri entitlement, and even reading the status aborts iOS,
+    /// so the whole integration is App Store only.
     static func prepare(ask: Bool = true) {
+#if APPSTORE_BUILD
         AudioPlayer.shared.sourceStarted = donate
         guard ask || INPreferences.siriAuthorizationStatus() != .notDetermined else { return }
         INPreferences.requestSiriAuthorization { status in
@@ -468,6 +471,7 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
                     of: .mediaPlaylistTitle)
             }
         }
+#endif
     }
 
     /// Tells the system an album, a playlist or an artist was just played, so that it can
