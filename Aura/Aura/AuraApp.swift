@@ -446,9 +446,9 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
     /// which it would otherwise mishear, and what gets played here, which it then offers.
     /// Without `ask`, a Siri never asked about stays unasked: the onboarding asks for it.
     /// Sideloaded builds have no Siri entitlement, and even reading the status aborts iOS,
-    /// so the whole integration is App Store only.
+    /// so the whole integration is left to the App Store build and to Debug builds signed with it.
     static func prepare(ask: Bool = true) {
-#if APPSTORE_BUILD
+#if APPSTORE_BUILD || DEBUG
         AudioPlayer.shared.sourceStarted = donate
         guard ask || INPreferences.siriAuthorizationStatus() != .notDetermined else { return }
         INPreferences.requestSiriAuthorization { status in

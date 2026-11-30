@@ -25,7 +25,7 @@ struct OnboardingView: View {
     @State private var demoError: String?
     @State private var showNoServer = false
     @State private var showPassword = false
-#if APPSTORE_BUILD
+#if APPSTORE_BUILD || DEBUG
     @State private var siriStatus = INPreferences.siriAuthorizationStatus()
 #else
     /// Sideloaded builds are not signed with the Siri entitlement. Asking iOS for the
@@ -220,7 +220,7 @@ struct OnboardingView: View {
                     localNetworkAsked = true
                     RemoteLink.shared.start()
                 }
-#if APPSTORE_BUILD
+#if APPSTORE_BUILD || DEBUG
                 permission("waveform", "Siri",
                            "To ask for an artist, an album or a playlist out loud.",
                            state: siriStatus == .authorized ? .allowed
