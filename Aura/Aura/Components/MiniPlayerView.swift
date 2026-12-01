@@ -20,7 +20,7 @@ struct MiniPlayerView: View {
                     // artwork's edges, the hero's proportion (1.5) read as a sharp square.
                     CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: pad ? 60 : 44, cornerRadius: pad ? 8 : 6,
                                   fallbackCoverArt: song.albumId,
-                                  placeholderName: song.title, placeholderKind: .song)
+                                  placeholderName: song.title, placeholderKind: song.isStation ? .station : .song)
                         .id("mini-\(song.id)-\(song.coverArt ?? "")")
 
                     VStack(alignment: .leading, spacing: pad ? 3 : 2) {
@@ -56,9 +56,10 @@ struct MiniPlayerView: View {
                         } label: {
                             Image(systemName: "backward.fill")
                                 .font(.title2)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(player.stationPlaysAlone ? .tertiary : .primary)
                                 .frame(width: 48, height: 48)
                         }
+                        .disabled(player.stationPlaysAlone)
                         .accessibilityLabel("Previous track")
                     }
 
@@ -77,9 +78,10 @@ struct MiniPlayerView: View {
                     } label: {
                         Image(systemName: "forward.fill")
                             .font(pad ? .title2 : .title3)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(player.stationPlaysAlone ? .tertiary : .primary)
                             .frame(width: pad ? 48 : nil, height: pad ? 48 : nil)
                     }
+                    .disabled(player.stationPlaysAlone)
                     .accessibilityLabel("Next track")
                 }
                 .padding(.horizontal, pad ? 20 : 16)

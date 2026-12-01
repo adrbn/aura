@@ -237,7 +237,7 @@ final class CarPlayBrowser {
         return String(first.uppercased().prefix(1))
     }
 
-    /// The server's internet radio stations; a tap plays the station.
+    /// The server's internet radio stations; a tap plays the station, with the others to skip to.
     private func showRadio() async {
         guard let server = ServerManager.shared.currentServer else { return }
         let stations: [InternetRadioStation]
@@ -249,7 +249,7 @@ final class CarPlayBrowser {
         }
         let rows = stations.map { station in
             action(station.name, symbol: "antenna.radiowaves.left.and.right") { [weak self] in
-                self?.play(station)
+                self?.play(station, from: stations)
             }
         }
         let template = CPListTemplate(title: String(localized: "Radio"), sections: [])
@@ -258,16 +258,11 @@ final class CarPlayBrowser {
         interfaceController?.pushTemplate(template, animated: true, completion: nil)
     }
 
-    /// A station plays as a radar preview does, straight from its address: nothing about it
-    /// can be asked of the server or told to it — no star, no scrobble, no queue around it.
-    private func play(_ station: InternetRadioStation) {
+    /// A station plays as a radar preview does, straight from its address, with the server's
+    /// other stations around it to skip to: see `AudioPlayer.playStation`.
+    private func play(_ station: InternetRadioStation, from stations: [InternetRadioStation]) {
         guard URL(string: station.streamUrl) != nil else { return }
-        let song = Song(id: "radio-\(station.id)", title: station.name, album: nil, artist: nil, albumId: nil,
-                        artistId: nil, artists: nil, track: nil, year: nil, genre: nil, coverArt: nil,
-                        duration: nil, bitRate: nil, suffix: nil, contentType: nil, isDir: false, starred: nil,
-                        size: nil, path: nil, playCount: nil, mediaType: nil, explicit: nil, created: nil,
-                        replayGain: nil, preview: station.streamUrl)
-        player.playSong(song, fromQueue: [song])
+        player.playStation(station, from: stations)
         showNowPlaying()
     }
 

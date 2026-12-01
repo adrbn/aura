@@ -75,6 +75,8 @@ final class CarPlayNowPlaying: NSObject, CPNowPlayingTemplateObserver {
         heart.isEnabled = song.map { !$0.isPreview } ?? false
         let shuffle = CPNowPlayingShuffleButton { [weak self] _ in self?.player.toggleShuffle() }
         let repeating = CPNowPlayingRepeatButton { [weak self] _ in self?.player.cycleRepeat() }
+        // A live station never ends: there is nothing to repeat.
+        repeating.isEnabled = song?.isStation != true
         // A radio from the song playing, which then plays on after it.
         let radioImage = UIImage(systemName: "dot.radiowaves.left.and.right",
                                  withConfiguration: UIImage.SymbolConfiguration(weight: .semibold)) ?? UIImage()

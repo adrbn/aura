@@ -72,6 +72,7 @@ struct LibraryView: View {
                 case .albumArtists: ArtistsFullListView(albumArtistsOnly: true)
                 case .downloaded: DownloadManagerView()
                 case .radar: MixDetailView(mix: RadarService.shared.current?.mix ?? Radar.emptyMix)
+                case .radio: RadioStationsView()
                 }
             }
             .navigationDestination(for: Album.self) { album in
@@ -386,6 +387,94 @@ struct GenresListView: View {
                 isLoading = false
             }
         } else {
+            await MainActor.run {
+                isLoading = false
+                loadFailed = true
+            }
+        }
+    }
+}
+
+// MARK: - Radio Stations
+
+/// The server's internet radio stations, as CarPlay lists them: a tap plays the station with
+/// the others around it, to skip through, and the one playing is marked in the accent.
+/// They're added in the server's own web page; the app only plays them.
+struct RadioStationsView: View {
+    @Environment(ServerManager.self) private var serverManager
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.appAccentColor) private var accentColor
+    @State private var stations: [InternetRadioStation] = []
+    @State private var isLoading = true
+    @State private var loadFailed = false
+
+    var body: some View {
+        Group {
+            if isLoading {
+                List {
+                    ForEach(0..<8, id: \.self) { _ in
+                        SkeletonGenreRow()
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Color.themeBg)
+                .scrollIndicators(.hidden)
+            } else if loadFailed && stations.isEmpty {
+                LoadErrorView {
+                    isLoading = true
+                    loadFailed = false
+                    Task { await loadStations() }
+                }
+            } else if stations.isEmpty {
+                ContentUnavailableView("No radio stations on your server",
+                                       systemImage: "antenna.radiowaves.left.and.right")
+            } else {
+                List(stations) { station in
+                    let isCurrent = player.currentSong?.id == station.song.id
+                    Button {
+                        player.playStation(station, from: stations)
+                    } label: {
+                        // As a song row: the picture uploaded for the station on the server,
+                        // or a cover drawn from its name when it has none.
+                        HStack(spacing: 12) {
+                            CoverArtImage(coverArt: station.stationArt, size: 50 * Pad.scale, cornerRadius: 6,
+                                          placeholderName: station.name, placeholderKind: .station)
+                            Text(station.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(isCurrent ? accentColor : .primary)
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Double tap to play")
+                    .scrollEnter()
+                    .listRowBackground(Color.clear)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Color.themeBg)
+                .scrollIndicators(.hidden)
+                .endsAboveBottomChrome()
+            }
+        }
+        .navigationTitle("Radio")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loadStations() }
+    }
+
+    private func loadStations() async {
+        guard let server = serverManager.currentServer else { return }
+        do {
+            let result = try await SubsonicClient.shared.getInternetRadioStations(server: server)
+            await MainActor.run {
+                stations = result
+                isLoading = false
+            }
+        } catch {
+            AppLogger.shared.log("❌ Radio stations load error: \(error.localizedDescription)")
             await MainActor.run {
                 isLoading = false
                 loadFailed = true

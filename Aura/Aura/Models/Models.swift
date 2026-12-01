@@ -1126,8 +1126,46 @@ struct ArtistWithAlbums: Codable {
 }
 struct PlaylistsContainer: Decodable { let playlist: [Playlist]? }
 /// One of the server's internet radio stations: a name and the live stream it plays.
-struct InternetRadioStation: Decodable, Identifiable { let id: String; let name: String; let streamUrl: String }
+/// `coverArt` (OpenSubsonic) names the picture uploaded for it on the server, when there is one.
+struct InternetRadioStation: Decodable, Identifiable {
+    let id: String; let name: String; let streamUrl: String; let coverArt: String?
+}
 struct InternetRadioStationsContainer: Decodable { let internetRadioStation: [InternetRadioStation]? }
+
+extension InternetRadioStation {
+    /// The station's picture on the server. Navidrome sends an empty string for a station
+    /// without one rather than leaving the field out.
+    var stationArt: String? { coverArt.flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// The station as the player takes it: a song that plays straight from the stream's address,
+    /// as a radar preview does — nothing about it can be asked of the server or told to it, so
+    /// no star, no scrobble and no queue grow around it.
+    var song: Song {
+        Song(id: "radio-\(id)", title: name, album: nil, artist: String(localized: "Radio"), albumId: nil,
+             artistId: nil, artists: nil, track: nil, year: nil, genre: nil, coverArt: stationArt,
+             duration: nil, bitRate: nil, suffix: nil, contentType: nil, isDir: false, starred: nil,
+             size: nil, path: nil, playCount: nil, mediaType: nil, explicit: nil, created: nil,
+             replayGain: nil, preview: streamUrl)
+    }
+}
+
+extension Song {
+    /// A live internet radio station rather than a song: a preview to the player, but with no
+    /// release behind it to fetch and no thirty seconds to count down.
+    var isStation: Bool { isPreview && id.hasPrefix("radio-") }
+
+    /// The station with what it's playing now in the artist's place — the stream's own
+    /// "Artist - Title" line, as the station sends it, or just "Radio" while it says nothing.
+    /// The station's name stays the title, so the mini player and the Lock Screen still say
+    /// which station this is.
+    func onAir(_ streamTitle: String?) -> Song {
+        Song(id: id, title: title, album: album, artist: streamTitle ?? String(localized: "Radio"), albumId: nil,
+             artistId: nil, artists: nil, track: nil, year: nil, genre: nil, coverArt: coverArt,
+             duration: nil, bitRate: nil, suffix: nil, contentType: nil, isDir: false, starred: nil,
+             size: nil, path: nil, playCount: nil, mediaType: nil, explicit: nil, created: nil,
+             replayGain: nil, preview: preview)
+    }
+}
 struct RandomSongsContainer: Decodable { let song: [Song]? }
 struct Starred2: Decodable { let artist: [Artist]?; let album: [Album]?; let song: [Song]? }
 struct TopSongsContainer: Decodable { let song: [Song]? }
@@ -1307,6 +1345,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
     case albumArtists = "Album Artists"
     case downloaded = "Downloaded"
     case radar = "Radar"
+    case radio = "Radio"
 
     var id: String { rawValue }
 
@@ -1323,6 +1362,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
         case .albumArtists: return "person.2.fill"
         case .downloaded: return "arrow.down.circle.fill"
         case .radar: return "dot.radiowaves.left.and.right"
+        case .radio: return "antenna.radiowaves.left.and.right"
         }
     }
 

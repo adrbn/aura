@@ -608,19 +608,27 @@ struct NowPlayingView: View {
                                 color: .white,
                                 isActive: !showLyrics)
                 }
-                TappableArtistText(
-                    artistString: song.artist ?? String(localized: "Unknown Artist"),
-                    primaryArtistId: song.artistId,
-                    font: .body,
-                    foregroundStyle: AnyShapeStyle(.white.opacity(0.7)),
-                    tappableStyle: AnyShapeStyle(.white.opacity(0.7)),
-                    onNavigate: { artistId in
-                        player.pendingArtistId = artistId
-                        player.isShowingNowPlaying = false
-                    },
-                    scrolls: true,
-                    scrollsNow: !showLyrics
-                )
+                if song.isStation {
+                    // What the station says it's playing: words to read, not an artist to open.
+                    MarqueeText(text: song.artist ?? String(localized: "Radio"),
+                                font: .body,
+                                color: .white.opacity(0.7),
+                                isActive: !showLyrics)
+                } else {
+                    TappableArtistText(
+                        artistString: song.artist ?? String(localized: "Unknown Artist"),
+                        primaryArtistId: song.artistId,
+                        font: .body,
+                        foregroundStyle: AnyShapeStyle(.white.opacity(0.7)),
+                        tappableStyle: AnyShapeStyle(.white.opacity(0.7)),
+                        onNavigate: { artistId in
+                            player.pendingArtistId = artistId
+                            player.isShowingNowPlaying = false
+                        },
+                        scrolls: true,
+                        scrollsNow: !showLyrics
+                    )
+                }
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .multilineTextAlignment(.center)
@@ -837,8 +845,9 @@ struct NowPlayingView: View {
             } label: {
                 Image(systemName: lyricsUp ? "quote.bubble.fill" : "quote.bubble")
                     .font(.title2)
-                    .foregroundStyle(lyricsUp ? accentColor : .white.opacity(0.6))
+                    .foregroundStyle(lyricsUp ? accentColor : .white.opacity(isStation ? 0.25 : 0.6))
             }
+            .disabled(isStation && !lyricsUp)
             .accessibilityLabel(lyricsUp ? "Hide lyrics" : "Show lyrics")
         case .radio:
             Button {
@@ -883,8 +892,9 @@ struct NowPlayingView: View {
             Button { showShareSheet = true } label: {
                 Image(systemName: "square.and.arrow.up")
                     .font(.title2)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(.white.opacity(isStation ? 0.25 : 0.6))
             }
+            .disabled(isStation)
             .accessibilityLabel("Share song")
         }
     }
@@ -961,8 +971,11 @@ struct NowPlayingView: View {
         return ZStack {
             // The corner scales with the cover: a fixed 12 points rounded the 44-point
             // header copy far more than the hero, eating into square-framed artwork.
+            // A station without a picture gets the cover its row has, drawn from its name.
             CoverArtAsyncImage(coverArt: song.coverArt ?? song.albumId, size: size,
                                fallbackCoverArt: song.albumId,
+                               placeholderName: song.isStation ? song.title : nil,
+                               placeholderKind: song.isStation ? .station : .generic,
                                cornerRadius: 12 * size / max(heroSize, 1))
                 .overlay {
                     AnimatedCoverOverlay(coverArt: song.coverArt ?? song.albumId)
@@ -1466,13 +1479,17 @@ struct NowPlayingView: View {
 
     private var progressAndControls: some View {
         VStack(spacing: 8) {
-            BufferedProgressBar(
-                progress: player.progress,
-                buffer: player.bufferProgress,
-                accentColor: .white,
-                onSeek: { player.seek(to: $0 * player.duration) },
-                loading: player.isBuffering
-            )
+            if isStation {
+                liveBadge
+            } else {
+                BufferedProgressBar(
+                    progress: player.progress,
+                    buffer: player.bufferProgress,
+                    accentColor: .white,
+                    onSeek: { player.seek(to: $0 * player.duration) },
+                    loading: player.isBuffering
+                )
+            }
 
             HStack {
                 Text(formatTime(player.currentTime))
@@ -1481,6 +1498,9 @@ struct NowPlayingView: View {
                 Text("-\(formatTime(max(0, player.duration - player.currentTime)))")
                     .font(.caption2).foregroundStyle(.white.opacity(0.5))
             }
+            // A station has no length to count down: its line keeps its room, blank.
+            .opacity(isStation ? 0 : 1)
+            .accessibilityHidden(isStation)
 
             HStack(spacing: 36) {
                 Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.toggleShuffle() } label: {
@@ -1492,8 +1512,10 @@ struct NowPlayingView: View {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.previous()
                 } label: {
-                    Image(systemName: "backward.fill").font(.title).foregroundStyle(.white)
+                    Image(systemName: "backward.fill").font(.title)
+                        .foregroundStyle(.white.opacity(player.stationPlaysAlone ? 0.25 : 1))
                 }
+                .disabled(player.stationPlaysAlone)
                 .accessibilityLabel("Previous track")
                 Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); player.togglePlayPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -1503,18 +1525,45 @@ struct NowPlayingView: View {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.next()
                 } label: {
-                    Image(systemName: "forward.fill").font(.title).foregroundStyle(.white)
+                    Image(systemName: "forward.fill").font(.title)
+                        .foregroundStyle(.white.opacity(player.stationPlaysAlone ? 0.25 : 1))
                 }
+                .disabled(player.stationPlaysAlone)
                 .accessibilityLabel("Next track")
                 Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.cycleRepeat() } label: {
                     Image(systemName: player.repeatMode.systemImage).font(.title3)
                         .frame(minWidth: 32, minHeight: 32)
-                        .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.7) : accentColor)
+                        .foregroundStyle(isStation ? .white.opacity(0.25)
+                                         : player.repeatMode == .off ? .white.opacity(0.7) : accentColor)
                 }
+                .disabled(isStation)
                 .accessibilityLabel("Repeat \(player.repeatMode == .off ? "off" : player.repeatMode == .all ? "all" : "one")")
             }
             .padding(.top, 8)
         }
+    }
+
+    /// A live station: no length to show or seek in, no end to repeat from, no words, no
+    /// link to share.
+    private var isStation: Bool { player.currentSong?.isStation == true }
+
+    /// In the bar's place for a station: it's on air, and there is nothing to seek in. As
+    /// tall as the bar with its thumb.
+    private var liveBadge: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(.red)
+                .frame(width: 7, height: 7)
+            Text("Live")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.85))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.white.opacity(0.15), in: Capsule())
+        .frame(maxWidth: .infinity)
+        .frame(height: 32)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Sleep Timer Sheet
@@ -1993,7 +2042,14 @@ struct SongActionsRow: View, Equatable {
     }
 
     var body: some View {
-        if song.isPreview {
+        if song.isStation {
+            // A live station: nothing the server could star, rate or add to a playlist. Kept
+            // in place, dimmed, so the page is laid out as it is for a song.
+            actions
+                .disabled(true)
+                .allowsHitTesting(false)
+                .opacity(0.35)
+        } else if song.isPreview {
             HStack(spacing: 6) {
                 #if !APPSTORE_BUILD
                 if ReleaseFetcher.shared.isAvailable { getButton }
