@@ -4,23 +4,6 @@ struct AlbumCardView: View {
     let album: Album
     var size: CGFloat = 160
 
-    @Environment(AudioPlayer.self) private var player
-    @State private var cachedSongs: [Song]?
-
-    /// Fetches the album's songs once (cached across context-menu actions) and
-    /// runs the given action with them on the main actor.
-    private func performWithAlbumSongs(_ perform: @escaping ([Song]) -> Void) {
-        Task { @MainActor in
-            if cachedSongs == nil {
-                guard let server = ServerManager.shared.currentServer else { return }
-                let detail = try? await SubsonicClient.shared.getAlbum(server: server, id: album.id)
-                cachedSongs = detail?.song
-            }
-            guard let songs = cachedSongs, !songs.isEmpty else { return }
-            perform(songs)
-        }
-    }
-
     var body: some View {
         NavigationLink(value: album) {
             VStack(alignment: .leading, spacing: 4) {
@@ -35,48 +18,7 @@ struct AlbumCardView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(album.name), \(album.artist ?? String(localized: "Unknown Artist"))")
         .accessibilityHint("Double tap to view album")
-        .contextMenu {
-            Button {
-                performWithAlbumSongs { songs in
-                    player.playSong(songs[0], fromQueue: songs, source: .album(id: album.id, name: album.name))
-                }
-            } label: { Label("Play", systemImage: "play.fill") }
-
-            Button {
-                performWithAlbumSongs { songs in
-                    player.playShuffled(songs, source: .album(id: album.id, name: album.name))
-                }
-            } label: { Label("Shuffle", systemImage: "shuffle") }
-
-            Button {
-                performWithAlbumSongs { songs in
-                    player.addToQueue(songs)
-                }
-            } label: { Label("Add to Queue", systemImage: "text.append") }
-
-            Divider()
-            Button {
-                guard let server = ServerManager.shared.currentServer else { return }
-                Task {
-                    if album.isStarred {
-                        try? await SubsonicClient.shared.unstar(server: server, id: album.id, type: .album)
-                    } else {
-                        try? await SubsonicClient.shared.star(server: server, id: album.id, type: .album)
-                    }
-                }
-            } label: {
-                Label(album.isStarred ? "Unfavorite" : "Favorite",
-                      systemImage: album.isStarred ? "heart.slash" : "heart")
-            }
-
-            Button {
-                performWithAlbumSongs { songs in
-                    Task { await DownloadManager.shared.downloadAlbum(songs) }
-                }
-            } label: {
-                Label("Download Album", systemImage: "arrow.down.circle")
-            }
-        }
+        .contextMenu { AlbumMenu(album: album) }
         .scrollEnter()
     }
 }
@@ -116,39 +58,120 @@ struct ArtistCardView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(artist.name)
         .accessibilityHint("Double tap to view artist")
-        .contextMenu {
-            Button {
-                Task {
-                    guard let server = ServerManager.shared.currentServer else { return }
-                    let topSongs = (try? await SubsonicClient.shared.getTopSongs(server: server, artistName: artist.name, count: 20)) ?? []
-                    if !topSongs.isEmpty {
-                        await MainActor.run {
-                            AudioPlayer.shared.startArtistInstantMix(
-                                artistId: artist.id,
-                                artistName: artist.name,
-                                topSongs: topSongs
-                            )
-                        }
-                    }
-                }
-            } label: {
-                Label("Instant Mix", systemImage: "wand.and.stars")
-            }
-            Divider()
-            Button {
-                guard let server = ServerManager.shared.currentServer else { return }
-                Task {
-                    if artist.isStarred {
-                        try? await SubsonicClient.shared.unstar(server: server, id: artist.id, type: .artist)
-                    } else {
-                        try? await SubsonicClient.shared.star(server: server, id: artist.id, type: .artist)
-                    }
-                }
-            } label: {
-                Label(artist.isStarred ? "Unfavorite" : "Favorite",
-                      systemImage: artist.isStarred ? "heart.slash" : "heart")
-            }
-        }
+        .contextMenu { ArtistMenu(artist: artist) }
         .scrollEnter()
+    }
+}
+
+/// An album's long-press menu, the same on a card and in search.
+struct AlbumMenu: View {
+    let album: Album
+    @Environment(AudioPlayer.self) private var player
+
+    /// Fetches the album's songs and runs the action with them on the main actor.
+    private func withSongs(_ perform: @escaping @MainActor ([Song]) -> Void) {
+        Task { @MainActor in
+            guard let server = ServerManager.shared.currentServer,
+                  let songs = (try? await SubsonicClient.shared.getAlbum(server: server, id: album.id))?.song,
+                  !songs.isEmpty else { return }
+            perform(songs)
+        }
+    }
+
+    var body: some View {
+        Button {
+            withSongs { player.playSong($0[0], fromQueue: $0, source: .album(id: album.id, name: album.name)) }
+        } label: { Label("Play", systemImage: "play.fill") }
+        Button {
+            withSongs { player.playShuffled($0, source: .album(id: album.id, name: album.name)) }
+        } label: { Label("Shuffle", systemImage: "shuffle") }
+        Button {
+            withSongs { player.addToQueue($0) }
+        } label: { Label("Add to Queue", systemImage: "text.append") }
+        Divider()
+        Button {
+            guard let server = ServerManager.shared.currentServer else { return }
+            Task {
+                if album.isStarred {
+                    try? await SubsonicClient.shared.unstar(server: server, id: album.id, type: .album)
+                } else {
+                    try? await SubsonicClient.shared.star(server: server, id: album.id, type: .album)
+                }
+            }
+        } label: {
+            Label(album.isStarred ? "Unfavorite" : "Favorite",
+                  systemImage: album.isStarred ? "heart.slash" : "heart")
+        }
+        Button {
+            withSongs { songs in Task { await DownloadManager.shared.downloadAlbum(songs) } }
+        } label: { Label("Download Album", systemImage: "arrow.down.circle") }
+    }
+}
+
+/// An artist's long-press menu, the same on a card and in search.
+struct ArtistMenu: View {
+    let artist: Artist
+
+    var body: some View {
+        Button {
+            Task {
+                guard let server = ServerManager.shared.currentServer else { return }
+                let topSongs = (try? await SubsonicClient.shared.getTopSongs(server: server, artistName: artist.name, count: 20)) ?? []
+                if !topSongs.isEmpty {
+                    await MainActor.run {
+                        AudioPlayer.shared.startArtistInstantMix(artistId: artist.id, artistName: artist.name, topSongs: topSongs)
+                    }
+                }
+            }
+        } label: { Label("Instant Mix", systemImage: "wand.and.stars") }
+        Divider()
+        Button {
+            guard let server = ServerManager.shared.currentServer else { return }
+            Task {
+                if artist.isStarred {
+                    try? await SubsonicClient.shared.unstar(server: server, id: artist.id, type: .artist)
+                } else {
+                    try? await SubsonicClient.shared.star(server: server, id: artist.id, type: .artist)
+                }
+            }
+        } label: {
+            Label(artist.isStarred ? "Unfavorite" : "Favorite",
+                  systemImage: artist.isStarred ? "heart.slash" : "heart")
+        }
+    }
+}
+
+/// A playlist's long-press menu in search: what plays it, and its pin.
+struct PlaylistMenu: View {
+    let playlist: Playlist
+    @Environment(AudioPlayer.self) private var player
+    @State private var appSettings = AppSettings.shared
+
+    private func withSongs(_ perform: @escaping @MainActor ([Song]) -> Void) {
+        Task { @MainActor in
+            guard let server = ServerManager.shared.currentServer,
+                  let songs = (try? await SubsonicClient.shared.getPlaylist(server: server, id: playlist.id))?.entry,
+                  !songs.isEmpty else { return }
+            perform(songs)
+        }
+    }
+
+    var body: some View {
+        Button {
+            withSongs { player.playSong($0[0], fromQueue: $0, source: .playlist(id: playlist.id, name: playlist.name)) }
+        } label: { Label("Play", systemImage: "play.fill") }
+        Button {
+            withSongs { player.playShuffled($0, source: .playlist(id: playlist.id, name: playlist.name)) }
+        } label: { Label("Shuffle", systemImage: "shuffle") }
+        Button {
+            withSongs { player.addToQueue($0.shuffled()) }
+        } label: { Label("Add to Queue", systemImage: "text.append") }
+        Divider()
+        Button {
+            appSettings.togglePin(playlistId: playlist.id)
+        } label: {
+            Label(appSettings.isPinned(playlist.id) ? "Unpin" : "Pin",
+                  systemImage: appSettings.isPinned(playlist.id) ? "pin.slash" : "pin")
+        }
     }
 }

@@ -182,7 +182,7 @@ struct SettingsView: View {
                 equalizerSection
                 listeningHistorySection
                 madeForYouSection
-                wrappedSection
+                if WrappedAvailability.released { wrappedSection }
                 radarSection
             }
             // The system's grouped rows are the canvas's own shade in dark mode; lift them.

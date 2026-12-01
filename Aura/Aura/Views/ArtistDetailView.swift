@@ -962,8 +962,9 @@ struct ArtistAboutView: View {
                         .padding(.horizontal, 16 + Pad.side)
                 }
             }
-            .padding(.bottom, 120)
         }
+        .scrollIndicators(.hidden)
+        .endsAboveBottomChrome()
         .ignoresSafeArea(edges: .top)
         .background(Color.themeBg.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)

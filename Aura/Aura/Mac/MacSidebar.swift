@@ -18,7 +18,7 @@ struct MacSidebar: View {
         // under the wordmark and the search field, drawn through them.
         header
         List(selection: $section) {
-            ForEach([MacSection.home, .mixes, .radar, .wrapped]) { item in
+            ForEach([MacSection.home, .mixes, .radar] + (WrappedAvailability.released ? [.wrapped] : [])) { item in
                 row(item)
             }
             Section("Library") {

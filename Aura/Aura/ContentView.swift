@@ -12,6 +12,7 @@ struct ContentView: View {
     /// The fetch card's height, measured, for the room the pages leave under them.
     @State private var fetchCardHeight: CGFloat = 0
     @State private var elsewhereHeight: CGFloat = 0
+    @State private var downloadIndicatorHeight: CGFloat = 0
 
     var body: some View {
         Group {
@@ -103,6 +104,7 @@ struct ContentView: View {
                 #if APPSTORE_BUILD
                 if DownloadManager.shared.isDownloading {
                     DownloadIndicatorView()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { downloadIndicatorHeight = $0 }
                         .padding(.bottom, audioPlayer.hasQueue ? 10 : tabBarGap - 8)
                         .onTapGesture { showDownloadManager = true }
                 }
@@ -305,10 +307,12 @@ struct ContentView: View {
     private var fetchCardInset: CGFloat {
         let elsewhere = (elsewhereHeight > 0 ? elsewhereHeight + 6 : 0)
             + (BottomChrome.shared.selection != nil ? 62 : 0)
+        // Songs saving count too, so a page still ends above the download card.
         #if APPSTORE_BUILD
-        return elsewhere
+        return elsewhere + (DownloadManager.shared.isDownloading ? downloadIndicatorHeight + 10 : 0)
         #else
-        return elsewhere + (ReleaseFetcher.shared.visible.isEmpty ? 0 : fetchCardHeight + 10)
+        let showsCard = DownloadManager.shared.isDownloading || !ReleaseFetcher.shared.visible.isEmpty
+        return elsewhere + (showsCard ? fetchCardHeight + 10 : 0)
         #endif
     }
 

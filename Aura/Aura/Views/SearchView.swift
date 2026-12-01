@@ -540,6 +540,7 @@ struct SearchResultsContainer: View {
                         // Armed, not recorded: opening an artist is not listening to one.
                         history.arm(.artist(artist))
                     }
+                    .contextMenu { ArtistMenu(artist: artist) }
                 }
             }
         case "songs":
@@ -560,6 +561,7 @@ struct SearchResultsContainer: View {
                         SearchRanking.shared.recordTap(query: trimmedQuery, resultId: album.id)
                         history.arm(.album(album))
                     }
+                    .contextMenu { AlbumMenu(album: album) }
                 }
             }
         case "playlists":
@@ -573,6 +575,7 @@ struct SearchResultsContainer: View {
                         SearchRanking.shared.recordTap(query: trimmedQuery, resultId: playlist.id)
                         history.arm(.playlist(playlist))
                     }
+                    .contextMenu { PlaylistMenu(playlist: playlist) }
                 }
             }
         default:
@@ -605,23 +608,10 @@ struct SearchResultsContainer: View {
     }
 
     private func lyricRow(_ song: Song, line: String) -> some View {
-        Button {
+        SongRowView(song: song, disableSwipeActions: true, lyricLine: line) {
             player.playSong(song, source: .search(query: trimmedQuery))
             history.record(.song(song))
-        } label: {
-            HStack(spacing: 12) {
-                CoverArtImage(coverArt: song.displayCoverArt, size: 48, cornerRadius: 6,
-                              placeholderName: song.title, placeholderKind: .album)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                    Text(verbatim: "“\(line)”").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: appSettings.listDensity.verticalPadding,
                                   leading: 16, bottom: appSettings.listDensity.verticalPadding, trailing: 16))
     }

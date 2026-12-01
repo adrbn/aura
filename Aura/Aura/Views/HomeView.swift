@@ -359,7 +359,7 @@ struct HomeView: View {
                 // Retrospective entry — opt-in (Settings ▸ Wrapped ▸ Show on Home) and,
                 // when on, only during a seasonal window. No longer force-shown just
                 // because Last.fm is configured. Always reachable from Settings regardless.
-                if appSettings.wrappedShowOnHome,
+                if WrappedAvailability.released, appSettings.wrappedShowOnHome,
                    let period = WrappedAvailability.offeredPeriods().first {
                     retrospectiveCard(period: period)
                         .scrollEnter()

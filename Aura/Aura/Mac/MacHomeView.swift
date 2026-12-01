@@ -100,7 +100,7 @@ struct MacHomeView: View {
     /// and only while a period is being offered.
     @ViewBuilder
     private var wrappedCard: some View {
-        if settings.wrappedShowOnHome, let period = WrappedAvailability.offeredPeriods().first {
+        if WrappedAvailability.released, settings.wrappedShowOnHome, let period = WrappedAvailability.offeredPeriods().first {
             NavigationLink(value: period) {
                 HStack(spacing: 14) {
                     GeneratedCoverView(nature: .retrospective(period.coverLabel), size: 58, cornerRadius: 0)

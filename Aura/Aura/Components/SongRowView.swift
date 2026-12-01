@@ -7,6 +7,8 @@ struct SongRowView: View {
     var tappableArtist: Bool = false
     var showTrackNumber: Bool = false
     var disableSwipeActions: Bool = false
+    /// A line of the song's lyrics shown under its title, in place of the artist (search).
+    var lyricLine: String? = nil
     var onTap: (() -> Void)?
 
     @Environment(AudioPlayer.self) private var player
@@ -46,7 +48,9 @@ struct SongRowView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 3))
                     }
                 }
-                if showArtist {
+                if let lyricLine {
+                    Text(verbatim: "“\(lyricLine)”").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                } else if showArtist {
                     if tappableArtist {
                         TappableArtistText(
                             artistString: song.artist ?? String(localized: "Unknown Artist"),

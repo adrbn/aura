@@ -254,12 +254,9 @@ final class LibraryIndex {
         guard let corpus, corpus.key == currentKey else { return [] }
         let head = query.hasSuffix(" ") || query.isEmpty ? query : String(query[..<(query.lastIndex(of: " ").map { query.index(after: $0) } ?? query.startIndex)])
         let last = String(query.dropFirst(head.count))
-        if last.isEmpty {
-            // Offered on the empty field only: after every space typed they crowded the results.
-            guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-            let ops = ["artist:", "album:", "genre:", "year:", "\"", "-"]
-            return ops.map { Chip(label: $0 == "\"" ? "\"…\"" : $0.trimmingCharacters(in: .whitespaces), query: query + $0) }
-        }
+        // The operators themselves aren't offered on the empty field: they crowded it for
+        // the few who use them. Typing one still completes it with the library's names.
+        if last.isEmpty { return [] }
         guard let colon = last.firstIndex(of: ":") else { return [] }
         let field = last[..<colon].lowercased()
         let typed = LocalSearch.fold(String(last[last.index(after: colon)...]).replacingOccurrences(of: "\"", with: ""))

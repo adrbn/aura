@@ -78,6 +78,14 @@ enum WrappedAvailability {
     /// explicit Settings entry point ignores this and is always reachable.
     static let alwaysAvailable = false
 
+    /// Wrapped stays out of sight in shipped builds until its redesign lands; Debug
+    /// builds keep it so it can be worked on.
+    #if DEBUG
+    static let released = true
+    #else
+    static let released = false
+    #endif
+
     static func offeredPeriods(now: Date = Date()) -> [WrappedPeriod] {
         if alwaysAvailable { return [.currentYear, .currentMonth] }
 
