@@ -293,6 +293,8 @@ final class AudioPlayer {
     private var playbackErrorHandled = false
     private var playerItemStatusObservation: NSKeyValueObservation?
     private var bufferObservation: NSKeyValueObservation?
+    /// Hears what the station playing announces; replaced with each station played.
+    private var streamTitleReader: StreamTitleReader?
 
     init() {
         setupAudioSession()
@@ -844,6 +846,7 @@ final class AudioPlayer {
         let item: AVPlayerItem
         if let preview = song.preview, let url = URL(string: preview) {
             item = AVPlayerItem(url: url)
+            if song.isStation { readStreamTitle(of: item, for: song) }
         } else {
             item = AudioCacheManager.shared.playerItem(songId: song.id, server: server, bitRate: bitRate,
                                                       songSuffix: song.suffix, songContentType: song.contentType)
@@ -852,6 +855,22 @@ final class AudioPlayer {
         // At 1× varispeed changes nothing.
         item.audioTimePitchAlgorithm = .varispeed
         return item
+    }
+
+    /// A station says what it's playing in the stream itself — its ICY "StreamTitle" — and
+    /// says it again each time the song changes. It takes the artist's place under the
+    /// station's name, in the app and on the Lock Screen.
+    private func readStreamTitle(of item: AVPlayerItem, for station: Song) {
+        let reader = StreamTitleReader { [weak self] title in
+            let onAir = station.onAir(title)
+            guard let self, self.currentSong?.id == station.id, self.currentSong?.artist != onAir.artist else { return }
+            // The playing copy only: the station in the queue stays as listed, so coming back
+            // to it later doesn't show a song long over.
+            self.currentSong = onAir
+            self.updateNowPlayingInfo()
+        }
+        item.add(reader.output)
+        streamTitleReader = reader
     }
 
     /// Load the stream URL and set up AVPlayer without starting playback
@@ -1648,6 +1667,13 @@ final class AudioPlayer {
             cancelSleepTimer()
             return
         }
+        // A station whose server closed the stream: the station was what was asked for, not
+        // the next one in the list. It stops, as it did when a station played alone.
+        if currentSong?.isStation == true {
+            pause()
+            seek(to: 0)
+            return
+        }
         switch repeatMode {
         case .one:
             if let song = currentSong { startPlayback(song) }
@@ -2151,8 +2177,21 @@ final class AudioPlayer {
         playbackSource = .autoplay
     }
 
+    /// A station with no other station around it and nothing put up next: nowhere to skip
+    /// to, and nothing to grow a queue of random songs from. The skip buttons are dimmed.
+    var stationPlaysAlone: Bool { currentSong?.isStation == true && queue.count <= 1 && userQueue.isEmpty }
+
+    /// A station, played with the server's others around it, so skipping goes from station to
+    /// station — as a song played from a list has the list around it.
+    func playStation(_ station: InternetRadioStation, from stations: [InternetRadioStation]) {
+        let songs = stations.filter { URL(string: $0.streamUrl) != nil }.map(\.song)
+        guard let index = songs.firstIndex(where: { $0.id == station.song.id }) else { return }
+        playSong(songs[index], fromQueue: songs, startIndex: index)
+    }
+
     func next() {
         if let remote { remote(.next); return }
+        if stationPlaysAlone { AppLogger.shared.log("⏭ next() ignored: a station plays alone"); return }
         if isNonstop, currentTime < 30, let artist = currentSong?.artist {
             nonstopSkips[artist, default: 0] += 1
         }
@@ -2209,7 +2248,11 @@ final class AudioPlayer {
     /// a few seconds in. A swipe across the cover always means the song before.
     func previous(restartsFirst: Bool = true) {
         if let remote { remote(.previous); return }
-        if restartsFirst, currentTime > 3 { AppLogger.shared.log("⏮ previous() → restart"); seek(to: 0); return }
+        if stationPlaysAlone { AppLogger.shared.log("⏮ previous() ignored: a station plays alone"); return }
+        // A live station has no start to go back to: back is the station before.
+        if restartsFirst, currentTime > 3, currentSong?.isStation != true {
+            AppLogger.shared.log("⏮ previous() → restart"); seek(to: 0); return
+        }
         guard !queue.isEmpty else { return }
         // Wrap to the end, mirroring next(). Forward already loops via `% queue.count`;
         // going back from the first track dead-ended on a restart instead, so an album that
@@ -3168,6 +3211,12 @@ final class AudioPlayer {
             return
         }
         lyrics = []
+        // A radio station is no song at all: there are no words to look for.
+        if song.isStation {
+            lyricsStatus = String(localized: "No lyrics found")
+            isLoadingLyrics = false
+            return
+        }
         // None found ahead: say so at once, and look again behind it in case that was the network.
         lyricsStatus = ahead == nil ? String(localized: "Loading lyrics...") : String(localized: "No lyrics found")
         isLoadingLyrics = ahead == nil
@@ -3801,6 +3850,14 @@ final class AudioPlayer {
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.count
         }
 
+        // A station has no length and no album: told it's live, the Lock Screen, Control
+        // Center and the car say so themselves and drop the scrubber there is nothing to seek in.
+        if song.isStation {
+            info[MPNowPlayingInfoPropertyIsLiveStream] = true
+            info[MPMediaItemPropertyPlaybackDuration] = nil
+            info[MPMediaItemPropertyAlbumTitle] = nil
+        }
+
         // Use cached artwork immediately if available for this song
         if let artwork = cachedArtwork, cachedArtworkSongId == song.id {
             let mpArtwork = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
@@ -3940,5 +3997,31 @@ final class AudioPlayer {
             await MainActor.run { self.currentActivity = nil }
         }
         #endif
+    }
+}
+
+// MARK: - Stream Title
+
+/// Hands on a station's "StreamTitle" each time its stream announces one: the line a
+/// station sends between its audio to say what's on, usually "Artist - Title".
+private final class StreamTitleReader: NSObject, AVPlayerItemMetadataOutputPushDelegate {
+    let output = AVPlayerItemMetadataOutput(identifiers: [AVMetadataIdentifier.icyMetadataStreamTitle.rawValue])
+    private let onTitle: (String?) -> Void
+
+    init(onTitle: @escaping (String?) -> Void) {
+        self.onTitle = onTitle
+        super.init()
+        output.setDelegate(self, queue: .main)
+    }
+
+    func metadataOutput(_ output: AVPlayerItemMetadataOutput,
+                        didOutputTimedMetadataGroups groups: [AVTimedMetadataGroup],
+                        from track: AVPlayerItemTrack?) {
+        guard let item = groups.last?.items.first else { return }
+        Task { @MainActor in
+            // A station between songs sends an empty line, or just its " - ": back to "Radio".
+            let text = (try? await item.load(.stringValue))?.trimmingCharacters(in: .whitespacesAndNewlines)
+            onTitle(text?.contains(where: { $0.isLetter || $0.isNumber }) == true ? text : nil)
+        }
     }
 }

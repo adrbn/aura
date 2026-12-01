@@ -86,7 +86,7 @@ struct OfflineLibraryView: View {
         let enabled = appSettings.enabledLibraryCategories
         return enabled.filter { category in
             switch category {
-            case .recentlyPlayed, .frequentlyPlayed, .radar: return false
+            case .recentlyPlayed, .frequentlyPlayed, .radar, .radio: return false
             // Offline, both are the artists of the songs here: one row is enough.
             case .albumArtists: return !enabled.contains(.artists)
             default: return true
@@ -149,7 +149,7 @@ struct OfflineLibraryView: View {
         case .genres: return .genres
         case .artists, .albumArtists: return .artists
         case .downloaded: return .downloads
-        case .recentlyPlayed, .frequentlyPlayed, .radar: return nil
+        case .recentlyPlayed, .frequentlyPlayed, .radar, .radio: return nil
         }
     }
 

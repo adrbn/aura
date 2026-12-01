@@ -224,7 +224,7 @@ struct MixCoverView: View {
 /// (artist / album / song / playlist). A stable name-seeded gradient with a
 /// kind glyph, so missing art reads as intentional instead of a grey box.
 struct PlaceholderCoverView: View {
-    enum Kind { case artist, album, song, playlist, generic }
+    enum Kind { case artist, album, song, playlist, station, generic }
 
     let seed: String
     var kind: Kind = .generic
@@ -250,6 +250,7 @@ struct PlaceholderCoverView: View {
         case .album:    return "opticaldisc.fill"
         case .song:     return "music.note"
         case .playlist: return "music.note.list"
+        case .station:  return "antenna.radiowaves.left.and.right"
         case .generic:  return "music.note"
         }
     }
