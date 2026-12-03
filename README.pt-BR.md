@@ -88,7 +88,7 @@ artistas, e tudo o que você baixa continua lá mesmo sem sinal.
 **Em volta do iPhone**
 
 - **iPad**: pensado para a tela maior, com a letra ou a fila ao lado da capa na horizontal, e o widget também.
-- **Tela Bloqueada, Central de Controle, Dynamic Island e AirPlay**, e um widget Tocando agora para a Tela de Início.
+- **Tela Bloqueada, Central de Controle, Dynamic Island, AirPlay e Google Cast**, e um widget Tocando agora para a Tela de Início.
 - **Siri e Atalhos**: toque um artista, álbum, música, playlist ou gênero pelo nome, adicione à fila, curta, pule. **Links `aura://`** para Atalhos.
 - **iPhone, Mac e Apple TV tocam uns nos outros** na mesma Wi-Fi: envie a música de um para o outro, controle-a a partir de qualquer um (controles, fila, volume) e veja o que o outro está tocando num segundo miniplayer. Seus AirPods ficam com o aparelho que está tocando.
 - **Links de compartilhamento** que abrem uma música em outros serviços.
@@ -262,8 +262,11 @@ Uma estrela no repositório também ajuda outras pessoas a encontrá-lo.
 - [eibhei](https://github.com/eibhei): favoritar a música tocando pelo widget e pela tela bloqueada
 - [vieirabiel](https://github.com/vieirabiel): o streaming em AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38): retomar a fila em outro aparelho
+- [robskaar](https://github.com/robskaar): Google Cast
+- [julihuber0](https://github.com/julihuber0): os Favoritos e os álbuns com vários discos no CarPlay, e a correção das músicas transcodificadas que recomeçavam
 - [rcky844](https://github.com/rcky844): o suporte ao iOS 18 e watchOS 11, a barra do player em telas pequenas e as ações da biblioteca no modo de edição
 - [AYDJI](https://github.com/AYDJI): as Descobertas do dia
+- [joetul](https://github.com/joetul): as rádios de internet na Biblioteca e no CarPlay
 - [nClarke0101](https://github.com/nClarke0101): os cabeçalhos HTTP personalizados, os downloads no Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): várias pastas de música ao mesmo tempo
 - [Dedeham](https://github.com/Dedeham): filtros de músicas que continuam quando você volta

@@ -87,7 +87,7 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 **iPhone のまわり**
 
 - **iPad**：大きな画面向けのレイアウトで、横向きでは歌詞か再生待ちをアートワークの横に表示し、ウィジェットにも対応します。
-- **ロック画面、コントロールセンター、Dynamic Island、AirPlay**、そしてホーム画面用の再生中ウィジェット。
+- **ロック画面、コントロールセンター、Dynamic Island、AirPlay、Google Cast**、そしてホーム画面用の再生中ウィジェット。
 - **Siri とショートカット**：アーティスト、アルバム、曲、プレイリスト、ジャンルを名前で再生、再生待ちに追加、お気に入り、スキップ。ショートカット用の **`aura://` リンク**。
 - **iPhone、Mac、Apple TV** は同じ Wi-Fi 上で互いに再生できます。音楽をあるデバイスから別のデバイスに送り、どれからでも操作でき（再生操作、再生待ち、音量）、もう一方で再生中の内容を 2 つ目のミニプレーヤーで確認できます。AirPods は再生中のデバイスにつながったままです。
 - **共有リンク**で他のサービスの曲を開けます。
@@ -258,8 +258,11 @@ Aura は一人で作っているプロジェクトで、Anthropic のコーデ�
 - [eibhei](https://github.com/eibhei)：ウィジェットとロック画面から再生中の曲をお気に入りに追加
 - [vieirabiel](https://github.com/vieirabiel)：AAC でのストリーミング
 - [LuckyRUS38](https://github.com/LuckyRUS38)：別のデバイスでキューの続きを再生
+- [robskaar](https://github.com/robskaar)：Google Cast
+- [julihuber0](https://github.com/julihuber0)：CarPlay のお気に入りと複数ディスクのアルバム、トランスコードした曲が最初から再生される不具合の修正
 - [rcky844](https://github.com/rcky844)：iOS 18 と watchOS 11 への対応、小さい画面でのプレーヤーバー、編集モードでのライブラリ操作
 - [AYDJI](https://github.com/AYDJI)：今日の発見
+- [joetul](https://github.com/joetul)：ライブラリと CarPlay のインターネットラジオ
 - [nClarke0101](https://github.com/nClarke0101)：カスタム HTTP ヘッダ、Apple Watch へのダウンロード
 - [DMcWetty](https://github.com/DMcWetty)：複数のミュージックフォルダの同時使用
 - [Dedeham](https://github.com/Dedeham)：戻ってきても残る曲のフィルタ

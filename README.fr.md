@@ -89,7 +89,7 @@ vos artistes, et tout ce que vous avez téléchargé toujours là quand le rése
 **Autour de l'iPhone**
 
 - **iPad** : une mise en page pour le grand écran, avec les paroles ou la file à côté de la pochette en paysage, et le widget aussi.
-- **Écran verrouillé, Centre de contrôle, Dynamic Island et AirPlay**, et un widget En cours de lecture pour l'écran d'accueil.
+- **Écran verrouillé, Centre de contrôle, Dynamic Island, AirPlay et Google Cast**, et un widget En cours de lecture pour l'écran d'accueil.
 - **Siri et Raccourcis** : lancer un artiste, un album, un morceau, une playlist ou un genre par son nom, mettre en file, aimer, passer. Des **liens `aura://`** pour Raccourcis.
 - **iPhone, Mac et Apple TV jouent l'un sur l'autre** sur le même Wi-Fi : envoyez la musique de l'un à l'autre, pilotez-la depuis n'importe lequel (lecture, file d'attente, volume), et voyez ce que joue l'autre dans un second mini lecteur. Vos AirPods restent sur l'appareil qui joue.
 - **Des liens de partage** qui ouvrent un morceau sur d'autres services.
@@ -270,12 +270,15 @@ Aux personnes dont les retours et les idées ont façonné Aura :
 - [eibhei](https://github.com/eibhei) : les favoris depuis le widget et l'écran verrouillé
 - [vieirabiel](https://github.com/vieirabiel) : le streaming en AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38) : la reprise de la file sur un autre appareil
+- [robskaar](https://github.com/robskaar) : Google Cast
+- [julihuber0](https://github.com/julihuber0) : les Favoris et les albums à plusieurs disques dans CarPlay, et le correctif des morceaux transcodés qui redémarraient
 
 Et aux personnes dont le code est dans Aura :
 
 - [Wai Han](https://github.com/waihankan) : le clavier de recherche qui se ferme au défilement, le bouton rond pour fermer, la correction de deux erreurs de compilation sous Xcode 26.6, et la progression des téléchargements sur les lignes de morceau
 - [rcky844](https://github.com/rcky844) : la prise en charge d'iOS 18 et watchOS 11, la barre du lecteur sur petits écrans, les actions de la bibliothèque en mode édition, et les signalements sur petits écrans
 - [AYDJI](https://github.com/AYDJI) : les Découvertes du jour
+- [joetul](https://github.com/joetul) : les radios internet dans la Bibliothèque et CarPlay
 
 Et aux personnes dont les cafés sur [Ko-fi](https://ko-fi.com/adrbn) font vivre Aura : Greg et DummyHead.
 

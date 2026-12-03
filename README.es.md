@@ -88,7 +88,7 @@ que descargues sigue ahí aunque no haya cobertura.
 **Alrededor del iPhone**
 
 - **iPad**: pensado para la pantalla grande, con la letra o la cola junto a la portada en horizontal, y el widget también.
-- **Pantalla bloqueada, Centro de control, Dynamic Island y AirPlay**, y un widget Reproduciendo para la pantalla de inicio.
+- **Pantalla bloqueada, Centro de control, Dynamic Island, AirPlay y Google Cast**, y un widget Reproduciendo para la pantalla de inicio.
 - **Siri y Atajos**: reproduce un artista, álbum, canción, lista o género por su nombre, añade a la cola, marca como favorito, salta. **Enlaces `aura://`** para Atajos.
 - **iPhone, Mac y Apple TV reproducen unos en otros** en la misma Wi-Fi: envía la música de uno a otro, contrólala desde cualquiera (controles, cola, volumen) y ve lo que suena en el otro en un segundo minirreproductor. Tus AirPods se quedan con el dispositivo que suena.
 - **Enlaces para compartir** que abren una canción en otros servicios.
@@ -263,8 +263,11 @@ A las personas cuyos informes e ideas dieron forma a Aura:
 - [eibhei](https://github.com/eibhei): marcar como favorita la canción en curso desde el widget y la pantalla bloqueada
 - [vieirabiel](https://github.com/vieirabiel): el streaming en AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38): retomar la cola en otro dispositivo
+- [robskaar](https://github.com/robskaar): Google Cast
+- [julihuber0](https://github.com/julihuber0): los Favoritos y los álbumes de varios discos en CarPlay, y la corrección de las canciones transcodificadas que se reiniciaban
 - [rcky844](https://github.com/rcky844): la compatibilidad con iOS 18 y watchOS 11, la barra del reproductor en pantallas pequeñas y las acciones de la biblioteca en modo edición
 - [AYDJI](https://github.com/AYDJI): los Descubrimientos del día
+- [joetul](https://github.com/joetul): las radios por internet en la Biblioteca y CarPlay
 - [nClarke0101](https://github.com/nClarke0101): las cabeceras HTTP personalizadas, las descargas en el Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): varias carpetas de música a la vez
 - [Dedeham](https://github.com/Dedeham): filtros de canciones que se mantienen al volver

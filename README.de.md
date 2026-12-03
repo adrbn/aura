@@ -88,7 +88,7 @@ Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunt
 **Rund ums iPhone**
 
 - **iPad**: für den großen Bildschirm angelegt, im Querformat mit Songtext oder Warteliste neben dem Cover, und auch mit dem Widget.
-- **Sperrbildschirm, Kontrollzentrum, Dynamic Island und AirPlay**, und ein Widget für den Home-Bildschirm, das zeigt, was gerade läuft.
+- **Sperrbildschirm, Kontrollzentrum, Dynamic Island, AirPlay und Google Cast**, und ein Widget für den Home-Bildschirm, das zeigt, was gerade läuft.
 - **Siri und Kurzbefehle**: einen Interpreten, ein Album, einen Titel, eine Playlist oder ein Genre per Name abspielen, einreihen, liken, überspringen. **`aura://`-Links** für Kurzbefehle.
 - **iPhone, Mac und Apple TV spielen aufeinander ab**, im selben WLAN: schicke die Musik von einem zum anderen, steuere sie von jedem aus (Steuerung, Warteliste, Lautstärke) und sieh in einem zweiten Mini-Player, was das andere spielt. Deine AirPods bleiben beim Gerät, das spielt.
 - **Links zum Teilen**, die einen Titel in anderen Diensten öffnen.
@@ -265,8 +265,11 @@ An die Menschen, deren Meldungen und Ideen Aura geprägt haben:
 - [eibhei](https://github.com/eibhei): den laufenden Song aus dem Widget und vom Sperrbildschirm favorisieren
 - [vieirabiel](https://github.com/vieirabiel): Streaming in AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38): die Warteschlange auf einem anderen Gerät fortsetzen
+- [robskaar](https://github.com/robskaar): Google Cast
+- [julihuber0](https://github.com/julihuber0): Favoriten und Alben mit mehreren CDs in CarPlay, und die Korrektur für transkodierte Titel, die neu starteten
 - [rcky844](https://github.com/rcky844): Unterstützung für iOS 18 und watchOS 11, die Player-Leiste auf kleinen Bildschirmen und Bibliotheksaktionen im Bearbeitungsmodus
 - [AYDJI](https://github.com/AYDJI): die Tagesentdeckungen
+- [joetul](https://github.com/joetul): Internetradios in der Mediathek und in CarPlay
 - [nClarke0101](https://github.com/nClarke0101): eigene HTTP-Header, Downloads auf die Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): mehrere Musikordner gleichzeitig
 - [Dedeham](https://github.com/Dedeham): Titelfilter, die bleiben, wenn du zurückkommst

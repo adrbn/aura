@@ -88,7 +88,7 @@ tutto ciò che scarichi resta lì anche senza segnale.
 **Intorno all'iPhone**
 
 - **iPad**: pensata per lo schermo grande, con il testo o la coda accanto alla copertina in orizzontale, e anche il widget.
-- **Schermata di blocco, Centro di Controllo, Dynamic Island e AirPlay**, e un widget In riproduzione per la schermata Home.
+- **Schermata di blocco, Centro di Controllo, Dynamic Island, AirPlay e Google Cast**, e un widget In riproduzione per la schermata Home.
 - **Siri e Comandi Rapidi**: riproduci un artista, un album, un brano, una playlist o un genere per nome, metti in coda, metti mi piace, salta. **Link `aura://`** per Comandi Rapidi.
 - **iPhone, Mac e Apple TV riproducono l'uno sull'altro** sulla stessa Wi-Fi: manda la musica da uno all'altro, controllala da qualsiasi di essi (controlli, coda, volume) e vedi cosa suona l'altro in un secondo mini player. I tuoi AirPods restano con il dispositivo che suona.
 - **Link di condivisione** che aprono un brano su altri servizi.
@@ -262,8 +262,11 @@ Alle persone le cui segnalazioni e idee hanno dato forma ad Aura:
 - [eibhei](https://github.com/eibhei): aggiungere ai preferiti il brano in riproduzione dal widget e dalla schermata di blocco
 - [vieirabiel](https://github.com/vieirabiel): lo streaming in AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38): riprendere la coda su un altro dispositivo
+- [robskaar](https://github.com/robskaar): Google Cast
+- [julihuber0](https://github.com/julihuber0): i Preferiti e gli album multidisco in CarPlay, e la correzione dei brani transcodificati che ripartivano
 - [rcky844](https://github.com/rcky844): il supporto a iOS 18 e watchOS 11, la barra del player sugli schermi piccoli e le azioni della libreria in modalità modifica
 - [AYDJI](https://github.com/AYDJI): le Scoperte del giorno
+- [joetul](https://github.com/joetul): le radio internet nella Libreria e in CarPlay
 - [nClarke0101](https://github.com/nClarke0101): le intestazioni HTTP personalizzate, i download sull'Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): più cartelle musicali insieme
 - [Dedeham](https://github.com/Dedeham): filtri dei brani che restano quando torni

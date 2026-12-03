@@ -87,7 +87,7 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 **iPhone 주변**
 
 - **iPad**: 큰 화면에 맞춘 레이아웃으로, 가로 모드에서는 가사나 대기열을 아트워크 옆에 보여 주고, 위젯도 지원해요.
-- **잠금 화면, 제어 센터, Dynamic Island, AirPlay**, 그리고 홈 화면용 지금 재생 중 위젯.
+- **잠금 화면, 제어 센터, Dynamic Island, AirPlay, Google Cast**, 그리고 홈 화면용 지금 재생 중 위젯.
 - **Siri와 단축어**: 아티스트, 앨범, 곡, 재생목록, 장르를 이름으로 재생하고, 대기열에 추가하고, 좋아요를 누르고, 건너뛰어요. 단축어용 **`aura://` 링크**도 있어요.
 - **iPhone, Mac, Apple TV는 서로에게 재생해요.** 같은 Wi-Fi에서 한 기기의 음악을 다른 기기로 보내고, 어느 기기에서든 제어하고(재생 제어, 대기열, 음량), 다른 기기에서 재생 중인 곡을 두 번째 미니 플레이어에서 확인하세요. AirPods는 재생 중인 기기에 그대로 연결돼 있어요.
 - **공유 링크**로 다른 서비스에서 곡을 열 수 있어요.
@@ -257,8 +257,11 @@ Aura는 한 사람이 만드는 프로젝트로, Anthropic의 코딩 어시스�
 - [eibhei](https://github.com/eibhei): 위젯과 잠금 화면에서 재생 중인 곡을 즐겨찾기
 - [vieirabiel](https://github.com/vieirabiel): AAC 스트리밍
 - [LuckyRUS38](https://github.com/LuckyRUS38): 다른 기기에서 대기열 이어 듣기
+- [robskaar](https://github.com/robskaar): Google Cast
+- [julihuber0](https://github.com/julihuber0): CarPlay의 즐겨찾기와 여러 디스크 앨범, 트랜스코딩된 곡이 다시 시작되던 문제 수정
 - [rcky844](https://github.com/rcky844): iOS 18 및 watchOS 11 지원, 작은 화면의 플레이어 막대, 편집 모드의 보관함 동작
 - [AYDJI](https://github.com/AYDJI): 오늘의 발견
+- [joetul](https://github.com/joetul): 보관함과 CarPlay의 인터넷 라디오
 - [nClarke0101](https://github.com/nClarke0101): 사용자 지정 HTTP 헤더, Apple Watch로 다운로드
 - [DMcWetty](https://github.com/DMcWetty): 여러 음악 폴더 동시 사용
 - [Dedeham](https://github.com/Dedeham): 돌아와도 유지되는 곡 필터

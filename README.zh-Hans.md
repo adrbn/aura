@@ -87,7 +87,7 @@ Radar 列出你的艺人的新发行，下载过的一切在没有信号时依�
 **iPhone 周边**
 
 - **iPad**：为大屏幕设计，横屏时歌词或待播清单显示在封面旁边，也支持小组件。
-- **锁定屏幕、控制中心、灵动岛和 AirPlay**，以及主屏幕上的正在播放小组件。
+- **锁定屏幕、控制中心、灵动岛、AirPlay 和 Google Cast**，以及主屏幕上的正在播放小组件。
 - **Siri 和快捷指令**：按名称播放艺人、专辑、歌曲、播放列表或风格，加入待播、喜爱、跳过。还有供快捷指令使用的 **`aura://` 链接**。
 - **iPhone、Mac 和 Apple TV 可以互相播放**，只要在同一 Wi-Fi 下：把音乐从一台发送到另一台，在任何一台上控制（播放控制、待播清单、音量），并在第二个迷你播放器中看到另一台设备在播放什么。你的 AirPods 留在正在播放的设备上。
 - **分享链接**，可在其他服务中打开一首歌。
@@ -252,8 +252,11 @@ Aura 做什么、长什么样由我决定，我阅读每一处更改，并在自
 - [eibhei](https://github.com/eibhei)：在小组件和锁定屏幕上收藏正在播放的歌曲
 - [vieirabiel](https://github.com/vieirabiel)：AAC 流媒体
 - [LuckyRUS38](https://github.com/LuckyRUS38)：在另一台设备上接着播放队列
+- [robskaar](https://github.com/robskaar)：Google Cast
+- [julihuber0](https://github.com/julihuber0)：CarPlay 中的收藏和多碟专辑，以及转码歌曲重新开始播放的修复
 - [rcky844](https://github.com/rcky844)：支持 iOS 18 和 watchOS 11、小屏幕上的播放栏、编辑模式下的资料库操作
 - [AYDJI](https://github.com/AYDJI)：每日发现
+- [joetul](https://github.com/joetul)：资料库和 CarPlay 中的网络电台
 - [nClarke0101](https://github.com/nClarke0101)：自定义 HTTP 请求头、下载到 Apple Watch
 - [DMcWetty](https://github.com/DMcWetty)：同时使用多个音乐文件夹
 - [Dedeham](https://github.com/Dedeham)：返回时仍然保留的歌曲筛选

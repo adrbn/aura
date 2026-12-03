@@ -88,7 +88,7 @@ download still there with no signal.
 **Around the iPhone**
 
 - **iPad**: laid out for the bigger screen, with the lyrics or the queue beside the artwork in landscape, and the widget too.
-- **Lock Screen, Control Center, Dynamic Island and AirPlay**, and a Now Playing widget for the Home Screen.
+- **Lock Screen, Control Center, Dynamic Island, AirPlay and Google Cast**, and a Now Playing widget for the Home Screen.
 - **Siri and Shortcuts**: play an artist, album, song, playlist or genre by name, queue, like, skip. **`aura://` links** for Shortcuts.
 - **iPhone, Mac and Apple TV play on each other** over the same Wi-Fi: send the music from one to another, control it from any of them (transport, queue, volume), and see what the other plays in a second mini player. Your AirPods stay with the device that plays.
 - **Share links** that open a song on other services.
@@ -264,12 +264,15 @@ To the people whose reports and ideas shaped Aura:
 - [eibhei](https://github.com/eibhei): favoriting the playing song from the widget and the Lock Screen
 - [vieirabiel](https://github.com/vieirabiel): AAC streaming
 - [LuckyRUS38](https://github.com/LuckyRUS38): picking up a queue on another device
+- [robskaar](https://github.com/robskaar): Google Cast
+- [julihuber0](https://github.com/julihuber0): CarPlay Favorites and multi-disc albums, and the fix for transcoded songs restarting
 
 And to the people whose code is in Aura:
 
 - [Wai Han](https://github.com/waihankan): the search keyboard that goes away on scroll, the round close button, the fix for two compile errors under Xcode 26.6, and download progress on song rows
 - [rcky844](https://github.com/rcky844): iOS 18 and watchOS 11 support, the player bar on small screens, library actions in edit mode, and small-screen reports
 - [AYDJI](https://github.com/AYDJI): Discover Daily
+- [joetul](https://github.com/joetul): internet radio stations in the Library and CarPlay
 
 And to the people whose coffees on [Ko-fi](https://ko-fi.com/adrbn) keep Aura going: Greg and DummyHead.
 
