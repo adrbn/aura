@@ -38,6 +38,7 @@ enum WrappedPeriod: Hashable, Codable {
         case .year(let y): return String(y)
         case .month(let y, let m):
             let f = DateFormatter()
+            f.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
             f.dateFormat = "LLLL"
             var comps = DateComponents()
             comps.year = y; comps.month = m; comps.day = 1
@@ -51,6 +52,14 @@ enum WrappedPeriod: Hashable, Codable {
         switch self {
         case .year: return String(localized: "Year")
         case .month: return String(localized: "Month")
+        }
+    }
+
+    /// The period's first moment.
+    func start(calendar: Calendar = .current) -> Date {
+        switch self {
+        case .year(let y): calendar.date(from: DateComponents(year: y, month: 1, day: 1)) ?? .distantPast
+        case .month(let y, let m): calendar.date(from: DateComponents(year: y, month: m, day: 1)) ?? .distantPast
         }
     }
 
@@ -104,6 +113,29 @@ enum WrappedAvailability {
         }
         return out
     }
+
+    /// The year a Wrapped opens on when none is asked for: in January, the one just ended.
+    static var defaultYear: WrappedPeriod {
+        offeredPeriods().first { if case .year = $0 { true } else { false } } ?? .currentYear
+    }
+
+    /// The year in review being offered: from December 1st to January 13th. Its gift
+    /// sits at the top right of Home and its row at the top of Library until then.
+    static func season(now: Date = Date()) -> WrappedPeriod? {
+        guard released else { return nil }
+        let cal = Calendar.current
+        let year = cal.component(.year, from: now)
+        switch (cal.component(.month, from: now), cal.component(.day, from: now)) {
+        case (12, _): return .year(year)
+        case (1, ..<14): return .year(year - 1)
+        default: return nil
+        }
+    }
+
+    /// The season whose Wrapped was opened: the gift stops moving once it has been.
+    static let openedSeasonKey = "wrappedOpenedSeason"
+    /// The season whose row was taken out of Library: next season's comes back.
+    static let libraryHiddenSeasonKey = "wrappedLibraryHiddenSeason"
 }
 
 /// Aggregated listening statistics for a period — the data behind a Wrapped screen.
@@ -176,6 +208,14 @@ struct ListeningStats: Codable {
 
     static func compute(from plays: [PlayHistory.PlayRecord], period: WrappedPeriod) -> ListeningStats {
         let scoped = plays.filter { period.contains($0.playedAt) }
+        // "A feat. B" is A's: a guest doesn't make a new artist.
+        let lead = { (artist: String) -> String in
+            var name = artist
+            for sep in [" feat. ", " ft. ", " featuring ", " Feat. ", " Ft. ", " Featuring "] {
+                if let r = name.range(of: sep) { name = String(name[..<r.lowerBound]) }
+            }
+            return name.trimmingCharacters(in: .whitespaces)
+        }
 
         // Top songs by play count (representative metadata from the first occurrence).
         var songOrder: [String] = []
@@ -201,9 +241,10 @@ struct ListeningStats: Codable {
         var artistPlays: [String: Int] = [:]
         var artistMinutes: [String: Int] = [:]
         for p in scoped {
-            if artistPlays[p.artist] == nil { artistOrder.append(p.artist) }
-            artistPlays[p.artist, default: 0] += 1
-            artistMinutes[p.artist, default: 0] += p.durationSeconds
+            let artist = lead(p.artist)
+            if artistPlays[artist] == nil { artistOrder.append(artist) }
+            artistPlays[artist, default: 0] += 1
+            artistMinutes[artist, default: 0] += p.durationSeconds
         }
         let topArtists = artistOrder
             .sorted {
@@ -220,7 +261,8 @@ struct ListeningStats: Codable {
         var albumMeta: [String: PlayHistory.PlayRecord] = [:]
         for p in scoped {
             guard let album = p.album, !album.isEmpty else { continue }
-            let key = "\(album)|\(p.artist)"
+            // One cover per album on the server, so a compilation stays one album.
+            let key = "\(album)|\(p.coverArt ?? p.artist)"
             if albumCount[key] == nil { albumOrder.append(key); albumMeta[key] = p }
             albumCount[key, default: 0] += 1
         }
@@ -252,7 +294,7 @@ struct ListeningStats: Codable {
             totalPlays: scoped.count,
             totalMinutes: scoped.reduce(0) { $0 + $1.durationSeconds } / 60,
             uniqueSongs: Set(scoped.map(\.songId)).count,
-            uniqueArtists: Set(scoped.map(\.artist)).count,
+            uniqueArtists: Set(scoped.map { lead($0.artist) }).count,
             topSongs: Array(topSongs),
             topArtists: Array(topArtists),
             topAlbums: Array(topAlbums),
@@ -280,16 +322,14 @@ struct ListeningStats: Codable {
 
         // Period total ≈ sum of the fetched top tracks' play counts (covers the bulk).
         let periodPlays = w.topTracks.reduce(0) { $0 + $1.playcount }
-        // Listening-time estimate from tracks that report a duration.
-        let estMinutes = w.topTracks.reduce(0) { acc, t in
-            acc + (t.durationSeconds.map { $0 * t.playcount } ?? 0)
-        } / 60
+        // No listening time: the top tracks alone, half of them without a length, gave a
+        // figure far under the truth that the story then stated as fact.
 
         return ListeningStats(
             period: period,
             source: .lastfm,
             totalPlays: periodPlays,
-            totalMinutes: estMinutes,
+            totalMinutes: 0,
             // True period-wide distinct counts (from @attr total), not the fetch cap.
             uniqueSongs: w.totalTrackCount ?? w.topTracks.count,
             uniqueArtists: w.totalArtistCount ?? w.topArtists.count,
@@ -413,8 +453,54 @@ struct ListeningHabits {
     /// The most played artist first heard in this period. Only when the log reaches back
     /// before it, or every artist would be a "discovery".
     var discovery: String?
+    /// Songs played at each hour of the day, 0 to 23.
+    var hourCounts: [Int] = Array(repeating: 0, count: 24)
+    /// Songs played each day, keyed by the day's start.
+    var dayCounts: [Date: Int] = [:]
+    /// Songs played each month, January first; the leader of each month alongside.
+    var monthCounts: [Int] = Array(repeating: 0, count: 12)
+    var monthArtists: [String?] = Array(repeating: nil, count: 12)
+    /// When the play log starts, if after the period does: the counts begin there.
+    var since: Date?
+    /// The first day of the longest run of days.
+    var streakStart: Date?
+    /// Minutes of the day listened to the most.
+    var bestDayMinutes = 0
+    /// The artist whose last two months outweigh the rest of the period the most.
+    var risingArtist: String?
+    var firstSong: (title: String, artist: String, coverArt: String?)?
+    var lastSong: (title: String, artist: String, coverArt: String?)?
+
+    /// A song as these slides show it, with its server id so the story can play it.
+    struct Pick { let title: String; let artist: String; let songId: String }
+    /// The most played song of each month, January first.
+    var monthSongs: [Pick?] = Array(repeating: nil, count: 12)
+    /// The most played song between midnight and 5 in the morning.
+    var nightSong: Pick?
+    /// The top five artists of the period and their running play count at each month's end.
+    var raceArtists: [String] = []
+    var raceTotals: [[Int]] = []
+    /// Artists first heard this period, most played first, with how many there were.
+    var newArtists: [String] = []
+    var newArtistCount = 0
+    /// Played before, silent for half a year before the period, back in it.
+    var comebacks: [String] = []
+    /// Played before the period and among its most played.
+    var loyal: [String] = []
+    /// The discovery's most played song, for the music under that slide.
+    var discoverySong: String?
+    /// The release year the plays lean on (play-weighted median), and the decade most played.
+    var medianYear: Int?
+    var topDecade: Int?
+    var decadeSong: String?
+
+    /// Songs played between midnight and 5 in the morning.
+    var nightPlays: Int { hourCounts[0..<5].reduce(0, +) }
+    var morningPlays: Int { hourCounts[5..<9].reduce(0, +) }
+    var totalPlays: Int { hourCounts.reduce(0, +) }
 
     static func compute(from plays: [PlayHistory.PlayRecord], period: WrappedPeriod,
+                        years: [String: Int] = [:],
                         calendar: Calendar = .current) -> ListeningHabits? {
         let scoped = plays.filter { period.contains($0.playedAt) }
         guard scoped.count >= 10 else { return nil }
@@ -423,19 +509,112 @@ struct ListeningHabits {
         }
         let days = Set(scoped.map { calendar.startOfDay(for: $0.playedAt) }).sorted()
         var longest = days.isEmpty ? 0 : 1, run = 1
+        var streakStart = days.first, runStart = days.first
         for (a, b) in zip(days, days.dropFirst()) {
-            run = calendar.dateComponents([.day], from: a, to: b).day == 1 ? run + 1 : 1
-            longest = max(longest, run)
+            if calendar.dateComponents([.day], from: a, to: b).day == 1 { run += 1 } else { run = 1; runStart = b }
+            if run > longest { longest = run; streakStart = runStart }
         }
+        // New artists and comebacks only when the log reaches half a year before the
+        // period: with a month of history behind it, every old friend reads as new.
+        let periodStart = period.start(calendar: calendar)
+        let reachesBack = plays.first.map {
+            $0.playedAt <= (calendar.date(byAdding: .month, value: -6, to: periodStart) ?? periodStart)
+        } ?? false
         var discovery: String?
-        if let start = scoped.map(\.playedAt).min(), plays.contains(where: { $0.playedAt < start }) {
+        if reachesBack, let start = scoped.map(\.playedAt).min() {
             let known = Set(plays.filter { $0.playedAt < start }.map(\.artist))
             let fresh = scoped.filter { !known.contains($0.artist) }.map(\.artist)
             discovery = Dictionary(fresh.map { ($0, 1) }, uniquingKeysWith: +).max { $0.value < $1.value }?.key
         }
-        return ListeningHabits(
+        var habits = ListeningHabits(
             favoriteWeekday: mode(scoped.map { calendar.component(.weekday, from: $0.playedAt) }),
             favoriteHour: mode(scoped.map { calendar.component(.hour, from: $0.playedAt) }),
             longestStreak: longest, activeDays: days.count, discovery: discovery)
+        habits.streakStart = streakStart
+        // The log began inside the period: the story says since when it counts.
+        if let first = plays.first?.playedAt, first > periodStart { habits.since = first }
+        var dayMinutes: [Date: Int] = [:]
+        var monthArtistCounts = Array(repeating: [String: Int](), count: 12)
+        for play in scoped {
+            habits.hourCounts[calendar.component(.hour, from: play.playedAt)] += 1
+            let day = calendar.startOfDay(for: play.playedAt)
+            habits.dayCounts[day, default: 0] += 1
+            dayMinutes[day, default: 0] += play.durationSeconds / 60
+            let month = calendar.component(.month, from: play.playedAt) - 1
+            habits.monthCounts[month] += 1
+            monthArtistCounts[month][play.artist, default: 0] += 1
+        }
+        habits.monthArtists = monthArtistCounts.map { $0.max { $0.value < $1.value }?.key }
+        habits.bestDayMinutes = dayMinutes.values.max() ?? 0
+        let ordered = scoped.sorted { $0.playedAt < $1.playedAt }
+        habits.firstSong = ordered.first.map { ($0.title, $0.artist, $0.coverArt) }
+        habits.lastSong = ordered.last.map { ($0.title, $0.artist, $0.coverArt) }
+        // Rising: most plays in the last 60 days against what came before, from at least 5.
+        if let end = ordered.last?.playedAt, let cut = calendar.date(byAdding: .day, value: -60, to: end) {
+            var late: [String: Int] = [:], early: [String: Int] = [:]
+            for play in ordered { if play.playedAt >= cut { late[play.artist, default: 0] += 1 } else { early[play.artist, default: 0] += 1 } }
+            habits.risingArtist = late.filter { $0.value >= 5 }
+                .max { Double($0.value) / Double(early[$0.key, default: 0] + 1) < Double($1.value) / Double(early[$1.key, default: 0] + 1) }?.key
+        }
+        habits.addPicks(scoped: scoped, all: reachesBack ? plays : scoped, years: years, calendar: calendar)
+        return habits
+    }
+
+    private static func mostPlayed(_ plays: [PlayHistory.PlayRecord]) -> Pick? {
+        var count: [String: Int] = [:]
+        for p in plays { count[p.songId, default: 0] += 1 }
+        guard let id = count.max(by: { $0.value < $1.value })?.key,
+              let p = plays.first(where: { $0.songId == id }) else { return nil }
+        return Pick(title: p.title, artist: p.artist, songId: id)
+    }
+
+    private static func ranked(_ plays: [PlayHistory.PlayRecord]) -> [(String, Int)] {
+        Dictionary(plays.map { ($0.artist, 1) }, uniquingKeysWith: +).sorted { $0.value > $1.value }
+    }
+
+    /// Songs of the month, the night song, the race, discoveries and comebacks, the era.
+    private mutating func addPicks(scoped: [PlayHistory.PlayRecord], all: [PlayHistory.PlayRecord],
+                                   years: [String: Int], calendar: Calendar) {
+        let byMonth = Dictionary(grouping: scoped) { calendar.component(.month, from: $0.playedAt) - 1 }
+        monthSongs = (0..<12).map { byMonth[$0].flatMap(Self.mostPlayed) }
+        nightSong = Self.mostPlayed(scoped.filter { calendar.component(.hour, from: $0.playedAt) < 5 })
+
+        raceArtists = Self.ranked(scoped).prefix(5).map(\.0)
+        var running = Dictionary(uniqueKeysWithValues: raceArtists.map { ($0, 0) })
+        raceTotals = (0..<12).map { m in
+            for p in byMonth[m] ?? [] where running[p.artist] != nil { running[p.artist]! += 1 }
+            return raceArtists.map { running[$0] ?? 0 }
+        }
+
+        // Only when the log reaches back before the period, or everyone would be new.
+        if let start = scoped.map(\.playedAt).min() {
+            let before = all.filter { $0.playedAt < start }
+            if !before.isEmpty {
+                let known = Set(before.map(\.artist))
+                let fresh = Self.ranked(scoped.filter { !known.contains($0.artist) })
+                newArtistCount = fresh.count
+                newArtists = fresh.prefix(3).map(\.0)
+                if let first = newArtists.first {
+                    discoverySong = Self.mostPlayed(scoped.filter { $0.artist == first })?.songId
+                }
+                let halfYear = calendar.date(byAdding: .month, value: -6, to: start) ?? start
+                let recent = Set(before.filter { $0.playedAt >= halfYear }.map(\.artist))
+                comebacks = Self.ranked(scoped.filter { known.contains($0.artist) && !recent.contains($0.artist) })
+                    .filter { $0.1 >= 3 }.prefix(3).map(\.0)
+                loyal = Self.ranked(scoped.filter { known.contains($0.artist) }).prefix(3).map(\.0)
+            }
+        }
+
+        let dated = scoped.compactMap { p in years[p.songId].map { (p, $0) } }.filter { $0.1 > 1900 }
+        // A third of the plays at least, or the era says more about the tags than the listening.
+        if dated.count >= 20, dated.count * 3 >= scoped.count {
+            let sorted = dated.map(\.1).sorted()
+            medianYear = sorted[sorted.count / 2]
+            let decades = Dictionary(grouping: dated) { $0.1 / 10 * 10 }
+            if let top = decades.max(by: { $0.value.count < $1.value.count }) {
+                topDecade = top.key
+                decadeSong = Self.mostPlayed(top.value.map(\.0))?.songId
+            }
+        }
     }
 }

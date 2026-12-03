@@ -78,6 +78,9 @@ struct AuraApp: App {
                     .tint(appSettings.activeTheme.accentColor)
                     .environment(\.appAccentColor, appSettings.activeTheme.accentColor)
                     .onOpenURL { AuraURL.open($0) }
+                    #if os(iOS)
+                    .sheet(item: Bindable(AuraCompare.shared).friend) { AuraCompareView(theirs: $0) }
+                    #endif
                     .onChange(of: scenePhase) { oldPhase, newPhase in
                         // No auto-open of NowPlayingView on return from background.
                         // Dynamic Island / Control Center / Lock Screen taps already
@@ -151,7 +154,12 @@ struct AuraApp: App {
                 // Looking for other Auras is what makes iOS ask for the local network: on a
                 // first launch it waits for the onboarding, which explains it first.
                 let onboarding = isFirstLaunchFlow || serverManager.currentServer == nil
-                if !onboarding { RemoteLink.shared.start() }
+                if !onboarding {
+                    RemoteLink.shared.start()
+                    #if os(iOS)
+                    CastLink.shared.start()
+                    #endif
+                }
                 // Spoken shortcut phrases match a parameter only against values handed to
                 // the system in advance, so the vocabulary has to be refreshed whenever the
                 // library might have changed — a playlist made on the web will not be
@@ -177,6 +185,9 @@ struct AuraApp: App {
                     UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
                     isFirstLaunchFlow = false
                     RemoteLink.shared.start()
+                    #if os(iOS)
+                    CastLink.shared.start()
+                    #endif
                     SpokenRequestHandler.prepare(ask: false)
                 }
                 .environment(serverManager)
@@ -238,6 +249,7 @@ struct AuraApp: App {
 struct SplashScreen: View {
     @State private var appeared = false
     @State private var revealed = false
+    @State private var glyphScale: CGFloat = 1
     @State private var nameWidth: CGFloat = 0
     private static let gap: CGFloat = 12
 
@@ -349,6 +361,7 @@ struct SplashScreen: View {
             // out of it to the right, ending as the ▶ Aura lockup.
             HStack(spacing: Self.gap) {
                 AppIconGlyph().fill(.white).frame(width: 30.4, height: 34.8)
+                    .scaleEffect(glyphScale)
                 Text(verbatim: "Aura")
                     .font(AppTypography.display(45, relativeTo: .largeTitle))
                     .foregroundStyle(.white)
@@ -368,8 +381,14 @@ struct SplashScreen: View {
         .ignoresSafeArea()
         .onAppear { appeared = true }
         .task {
-            // The glyph stands still a full second before the name comes out of it.
-            try? await Task.sleep(for: .seconds(1.5))
+            // A tap on the glyph: it gives under the finger, comes back up past its size
+            // with one small settle, holds, then shrinks back as the name comes out of it.
+            try? await Task.sleep(for: .seconds(0.35))
+            withAnimation(.easeIn(duration: 0.12)) { glyphScale = 0.9 }
+            try? await Task.sleep(for: .seconds(0.12))
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { glyphScale = 1.16 }
+            try? await Task.sleep(for: .seconds(0.95))
+            withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.8)) { glyphScale = 1 }
             revealed = true
         }
     }

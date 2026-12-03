@@ -1038,15 +1038,50 @@ struct AnimatedCoverOverlay: View {
     }
 }
 
+/// Stops an animated cover when its view goes away.
+private final class AnimationStop: @unchecked Sendable { var stop = false }
+
+/// Decodes each frame off the main thread, ready to draw, and hands it to `show` on the
+/// main thread: decoding on the main thread stalled the Now Playing cover's zoom and the
+/// sheet's drag. `show` returns false once its view is gone.
+private func playAnimatedFrames(_ data: Data, coordinator: AnimationStop, show: @escaping @Sendable @MainActor (CGImage) -> Bool) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+        let count = CGImageSourceGetCount(source)
+        guard count > 1 else { return }
+        let decode = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        var index = 0
+        while !coordinator.stop {
+            let start = Date()
+            guard let frame = CGImageSourceCreateImageAtIndex(source, index, decode) else { return }
+            let alive = DispatchQueue.main.sync { MainActor.assumeIsolated { show(frame) } }
+            guard alive else { return }
+            let wait = frameDelay(source, index) - Date().timeIntervalSince(start)
+            if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+            index = (index + 1) % count
+        }
+    }
+}
+
+private func frameDelay(_ source: CGImageSource, _ index: Int) -> TimeInterval {
+    let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
+    for key in [kCGImagePropertyWebPDictionary, kCGImagePropertyGIFDictionary, kCGImagePropertyPNGDictionary] {
+        guard let dict = props[key] as? [CFString: Any] else { continue }
+        let delay = (dict[kCGImagePropertyWebPUnclampedDelayTime] ?? dict[kCGImagePropertyGIFUnclampedDelayTime]
+            ?? dict[kCGImagePropertyAPNGUnclampedDelayTime] ?? dict[kCGImagePropertyWebPDelayTime]
+            ?? dict[kCGImagePropertyGIFDelayTime] ?? dict[kCGImagePropertyAPNGDelayTime]) as? Double
+        if let delay, delay > 0.01 { return delay }
+    }
+    return 0.1
+}
+
 #if canImport(UIKit)
 /// Decodes one frame at a time with ImageIO, so a long animation costs one frame of
 /// memory rather than all of them.
 private struct AnimatedImagePlayer: UIViewRepresentable {
     let data: Data
 
-    final class Coordinator { var stop = false }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> AnimationStop { AnimationStop() }
 
     func makeUIView(context: Context) -> UIImageView {
         let view = UIImageView()
@@ -1055,16 +1090,17 @@ private struct AnimatedImagePlayer: UIViewRepresentable {
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         let coordinator = context.coordinator
-        CGAnimateImageDataWithBlock(data as CFData, nil) { [weak view] _, frame, stop in
-            guard let view, !coordinator.stop else { stop.pointee = true; return }
+        playAnimatedFrames(data, coordinator: coordinator) { [weak view] frame in
+            guard let view else { return false }
             view.image = UIImage(cgImage: frame)
+            return true
         }
         return view
     }
 
     func updateUIView(_ view: UIImageView, context: Context) {}
 
-    static func dismantleUIView(_ view: UIImageView, coordinator: Coordinator) {
+    static func dismantleUIView(_ view: UIImageView, coordinator: AnimationStop) {
         coordinator.stop = true
     }
 }
@@ -1073,9 +1109,7 @@ private struct AnimatedImagePlayer: UIViewRepresentable {
 private struct AnimatedImagePlayer: NSViewRepresentable {
     let data: Data
 
-    final class Coordinator { var stop = false }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> AnimationStop { AnimationStop() }
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
@@ -1083,16 +1117,17 @@ private struct AnimatedImagePlayer: NSViewRepresentable {
         view.layer?.contentsGravity = .resizeAspectFill
         view.layer?.masksToBounds = true
         let coordinator = context.coordinator
-        CGAnimateImageDataWithBlock(data as CFData, nil) { [weak view] _, frame, stop in
-            guard let view, !coordinator.stop else { stop.pointee = true; return }
+        playAnimatedFrames(data, coordinator: coordinator) { [weak view] frame in
+            guard let view else { return false }
             view.layer?.contents = frame
+            return true
         }
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {}
 
-    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+    static func dismantleNSView(_ view: NSView, coordinator: AnimationStop) {
         coordinator.stop = true
     }
 }

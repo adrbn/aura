@@ -978,7 +978,8 @@ struct NowPlayingView: View {
                                placeholderKind: song.isStation ? .station : .generic,
                                cornerRadius: 12 * size / max(heroSize, 1))
                 .overlay {
-                    AnimatedCoverOverlay(coverArt: song.coverArt ?? song.albumId)
+                    // The album's cover: a song's own embedded art is a still, and would hide an animated folder cover.
+                    AnimatedCoverOverlay(coverArt: song.albumId ?? song.coverArt)
                         .clipShape(RoundedRectangle(cornerRadius: 12 * size / max(heroSize, 1)))
                 }
                 .shadow(color: .black.opacity(showLyrics ? 0.35 : 0.4),

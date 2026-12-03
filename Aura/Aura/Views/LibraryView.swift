@@ -8,6 +8,8 @@ struct LibraryView: View {
     @State private var navPath = NavigationPath()
     @State private var scrollY: CGFloat = 0
     @State private var showCategoriesEditor = false
+    @AppStorage(WrappedAvailability.libraryHiddenSeasonKey) private var hiddenWrappedSeason = ""
+    @AppStorage(WrappedAvailability.openedSeasonKey) private var openedWrappedSeason = ""
 
     var body: some View {
         NavigationStack(path: $navPath) {
@@ -24,6 +26,25 @@ struct LibraryView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
+
+                // The year's Wrapped, through its season, unless taken out (long press, or the
+                // Library options).
+                if let season = WrappedAvailability.season(), hiddenWrappedSeason != season.title {
+                    Button {
+                        openedWrappedSeason = season.title
+                        navPath.append(season)
+                    } label: {
+                        WrappedLibraryRow(period: season)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Hide", systemImage: "eye.slash") { hiddenWrappedSeason = season.title }
+                    }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 12, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .scrollEnter()
+                }
 
                 // A menu of destinations, so it reads as one card rather than a run of
                 // full-bleed rows: inset and rounded, the shape iOS gives this exact
@@ -78,6 +99,7 @@ struct LibraryView: View {
             .auraSettledNavigationDestination(for: Album.self) { album in
                 AlbumDetailView(albumId: album.id)
             }
+            .auraSettledNavigationDestination(for: WrappedPeriod.self) { WrappedView(initialPeriod: $0) }
             .auraSettledNavigationDestination(for: Artist.self) { artist in
                 ArtistDetailView(artistId: artist.id, artistName: artist.name, coverArt: artist.coverArt)
             }
@@ -173,8 +195,22 @@ struct LibraryCategoriesEditor: View {
             .accessibilityAddTraits(.isButton)
     }
 
+    @AppStorage(WrappedAvailability.libraryHiddenSeasonKey) private var hiddenWrappedSeason = ""
+
     var body: some View {
         List {
+            if let season = WrappedAvailability.season() {
+                Section {
+                    Toggle(isOn: Binding(get: { hiddenWrappedSeason != season.title },
+                                         set: { hiddenWrappedSeason = $0 ? "" : season.title })) {
+                        Label {
+                            Text("Your \(season.title) Wrapped")
+                        } icon: {
+                            Image(systemName: "gift.fill").foregroundStyle(accentColor)
+                        }
+                    }
+                }
+            }
             Section("Enabled") {
                 ForEach(appSettings.enabledLibraryCategories) { category in
                     HStack {
@@ -428,7 +464,7 @@ struct RadioStationsView: View {
                 }
             } else if stations.isEmpty {
                 ContentUnavailableView("No radio stations on your server",
-                                       systemImage: "antenna.radiowaves.left.and.right")
+                                       systemImage: "radio")
             } else {
                 List(stations) { station in
                     let isCurrent = player.currentSong?.id == station.song.id
@@ -460,7 +496,7 @@ struct RadioStationsView: View {
                 .endsAboveBottomChrome()
             }
         }
-        .navigationTitle("Radio")
+        .navigationTitle("Radio Stations")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadStations() }
     }
@@ -758,5 +794,61 @@ struct OpensLinks: ViewModifier {
 extension View {
     func opensLinks(_ path: Binding<NavigationPath>, offline: Bool = false) -> some View {
         modifier(OpensLinks(path: path, offline: offline))
+    }
+}
+
+/// The year's Wrapped at the top of Library, in the colours of its share card — the accent
+/// running into black — with a light passing over it now and then.
+private struct WrappedLibraryRow: View {
+    let period: WrappedPeriod
+    @Environment(\.appAccentColor) private var accentColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "gift.fill")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Your \(period.title) Wrapped")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Text("Your top songs, artists & genres")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.subheadline.bold())
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background {
+            LinearGradient(colors: [accentColor, accentColor.mix(with: .black, by: 0.6), Color(white: 0.05)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay { if !reduceMotion { sheen } }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// A band of light crossing the card every few seconds.
+    private var sheen: some View {
+        GeometryReader { geo in
+            LinearGradient(colors: [.clear, .white.opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: geo.size.width * 0.35)
+                .rotationEffect(.degrees(18))
+                .keyframeAnimator(initialValue: -0.5, repeating: true) { band, x in
+                    band.offset(x: x * geo.size.width)
+                } keyframes: { _ in
+                    LinearKeyframe(-0.5, duration: 2.6)
+                    CubicKeyframe(1.2, duration: 1.1)
+                }
+        }
+        .allowsHitTesting(false)
     }
 }

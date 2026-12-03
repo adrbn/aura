@@ -17,7 +17,13 @@ final class AudioPlayer {
 
     var currentSong: Song? {
         // The pitch is for the song it was set on: the next one starts back at 0.
-        didSet { if oldValue?.id != currentSong?.id, pitchSemitones != 0 { pitchSemitones = 0 } }
+        didSet {
+            guard oldValue?.id != currentSong?.id else { return }
+            if pitchSemitones != 0 { pitchSemitones = 0 }
+            #if os(iOS)
+            if let currentSong, remote == nil, CastLink.shared.isActive { CastLink.shared.load(currentSong, playing: isPlaying) }
+            #endif
+        }
     }
     var queue: [Song] = [] { didSet { syncQueueToRemote() } }
     var userQueue: [Song] = [] { didSet { syncQueueToRemote() } }
@@ -1516,7 +1522,7 @@ final class AudioPlayer {
     /// the system's music app. Sparing songs of the same album made it seem broken to anyone
     /// listening to an album through (issue 31); with Crossfade off, songs run gapless.
     private func crossfades(into next: Song) -> Bool {
-        AppSettings.shared.crossfadeSeconds > 0 && remote == nil && currentSong != nil
+        AppSettings.shared.crossfadeSeconds > 0 && remote == nil && currentSong != nil && !isCasting
     }
 
     /// In the last seconds of a song with a crossfade due, the song moves to a player of its
@@ -1624,13 +1630,25 @@ final class AudioPlayer {
         // always used, half the song or 30 seconds. The server scrobble is separate: it
         // follows the "Scrobble After" setting on the playback position, in
         // `scrobbleIfDue`.
+        // Counted on the playhead, so a pause doesn't count; once the song is left, the
+        // play keeps the time actually heard rather than the song's whole length.
         playHistoryTask?.cancel()
-        playHistoryTask = Task {
+        let serverId = ServerManager.shared.currentServer?.id.uuidString
+        playHistoryTask = Task { @MainActor [weak self] in
+            guard !song.isPreview else { return }
             let songDuration = Double(song.duration ?? 0)
-            let delay = songDuration > 0 ? min(30.0, songDuration / 2) : 30.0
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, !song.isPreview else { return }
-            PlayHistory.shared.record(song: song)
+            let threshold = songDuration > 0 ? min(30.0, songDuration / 2) : 30.0
+            var furthest = 0.0
+            var recorded = false
+            while !Task.isCancelled, let self, self.currentSong?.id == song.id {
+                furthest = max(furthest, self.currentTime)
+                if !recorded, furthest >= threshold {
+                    PlayHistory.shared.record(song: song, serverId: serverId)
+                    recorded = true
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            if recorded { PlayHistory.shared.setListened(songId: song.id, seconds: Int(furthest)) }
         }
 
         loadLyrics(for: song)
@@ -1920,8 +1938,26 @@ final class AudioPlayer {
     /// Sets the player's level: the app's own fader, times the song's ReplayGain.
     /// Every place a player is created goes through here, and so does the toggle.
     func applyOutputVolume(for song: Song? = nil) {
-        player?.volume = Float(volume * replayGainFactor(for: song ?? currentSong)) * fadeInLevel
+        // Casting, the speaker plays: the player here only keeps the time, silently.
+        player?.volume = isCasting ? 0 : Float(volume * replayGainFactor(for: song ?? currentSong)) * fadeInLevel
     }
+
+    /// Whether a Google Cast speaker plays instead of this device (`CastLink`).
+    var isCasting: Bool {
+        #if os(iOS)
+        CastLink.shared.isActive
+        #else
+        false
+        #endif
+    }
+
+    #if os(iOS)
+    /// A transport command made here goes to the speaker too, unless it came from it.
+    private func castCommand(_ command: (CastLink) -> Void) {
+        let link = CastLink.shared
+        if remote == nil, link.isActive, !link.isMirroring { command(link) }
+    }
+    #endif
 
     /// ReplayGain as a multiplier of the fader, or 1 when it is off or the song has none.
     ///
@@ -2016,6 +2052,9 @@ final class AudioPlayer {
 
     func play() {
         if let remote { remote(.play); return }
+        #if os(iOS)
+        castCommand { $0.setPlaying(true) }
+        #endif
         AppLogger.shared.log("▶️ play()")
         // If the session refuses us, say so instead of flipping the button to "playing"
         // over silence. A play that cannot happen is not a play.
@@ -2111,6 +2150,9 @@ final class AudioPlayer {
     }
     func pause() {
         if let remote { remote(.pause); return }
+        #if os(iOS)
+        castCommand { $0.setPlaying(false) }
+        #endif
         AppLogger.shared.log("⏸ pause()")
         playbackWatchdog?.cancel()
         interruptionRecovery?.cancel()
@@ -2285,6 +2327,9 @@ final class AudioPlayer {
 
     func seek(to time: TimeInterval) {
         if let remote { remote(.seek(time)); return }
+        #if os(iOS)
+        castCommand { $0.seek(to: time) }
+        #endif
         guard let player = player else { return }
         endCrossfade()
         // Every seek gets an id, so a completion belonging to a superseded one can be
@@ -2961,7 +3006,7 @@ final class AudioPlayer {
         }
 
         if pool.count < minSongs {
-            let local = await MainActor.run { localRadioPicks(seed: seed) }
+            let local = await MainActor.run { [serverDown] in localRadioPicks(seed: seed, serverDown: serverDown) }
             AppLogger.shared.log("📻 Smart radio: \(local.count) songs from the local library")
             pool.append(contentsOf: local)
         }
@@ -2994,11 +3039,12 @@ final class AudioPlayer {
     }
 
     /// A radio from the library index this phone keeps: the seed's artist, its genre near its
-    /// year, then anything. Offline, only what is downloaded, since nothing else can play.
+    /// year, then anything. Offline, only what is on the phone, since nothing else can play.
     @MainActor
-    private func localRadioPicks(seed: Song) -> [Song] {
+    private func localRadioPicks(seed: Song, serverDown: Bool) -> [Song] {
         guard var songs = LibraryIndex.shared.songs, !songs.isEmpty else { return [] }
-        if AppSettings.shared.offlineMode { songs = songs.filter { DownloadManager.shared.isDownloaded($0.id) } }
+        // The server out of reach counts as offline too: a song it would have to stream can't play.
+        if serverDown || isEffectivelyOffline { songs = songs.filter(isPlayableOffline) }
         let artist = songs.filter { $0.artistId != nil && $0.artistId == seed.artistId }.shuffled().prefix(8)
         let genre = seed.genre?.lowercased()
         let near = genre == nil ? [] : songs.filter { song in

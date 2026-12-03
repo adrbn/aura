@@ -185,6 +185,30 @@ actor MusicBrainzService {
         cache[key] = credits
     }
 
+    private struct ArtistSearch: Decodable { let artists: [MBArtist]? }
+
+    /// The artist's country code (ISO 3166, "FR"), kept on the phone once found: the
+    /// first match whose name is the artist's own. "" in the store means looked up, none.
+    func artistCountry(name: String) async -> String? {
+        let key = "mbCountry." + name.lowercased()
+        if let known = UserDefaults.standard.string(forKey: key) { return known.isEmpty ? nil : known }
+        var comps = URLComponents(string: "\(baseURL)/artist/")
+        comps?.queryItems = [URLQueryItem(name: "query", value: "artist:\"\(name)\""),
+                             URLQueryItem(name: "limit", value: "3"), URLQueryItem(name: "fmt", value: "json")]
+        guard let url = comps?.url else { return nil }
+        // MusicBrainz is often busy: an unanswered artist would drop off the map, so ask again.
+        var found: ArtistSearch?
+        for wait in [0, 2, 4] {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            found = try? await fetchJSON(ArtistSearch.self, from: url)
+            if found != nil { break }
+        }
+        guard let found else { return nil }
+        let country = found.artists?.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.country
+        UserDefaults.standard.set(country ?? "", forKey: key)
+        return country
+    }
+
     func fetchCredits(title: String, artist: String) async -> SongCredits? {
         let cacheKey = "\(artist.lowercased())|\(title.lowercased())"
         if let cached = cache[cacheKey] { return cached }

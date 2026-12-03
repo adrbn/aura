@@ -10,7 +10,17 @@ struct DiscoverDaily: Codable {
     var mix: Mix {
         Mix(id: "discover_daily", title: String(localized: "Discover Daily"),
             subtitle: String(localized: "30 songs picked for you today"),
-            songs: songs, kind: .discoverDaily)
+            songs: songs, kind: .discoverDaily, coverArtists: coverArtists)
+    }
+
+    /// Previews carry no server artist, so the cover found nobody: no photo, no names under
+    /// its title. Named by the catalogue instead — photos are looked up by name anyway.
+    private var coverArtists: [ArtistRef] {
+        var seen = Set<String>()
+        return songs.compactMap { song in
+            guard let name = song.artist, !name.isEmpty, seen.insert(name.lowercased()).inserted else { return nil }
+            return ArtistRef(id: "deezer:\(name.lowercased())", name: name)
+        }
     }
 
     static var emptyMix: Mix {
@@ -66,7 +76,17 @@ final class DiscoverDailyService {
         if ServerManager.shared.currentServer?.id == server.id { daily = built }
     }
 
-    /// Picks preview songs from artists you listen to, skipping anything already on the server.
+    /// Two songs at most from any one artist, so the day has range.
+    private static let perArtist = 2
+    /// Of the 30, how many come from artists the server has nothing of: the discovery part.
+    /// The rest are songs missing from the artists already listened to.
+    private static let newShare = 20
+    private static let historyKey = "discover_daily_history_v1"
+    /// A song suggested once stays out for this long, so the days don't repeat.
+    private static let historyDays: Double = 14
+
+    /// Seeds are sampled from the artists listened to; each brings its own missing songs
+    /// and one neighbour (Deezer's related artists) the library doesn't have yet.
     private static func build(server: ServerConfig) async -> [Song]? {
         let client = SubsonicClient.shared
         guard let frequent = try? await client.getAlbumList2(server: server, type: "frequent", size: 500) else {
@@ -76,42 +96,66 @@ final class DiscoverDailyService {
         let picks = RadarRules.artists(frequent: frequent, starred: starred)
         guard !picks.isEmpty else { return [] }
 
-        var candidates: [DeezerHit] = []
-        var seenTrackIds = Set<Int>()
-        var answered = 0
+        let known = Set((frequent.compactMap(\.artist) + starred.map(\.name)
+                         + (LibraryIndex.shared.songs ?? []).compactMap(\.artist)).map(RadarRules.normalized))
+        let history = loadHistory()
+        let usable = { (hits: [DeezerHit]) in
+            hits.filter { $0.preview?.isEmpty == false && history[String($0.id)] == nil }
+        }
 
-        // Sample artists across listening taste so the playlist isn't one-artist-heavy.
-        let sampled = Array(picks.prefix(40)).shuffled()
-        for artist in sampled {
-            if candidates.count >= 120 { break }
-            let deezerId: String
-            switch await RadarCatalog.artistId(for: artist.name) {
-            case .found(let id): deezerId = id
-            case .none: continue
-            case .failed: continue
+        var fresh: [DeezerHit] = []
+        var missing: [DeezerHit] = []
+        var seenArtists = Set<Int>()
+        var answered = 0
+        for artist in Array(picks.prefix(40)).shuffled().prefix(15) {
+            guard case .found(let deezerId) = await RadarCatalog.artistId(for: artist.name) else { continue }
+            if let top = await RadarCatalog.topTracks(artistId: deezerId, limit: 20) {
+                answered += 1
+                missing += usable(top).shuffled().prefix(perArtist * 2)
             }
-            guard let tracks = await RadarCatalog.topTracks(artistId: deezerId, limit: 20) else { continue }
-            answered += 1
-            for hit in tracks where seenTrackIds.insert(hit.id).inserted {
-                guard hit.preview?.isEmpty == false else { continue }
-                candidates.append(hit)
+            guard let related = await RadarCatalog.related(artistId: deezerId) else { continue }
+            for other in related.shuffled()
+            where !known.contains(RadarRules.normalized(other.name)) && seenArtists.insert(other.id).inserted {
+                guard let top = await RadarCatalog.topTracks(artistId: String(other.id), limit: 10) else { continue }
+                fresh += usable(top).shuffled().prefix(perArtist)
+                break
             }
         }
         guard answered > 0 else { return nil }
-        candidates.shuffle()
 
         var picked: [Song] = []
-        var seenSongKeys = Set<String>()
-        for hit in candidates {
-            if picked.count >= songLimit { break }
-            let key = RadarRules.normalized(hit.title) + "|" + RadarRules.normalized(hit.artist.name)
-            guard seenSongKeys.insert(key).inserted else { continue }
-            if await onServer(title: hit.title, artist: hit.artist.name, server: server) { continue }
-            guard let song = previewSong(from: hit) else { continue }
-            picked.append(song)
+        var byArtist: [Int: Int] = [:]
+        var seenKeys = Set<String>()
+        func take(_ hits: [DeezerHit], upTo limit: Int) async {
+            for hit in hits.shuffled() where picked.count < limit {
+                guard byArtist[hit.artist.id, default: 0] < perArtist else { continue }
+                let key = RadarRules.normalized(hit.title) + "|" + RadarRules.normalized(hit.artist.name)
+                guard seenKeys.insert(key).inserted else { continue }
+                if await onServer(title: hit.title, artist: hit.artist.name, server: server) { continue }
+                guard let song = previewSong(from: hit) else { continue }
+                picked.append(song)
+                byArtist[hit.artist.id, default: 0] += 1
+            }
         }
+        await take(fresh, upTo: newShare)
+        await take(missing, upTo: songLimit)
+        await take(fresh, upTo: songLimit) // Few songs missing: the new artists fill the day.
+        saveHistory(history, adding: picked)
+        return picked.shuffled()
+    }
 
-        return picked
+    /// Deezer track id → when it was suggested, the old ones dropped.
+    private static func loadHistory() -> [String: Double] {
+        let all = UserDefaults.standard.dictionary(forKey: historyKey) as? [String: Double] ?? [:]
+        let cutoff = Date().timeIntervalSince1970 - historyDays * 86400
+        return all.filter { $0.value > cutoff }
+    }
+
+    private static func saveHistory(_ history: [String: Double], adding songs: [Song]) {
+        let now = Date().timeIntervalSince1970
+        var updated = history
+        for song in songs { updated[String(song.id.dropFirst("deezer-".count))] = now }
+        UserDefaults.standard.set(updated, forKey: historyKey)
     }
 
     private static func onServer(title: String, artist: String, server: ServerConfig) async -> Bool {

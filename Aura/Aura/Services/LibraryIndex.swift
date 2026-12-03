@@ -153,6 +153,23 @@ final class LibraryIndex {
         return songs.map { GenreEntry(songCount: $0.value, albumCount: albums[$0.key] ?? 0, value: $0.key) }
     }
 
+    /// Library songs close to these ones: their artists weigh three times their genres.
+    /// Drawn at random from the best matches, so a refresh offers others.
+    func related(to songs: [Song], excluding: Set<String>, count: Int) -> [Song] {
+        guard let corpus, corpus.key == currentKey, !songs.isEmpty else { return [] }
+        var artists: [String: Int] = [:], genres: [String: Int] = [:]
+        for song in songs {
+            if let a = song.artist { artists[a, default: 0] += 1 }
+            if let g = song.genre { genres[g, default: 0] += 1 }
+        }
+        let scored = corpus.songs.compactMap { song -> (Song, Int)? in
+            guard !excluding.contains(song.id) else { return nil }
+            let score = 3 * (song.artist.flatMap { artists[$0] } ?? 0) + (song.genre.flatMap { genres[$0] } ?? 0)
+            return score > 0 ? (song, score) : nil
+        }
+        return Array(scored.sorted { $0.1 > $1.1 }.prefix(count * 4).map(\.0).shuffled().prefix(count))
+    }
+
     func songs(genre: String) -> [Song]? {
         ready?.songs.filter { $0.genre == genre }
     }

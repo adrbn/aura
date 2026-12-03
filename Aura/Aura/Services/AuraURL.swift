@@ -4,7 +4,7 @@ import Foundation
 
 /// Links other apps, Shortcuts' Open URL and automations can use:
 /// aura://playlist/<id>, aura://album/<id> (add ?shuffle=1 to shuffle),
-/// aura://play, aura://pause, aura://toggle, aura://next, aura://previous.
+/// aura://compare/<aura> (iPhone), aura://play, aura://pause, aura://toggle, aura://next, aura://previous.
 enum AuraURL {
     @MainActor static func open(_ url: URL) {
         guard url.scheme == "aura" else { return }
@@ -42,6 +42,12 @@ enum AuraURL {
                     player.playSong(first, fromQueue: found.songs, startIndex: 0, source: source)
                 }
             }
+        #if os(iOS)
+        case "compare":
+            // aura://compare/<aura> from aura.adrbn.dev/aura/: a friend's aura against mine.
+            guard WrappedAvailability.released, let id, let friend = AuraPrint.decode(id) else { return }
+            AuraCompare.shared.friend = friend
+        #endif
         default:
             AppLogger.shared.log("🔗 Unknown link: \(url.absoluteString)")
         }

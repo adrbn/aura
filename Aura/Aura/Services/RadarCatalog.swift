@@ -438,6 +438,14 @@ enum RadarCatalog {
         return page.data ?? []
     }
 
+    /// Artists Deezer's listeners pair with this one. Nil when Deezer can't be reached.
+    static func related(artistId: String, limit: Int = 10) async -> [DeezerHit.Artist]? {
+        guard Int(artistId) != nil,
+              let url = URL(string: "https://api.deezer.com/artist/\(artistId)/related?limit=\(limit)"),
+              let page: Page<DeezerHit.Artist> = await fetch(url) else { return nil }
+        return page.data ?? []
+    }
+
     /// What Deezer's catalogue holds for a search, most relevant first. Nil when Deezer
     /// can't be reached.
     static func search(_ query: String) async -> (songs: [DeezerHit], albums: [DeezerAlbumHit])? {

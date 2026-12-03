@@ -305,6 +305,9 @@ final class RemoteLink: NSObject {
     /// `bringing`: what plays here moves over and replaces what plays there. Without it,
     /// this device stops and takes the remote of what the other one already plays.
     func connect(to device: Device, bringing: Bool = true) {
+        #if os(iOS)
+        CastLink.shared.disconnect()
+        #endif
         if connected != nil { playHere() }
         self.bringing = bringing
         invited = device.peer

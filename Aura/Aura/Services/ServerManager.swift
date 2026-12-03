@@ -38,6 +38,7 @@ final class ServerManager {
 
     private let serversKey = "musika_servers"
     private let currentServerKey = "musika_current_server"
+    private let serversBackupKey = "musika_servers_backup"
     private var connectivityTimer: Timer?
 
     /// Network path monitor — fires on WiFi/cellular/airplane changes (instant, no polling)
@@ -68,14 +69,20 @@ final class ServerManager {
     }
 
     func loadServers() {
-        if let data = UserDefaults.standard.data(forKey: serversKey),
+        // The copy in a file stands in when defaults come back without the list.
+        if let data = UserDefaults.standard.data(forKey: serversKey) ?? BlobStore.data(forKey: serversBackupKey),
            let decoded = try? JSONDecoder().decode([ServerConfig].self, from: data) {
             servers = decoded
         }
         if let data = UserDefaults.standard.data(forKey: currentServerKey),
            let decoded = try? JSONDecoder().decode(ServerConfig.self, from: data) {
             currentServer = decoded
+        } else if let first = servers.first {
+            // Servers but none chosen is never meant: the app would ask to set one up again.
+            currentServer = first
         }
+        // Writes the file copy for a list saved before it existed, and puts back a lost list.
+        if !servers.isEmpty { saveServers() }
         #if DEBUG
         // tools/app-store-shots/shoot.sh points a fresh install at a demo server, past onboarding:
         // `-shotServer <url> -shotUser <name> -shotPassword <password>`.
@@ -95,6 +102,7 @@ final class ServerManager {
     func saveServers() {
         if let data = try? JSONEncoder().encode(servers) {
             UserDefaults.standard.set(data, forKey: serversKey)
+            BlobStore.set(data, forKey: serversBackupKey)
         }
     }
 
@@ -450,6 +458,7 @@ final class ServerManager {
         StarQueue.shared.flush()
         Task { @MainActor in PlaylistEditQueue.shared.flush() }
         LyricsOnServer.flushPending()
+        Task { await LyricsOnServer.sendKeptOnce() }
         SongRatings.shared.flush()
     }
 
@@ -805,3 +814,32 @@ extension AppSettings {
     }
 }
 
+
+/// Big caches kept as files rather than in UserDefaults: iOS wants an app's defaults under
+/// 4 MB, and past that writes can go missing — once the list of servers with them.
+enum BlobStore {
+    private static let folder: URL = {
+        let url = URL.applicationSupportDirectory.appending(path: "Blobs", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
+    static func data(forKey key: String) -> Data? {
+        let url = folder.appending(path: key)
+        if let data = try? Data(contentsOf: url) { return data }
+        // Still in UserDefaults from an older version: the first read moves it over.
+        guard let old = UserDefaults.standard.data(forKey: key) else { return nil }
+        if write(old, to: url) { UserDefaults.standard.removeObject(forKey: key) }
+        return old
+    }
+
+    static func set(_ data: Data, forKey key: String) {
+        if write(data, to: folder.appending(path: key)) { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
+    /// Readable before the phone's first unlock, as defaults are: iOS can start the app in
+    /// the background then, and an unreadable file would be taken for an empty one.
+    private static func write(_ data: Data, to url: URL) -> Bool {
+        (try? data.write(to: url, options: [.atomic, .noFileProtection])) != nil
+    }
+}

@@ -108,15 +108,18 @@ final class CarPlayBrowser {
         let artists = action(String(localized: "Artists"), symbol: "music.mic") { [weak self] in
             await self?.showArtists()
         }
-        let radio = action(String(localized: "Radio"), symbol: "antenna.radiowaves.left.and.right") { [weak self] in
+        let radio = action(String(localized: "Radio Stations"), symbol: "radio") { [weak self] in
             await self?.showRadio()
         }
-        template.updateSections([CPListSection(items: [shuffle, artists, radio])])
+        let starred = action(String(localized: "Favorites"), symbol: "heart.fill") { [weak self] in
+            await self?.showStarred()
+        }
+        template.updateSections([CPListSection(items: [shuffle, starred, artists, radio])])
         Task {
             let newest = await albums("newest", count: 24)
             guard !newest.isEmpty else { return }
             fill(template, with: [
-                CPListSection(items: [shuffle, artists, radio]),
+                CPListSection(items: [shuffle, starred, artists, radio]),
                 CPListSection(items: albumGrid(newest),
                               header: String(localized: "Recently Added"), sectionIndexTitle: nil),
             ])
@@ -219,6 +222,32 @@ final class CarPlayBrowser {
         interfaceController?.pushTemplate(template, animated: true, completion: nil)
     }
 
+    /// The starred artists, then the starred albums, so a favourite is one tap away.
+    private func showStarred() async {
+        guard let server = ServerManager.shared.currentServer else { return }
+        let starred: Starred2
+        do {
+            starred = try await SubsonicClient.shared.getStarred2(server: server)
+        } catch {
+            AppLogger.shared.log("🚗 Favourites not loaded: \(error.localizedDescription)")
+            return
+        }
+        let artists = (starred.artist ?? []).prefix(Self.rowLimit / 2)
+            .map { row(LibraryCatalog.item($0), placeholder: "music.mic") }
+        let albums = Array((starred.album ?? []).prefix(Self.rowLimit / 2))
+        var sections: [CPListSection] = []
+        if !artists.isEmpty {
+            sections.append(CPListSection(items: Array(artists), header: String(localized: "Artists"), sectionIndexTitle: nil))
+        }
+        if !albums.isEmpty {
+            sections.append(CPListSection(items: albumGrid(albums), header: String(localized: "Albums"), sectionIndexTitle: nil))
+        }
+        let template = CPListTemplate(title: String(localized: "Favorites"), sections: [])
+        template.emptyViewTitleVariants = [String(localized: "Nothing to play")]
+        fill(template, with: sections)
+        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+    }
+
     /// One letter's artists.
     private func pushArtists(_ artists: [Artist], title: String) {
         // ponytail: a letter past the row limit shows its first names only; split by second
@@ -248,11 +277,11 @@ final class CarPlayBrowser {
             return
         }
         let rows = stations.map { station in
-            action(station.name, symbol: "antenna.radiowaves.left.and.right") { [weak self] in
+            action(station.name, symbol: "radio") { [weak self] in
                 self?.play(station, from: stations)
             }
         }
-        let template = CPListTemplate(title: String(localized: "Radio"), sections: [])
+        let template = CPListTemplate(title: String(localized: "Radio Stations"), sections: [])
         fill(template, with: [CPListSection(items: rows)])
         template.emptyViewTitleVariants = [String(localized: "No radio stations on your server")]
         interfaceController?.pushTemplate(template, animated: true, completion: nil)
@@ -461,6 +490,17 @@ final class CarPlayBrowser {
                 }
             }
             var sections = [CPListSection(items: rows)]
+            // A multi-disc album reads disc by disc, under the same headers as on the phone.
+            if item.kind == .album, Set(songs.compactMap(\.discNumber)).count > 1 {
+                var discs: [(number: Int, rows: [CPListItem])] = []
+                for (song, row) in zip(songs, rows) {
+                    let number = song.discNumber ?? 1
+                    if discs.last?.number == number { discs[discs.count - 1].rows.append(row) }
+                    else { discs.append((number, [row])) }
+                }
+                sections = discs.map { CPListSection(items: $0.rows, header: String(localized: "Disc \($0.number)"),
+                                                     sectionIndexTitle: nil) }
+            }
             if item.kind == .artist, let server = ServerManager.shared.currentServer,
                let albums = try? await SubsonicClient.shared.getArtist(server: server, id: item.id).album,
                !albums.isEmpty {

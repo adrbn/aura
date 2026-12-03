@@ -623,7 +623,7 @@ extension SubsonicClient {
             // iOS can't decode the file at all, so the server converts it at every quality,
             // Lossless included — sent raw, a WMA or an APE was a song that never started.
             let br = quality.bitRate ?? 320
-            urlString += "&format=\(TranscodeFormat.current.rawValue)&maxBitRate=\(br)"
+            urlString += "&format=\(TranscodeFormat.current.rawValue)&maxBitRate=\(br)&estimateContentLength=true"
         } else if isLossy {
             // mp3, m4a, aac — never downsample
         } else {
@@ -634,7 +634,7 @@ extension SubsonicClient {
             } else {
                 // Transcode at the selected quality, to MP3 or AAC
                 let br = quality.bitRate ?? 320
-                urlString += "&format=\(TranscodeFormat.current.rawValue)&maxBitRate=\(br)"
+                urlString += "&format=\(TranscodeFormat.current.rawValue)&maxBitRate=\(br)&estimateContentLength=true"
             }
         }
 

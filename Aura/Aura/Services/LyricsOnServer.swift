@@ -92,8 +92,9 @@ enum LyricsOnServer {
     /// The timings made before the server could take them — with the option off, or before
     /// File Browser was set up — written once, the first time the sign-in works.
     static func sendKeptOnce() async {
-        guard isEnabled, !UserDefaults.standard.bool(forKey: backfilledKey),
-              let server = ServerManager.shared.currentServer else { return }
+        guard isEnabled, let server = ServerManager.shared.currentServer else { return }
+        defer { Task { await sendFoundLyrics(server: server) } }
+        guard !UserDefaults.standard.bool(forKey: backfilledKey) else { return }
         var failed = 0
         for id in LyricsOverrides.songIds {
             guard let lrc = LyricsOverrides.lrc(for: id) else { continue }
@@ -107,6 +108,36 @@ enum LyricsOnServer {
         }
         // Tried again next time while any failed: written files are simply overwritten.
         if failed == 0 { UserDefaults.standard.set(true, forKey: backfilledKey) }
+    }
+
+    private static let sentFoundKey = "lyrics_on_server_sent_found"
+
+    /// The timed lyrics this phone found elsewhere (LRCLIB, mostly) for its downloaded and
+    /// cached songs, written beside the songs the server has no timing for. Each song once.
+    private static func sendFoundLyrics(server: ServerConfig) async {
+        var sent = Set(UserDefaults.standard.stringArray(forKey: sentFoundKey) ?? [])
+        let overridden = Set(LyricsOverrides.songIds)
+        let songs = DownloadManager.shared.downloadedSongs.map(\.song) + AudioCacheManager.shared.getCachedSongs()
+        var written = 0
+        for song in songs where !song.isPreview && !sent.contains(song.id) && !overridden.contains(song.id) {
+            guard let lrc = DownloadManager.shared.localLyrics(for: song.id),
+                  lrc.range(of: #"(?m)^\[\d"#, options: .regularExpression) != nil else { continue }
+            // Already timed on the server: its own copy wins.
+            if let own = try? await SubsonicClient.shared.getLyricsBySongId(server: server, id: song.id),
+               own.contains(where: { $0.synced == true }) {
+                sent.insert(song.id)
+                continue
+            }
+            do {
+                try await save(lrc, for: song)
+                sent.insert(song.id)
+                written += 1
+            } catch {
+                AppLogger.shared.log("🎵 Found lyrics not written (\(song.title)): \(error.localizedDescription)")
+            }
+        }
+        UserDefaults.standard.set(Array(sent), forKey: sentFoundKey)
+        AppLogger.shared.log("🎵 Found lyrics written to the server: \(written)")
     }
 
     private static var pending: [String: Song] {

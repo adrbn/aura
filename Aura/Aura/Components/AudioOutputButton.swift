@@ -172,12 +172,13 @@ struct AudioOutputButtonWrapper: View {
     var accentColor: Color
     @State private var routeMonitor = AudioRouteMonitor.shared
     private var link: RemoteLink { RemoteLink.shared }
+    private var cast: CastLink { CastLink.shared }
 
     var body: some View {
         Group {
             // With a Mac running Aura in reach, the output button picks where the music
             // plays: this iPhone, a Mac, or AirPlay and Bluetooth through the system's picker.
-            if link.devices.isEmpty && link.connected == nil {
+            if link.devices.isEmpty && link.connected == nil && cast.devices.isEmpty && cast.connected == nil {
                 AudioOutputButton(
                     accentColor: UIColor(accentColor),
                     routeIcon: routeMonitor.routeIcon,
@@ -185,18 +186,28 @@ struct AudioOutputButtonWrapper: View {
                 )
             } else {
                 Menu {
-                    Button { link.playHere() } label: {
-                        Label("This iPhone", systemImage: link.connected == nil ? "checkmark" : "iphone")
+                    Button { link.playHere(); cast.disconnect() } label: {
+                        Label("This iPhone", systemImage: link.connected == nil && cast.connected == nil ? "checkmark" : "iphone")
                     }
                     ForEach(link.devices, id: \.self) { RemoteDeviceItem(device: $0) }
+                    // Google Cast speakers and groups: the speaker fetches the songs from the server itself.
+                    ForEach(cast.devices, id: \.self) { device in
+                        Button { cast.connect(to: device) } label: {
+                            Label {
+                                Text(verbatim: device.name)
+                            } icon: {
+                                Image(systemName: cast.connected == device ? "checkmark" : device.isGroup ? "hifispeaker.2" : "hifispeaker")
+                            }
+                        }
+                    }
                     Divider()
                     Button { AudioOutputContainerView.presentRoutePicker() } label: {
                         Label("AirPlay & Bluetooth", systemImage: "airplayaudio")
                     }
                 } label: {
-                    Image(systemName: link.connected?.symbol ?? routeMonitor.routeIcon)
+                    Image(systemName: link.connected?.symbol ?? (cast.connected != nil ? "hifispeaker.fill" : routeMonitor.routeIcon))
                         .font(.title2)
-                        .foregroundStyle(link.connected != nil || routeMonitor.isExternalRoute ? accentColor : .white.opacity(0.6))
+                        .foregroundStyle(link.connected != nil || cast.connected != nil || routeMonitor.isExternalRoute ? accentColor : .white.opacity(0.6))
                 }
                 .accessibilityLabel("Play on")
             }

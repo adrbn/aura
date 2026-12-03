@@ -26,6 +26,8 @@ enum LastfmError: LocalizedError {
     case http(Int)
     case api(Int, String)
     case decode
+    /// From 1 December 2026 Last.fm only answers keys of Last.fm Pro subscribers.
+    case proRequired
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +35,7 @@ enum LastfmError: LocalizedError {
         case .http(let c): return String(localized: "Last.fm request failed (HTTP \(c)).")
         case .api(_, let m): return m.isEmpty ? String(localized: "Last.fm rejected the request.") : m
         case .decode: return String(localized: "Couldn't read the Last.fm response.")
+        case .proRequired: return String(localized: "Last.fm now needs a Pro plan to read your scrobbles.")
         }
     }
 }
@@ -53,6 +56,26 @@ final class LastfmService: @unchecked Sendable {
     private init() {}
 
     var isConfigured: Bool { AppSettings.shared.scrobblesConfigured }
+
+    /// Set once Last.fm has answered "Pro Required", so it isn't asked again on every
+    /// Wrapped; cleared when a key is accepted.
+    private static let proRequiredKey = "lastfm_pro_required"
+    var proRequired: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.proRequiredKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.proRequiredKey) }
+    }
+    private var listenbrainzConfigured: Bool {
+        !AppSettings.shared.listenbrainzUsername.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    /// Last.fm the user can still read, or ListenBrainz.
+    var hasOnlineHistory: Bool { listenbrainzConfigured || (AppSettings.shared.lastfmConfigured && !proRequired) }
+    var usesLastfm: Bool { AppSettings.shared.lastfmConfigured && !proRequired }
+
+    private static func apiError(_ body: APIErrorBody) -> LastfmError {
+        let message = body.message ?? ""
+        if message.range(of: "pro required", options: .caseInsensitive) != nil { return .proRequired }
+        return .api(body.error ?? 0, message)
+    }
 
     /// Map a retrospective window to a Last.fm `period` value.
     static func period(for period: WrappedPeriod) -> String {
@@ -83,14 +106,15 @@ final class LastfmService: @unchecked Sendable {
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse else { throw LastfmError.http(0) }
         // Last.fm returns 200 for success and, for bad key/user, a 4xx with an error body.
-        if let apiErr = try? JSONDecoder().decode(APIErrorBody.self, from: data), let code = apiErr.error {
-            throw LastfmError.api(code, apiErr.message ?? "")
+        if let apiErr = try? JSONDecoder().decode(APIErrorBody.self, from: data), apiErr.error != nil {
+            throw Self.apiError(apiErr)
         }
         guard http.statusCode == 200 else { throw LastfmError.http(http.statusCode) }
         guard let decoded = try? JSONDecoder().decode(UserInfoResponse.self, from: data),
               let name = decoded.user?.name, !name.isEmpty else {
             throw LastfmError.decode
         }
+        proRequired = false
         return ValidatedAccount(username: name, scrobbles: decoded.user?.playcount?.value)
     }
 
@@ -98,7 +122,19 @@ final class LastfmService: @unchecked Sendable {
 
     func fetchWrapped(period: WrappedPeriod, limit: Int = 200) async throws -> LastfmWrapped {
         guard isConfigured else { throw LastfmError.notConfigured }
-        guard AppSettings.shared.lastfmConfigured else { return try await ListenBrainz.fetchWrapped(period: period) }
+        guard usesLastfm else {
+            if listenbrainzConfigured { return try await ListenBrainz.fetchWrapped(period: period) }
+            throw LastfmError.proRequired
+        }
+        do { return try await fetchLastfmWrapped(period: period, limit: limit) }
+        catch LastfmError.proRequired {
+            proRequired = true
+            if listenbrainzConfigured { return try await ListenBrainz.fetchWrapped(period: period) }
+            throw LastfmError.proRequired
+        }
+    }
+
+    private func fetchLastfmWrapped(period: WrappedPeriod, limit: Int) async throws -> LastfmWrapped {
         let p = Self.period(for: period)
 
         async let tracksT = topTracks(period: p, limit: limit)
@@ -218,13 +254,13 @@ final class LastfmService: @unchecked Sendable {
         let (data, resp) = try await session.data(from: url)
         if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             // Last.fm returns its own error body even on non-2xx; surface it if present.
-            if let apiErr = try? JSONDecoder().decode(APIErrorBody.self, from: data), let code = apiErr.error {
-                throw LastfmError.api(code, apiErr.message ?? "")
+            if let apiErr = try? JSONDecoder().decode(APIErrorBody.self, from: data), apiErr.error != nil {
+                throw Self.apiError(apiErr)
             }
             throw LastfmError.http(http.statusCode)
         }
-        if let apiErr = try? JSONDecoder().decode(APIErrorBody.self, from: data), let code = apiErr.error {
-            throw LastfmError.api(code, apiErr.message ?? "")
+        if let apiErr = try? JSONDecoder().decode(APIErrorBody.self, from: data), apiErr.error != nil {
+            throw Self.apiError(apiErr)
         }
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw LastfmError.decode }
@@ -357,9 +393,14 @@ enum ListenBrainz {
     static func fetchWrapped(period: WrappedPeriod) async throws -> LastfmWrapped {
         let user = AppSettings.shared.listenbrainzUsername.trimmingCharacters(in: .whitespaces)
         guard !user.isEmpty else { throw LastfmError.notConfigured }
-        // The period as it stands, as the Last.fm windows are.
+        // The period still running, or the one just ended once it is over (a January
+        // Wrapped of last year, a first-week look back at last month).
+        let ended = !period.contains(Date())
         let range: String
-        switch period { case .year: range = "this_year"; case .month: range = "this_month" }
+        switch period {
+        case .year: range = ended ? "year" : "this_year"
+        case .month: range = ended ? "month" : "this_month"
+        }
         async let tracks = stats(user, "recordings", range)
         async let artists = stats(user, "artists", range)
         async let albums = stats(user, "releases", range)

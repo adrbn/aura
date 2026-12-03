@@ -126,10 +126,19 @@ enum PlaylistSuggester {
         let seeds = songs.isEmpty
             ? Array(PlayHistory.shared.recentSongIds(limit: 20).shuffled().prefix(3))
             : Array(songs.shuffled().prefix(3).map(\.id))
-        var picked: [Song] = []
-        for seed in seeds {
-            let similar = (try? await SubsonicClient.shared.getSimilarSongs2(server: server, id: seed, count: 10)) ?? []
-            picked += similar
+        // The three asked at once: the server looks each up on Last.fm, seconds apiece.
+        var picked = await withTaskGroup(of: [Song].self) { group in
+            for seed in seeds {
+                group.addTask { (try? await SubsonicClient.shared.getSimilarSongs2(server: server, id: seed, count: 10)) ?? [] }
+            }
+            return await group.reduce(into: [Song]()) { $0 += $1 }
+        }
+        // A big playlist often holds every similar song already: those don't count.
+        picked.removeAll { inside.contains($0.id) }
+        // Without similar songs from the server (no Last.fm there), the library's own
+        // songs by the same artists and genres; random ones only as a last resort.
+        if picked.isEmpty {
+            picked = await LibraryIndex.shared.related(to: songs, excluding: inside, count: count)
         }
         if picked.isEmpty {
             picked = (try? await SubsonicClient.shared.getRandomSongs(server: server, size: count * 2)) ?? []

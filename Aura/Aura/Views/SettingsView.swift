@@ -620,6 +620,10 @@ struct SettingsView: View {
             TextField("Username", text: $appSettings.listenbrainzUsername)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+            Link(destination: WrappedView.listenbrainzImport) {
+                Label("Import Last.fm History", systemImage: "square.and.arrow.down")
+            }
+            .foregroundStyle(accentColor)
         } header: {
             Text("ListenBrainz")
         } footer: {
@@ -641,8 +645,8 @@ struct SettingsView: View {
         }
     }
 
-    // Wrapped's permanent home: reachable any time from here, independent of the Home
-    // card. The card itself is opt-in (toggle) and, when on, only surfaces seasonally.
+    // Wrapped's permanent home: reachable any time from here; Home only has the gift
+    // at the top right through the year's season.
     private var wrappedSection: some View {
         Section {
             auraNavigationLink {
@@ -650,25 +654,12 @@ struct SettingsView: View {
             } label: {
                 Label("Open your Wrapped", systemImage: "sparkles")
             }
-            Toggle(isOn: $appSettings.wrappedShowOnHome) {
-                Label("Show on Home", systemImage: "house")
-            }
-            if appSettings.wrappedShowOnHome {
-                // Off its window the card is simply absent, which read as broken: say when.
-                LabeledContent("Next on Home") {
-                    if !WrappedAvailability.offeredPeriods().isEmpty {
-                        Text("Now")
-                    } else if let next = Calendar.current.dateInterval(of: .month, for: .now)?.end {
-                        Text(next, format: .dateTime.day().month(.wide))
-                    }
-                }
-            }
         } header: {
             Text("Wrapped")
         } footer: {
             Text(appSettings.lastfmConfigured
-                 ? "Your year & month in music, from your Last.fm scrobbles. When shown on Home, it appears around the end of each period."
-                 : "Your year & month in music. Connect Last.fm above for full history, or it uses this device's play log. When shown on Home, it appears around the end of each period.")
+                 ? "Your year & month in music, from your Last.fm scrobbles."
+                 : "Your year & month in music. Connect Last.fm above for full history, or it uses this device's play log.")
         }
     }
 

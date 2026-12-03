@@ -330,7 +330,11 @@ struct PlaylistsView: View {
             .refreshable { await refreshTabContent { await loadPlaylists() } }
             .auraSettledNavigationDestination(for: Playlist.self) { detail(for: $0.id) }
             .auraSettledNavigationDestination(for: DeepLinkFavorites.self) { _ in
-                SongsListView(title: "Favorite Songs", fetchType: .starred)
+                if offline {
+                    OfflineRouteView(route: .songs(.favourites))
+                } else {
+                    SongsListView(title: "Favorite Songs", fetchType: .starred)
+                }
             }
             .auraSettledNavigationDestination(for: PlaylistDeepLink.self) { detail(for: $0.id) }
             .offlineDestinations()
@@ -469,8 +473,9 @@ struct PlaylistsView: View {
         }
     }
 
-    /// Favorite Songs leads the playlists, first of the pinned ones, where the whole list shows.
-    private var showsFavorites: Bool { !offline && filter == .all && folder.isEmpty }
+    /// Favorite Songs leads the playlists, first of the pinned ones, where the whole list
+    /// shows; offline it opens the favourites saved on this iPhone.
+    private var showsFavorites: Bool { filter == .all && folder.isEmpty }
 
     /// The playlists as a grid of covers or a list of rows, as chosen in the filter bar.
     @ViewBuilder private func playlistCollection(_ list: [Playlist], reorderable: Bool = false, leadsWithFavorites: Bool = false) -> some View {

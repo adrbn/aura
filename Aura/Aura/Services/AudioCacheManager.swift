@@ -20,14 +20,14 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     private func persistMetadata(_ snapshot: [String: Song]) {
         DispatchQueue.global(qos: .utility).async { [metadataCacheKey] in
             if let data = try? JSONEncoder().encode(snapshot) {
-                UserDefaults.standard.set(data, forKey: metadataCacheKey)
+                BlobStore.set(data, forKey: metadataCacheKey)
             }
         }
     }
 
     override init() {
         super.init()
-        if let data = UserDefaults.standard.data(forKey: metadataCacheKey),
+        if let data = BlobStore.data(forKey: metadataCacheKey),
            let dict = try? JSONDecoder().decode([String: Song].self, from: data) {
             cachedMetadata = dict
         }

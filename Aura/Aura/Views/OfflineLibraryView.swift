@@ -264,10 +264,20 @@ struct OfflineAlbumsPage: View {
 /// Every artist with songs here.
 struct OfflineArtistsPage: View {
     @State private var library = OfflineLibrary.shared
+    /// 0 name, 1 album count, 2 song count: what the songs on the phone can tell.
+    @AppStorage("offline_artists_sort") private var sort = 0
+
+    private var artists: [OfflineArtist] {
+        switch sort {
+        case 1: return library.artists.sorted { $0.albumCount > $1.albumCount }
+        case 2: return library.artists.sorted { $0.songs.count > $1.songs.count }
+        default: return library.artists
+        }
+    }
 
     var body: some View {
         List {
-            ForEach(library.artists) { artist in
+            ForEach(artists) { artist in
                 NavigationLink(value: OfflineRoute.artist(artist.id)) {
                     OfflineRow(title: artist.name,
                                detail: OfflineLibraryView.count(artist.albumCount, "album") + " · "
@@ -286,6 +296,19 @@ struct OfflineArtistsPage: View {
         .scrollIndicators(.hidden)
         .navigationTitle("Artists")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Sort By", selection: $sort) {
+                        Text("Name").tag(0)
+                        Text("Album Count").tag(1)
+                        Text("Song Count").tag(2)
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+            }
+        }
         .onAppear { library.refresh() }
     }
 }

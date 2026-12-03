@@ -26,6 +26,7 @@
 	<array>
 		<string>_aura-remote._tcp</string>
 		<string>_aura-remote._udp</string>
+		<string>_googlecast._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Aura connects to the music server on your local network that you configure, and to Aura on your Mac so this iPhone can control it.</string>

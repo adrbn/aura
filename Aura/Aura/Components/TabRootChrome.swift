@@ -225,7 +225,10 @@ extension View {
 private struct TabBottomInsetReader: ViewModifier {
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
-            guard BottomChrome.shared.tabBottomInset.map({ abs($0 - inset) > 0.5 }) ?? true else { return }
+            // A tab shown for the first time reads its insets once before the bar is in them:
+            // taking that reading put the mini player back at the guessed height for a frame.
+            guard inset > (BottomChrome.shared.windowBottomInset ?? 0) + 0.5,
+                  BottomChrome.shared.tabBottomInset.map({ abs($0 - inset) > 0.5 }) ?? true else { return }
             BottomChrome.shared.tabBottomInset = inset
         }
     }

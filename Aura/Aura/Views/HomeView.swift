@@ -20,14 +20,14 @@ private struct HomeDataCache: Codable {
     }
 
     static func load(serverId: String?) -> HomeDataCache? {
-        guard let data = UserDefaults.standard.data(forKey: cacheKey(for: serverId)),
+        guard let data = BlobStore.data(forKey: cacheKey(for: serverId)),
               let cache = try? JSONDecoder().decode(HomeDataCache.self, from: data) else { return nil }
         return cache
     }
 
     func save(serverId: String?) {
         if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: Self.cacheKey(for: serverId))
+            BlobStore.set(data, forKey: Self.cacheKey(for: serverId))
         }
     }
 }
@@ -323,7 +323,13 @@ struct HomeView: View {
                 // The logs live in Settings → Beta, not on the title: a debugging tool
                 // doesn't belong on the app's front door.
                 if !homeTitle.isEmpty {
-                    homeTitleLabel
+                    HStack(spacing: 12) {
+                        homeTitleLabel
+                        if let season = WrappedAvailability.season() {
+                            Spacer(minLength: 0)
+                            WrappedGiftButton(period: season) { navPath.append(HomeRoute.wrapped(season)) }
+                        }
+                    }
                         .padding(.horizontal, 16)
                         .padding(.top, Pad.titleTop)
                         .padding(.bottom, Pad.titleBottom - 8)
@@ -356,15 +362,6 @@ struct HomeView: View {
                 // never a blank/black screen or the previous server's data.
                 homeSkeleton
             } else {
-                // Retrospective entry — opt-in (Settings ▸ Wrapped ▸ Show on Home) and,
-                // when on, only during a seasonal window. No longer force-shown just
-                // because Last.fm is configured. Always reachable from Settings regardless.
-                if WrappedAvailability.released, appSettings.wrappedShowOnHome,
-                   let period = WrappedAvailability.offeredPeriods().first {
-                    retrospectiveCard(period: period)
-                        .scrollEnter()
-                }
-
                 // Made For You — Nonstop, then the auto-generated mixes
                 if !appSettings.offlineMode {
                     madeForYouSection
@@ -384,32 +381,6 @@ struct HomeView: View {
         // animation can't do it: a view being inserted isn't there yet to carry it.
         .animation(Self.shelfMotion, value: player.upNextSongs.isEmpty)
         .animation(Self.shelfMotion, value: recentSongs.isEmpty)
-    }
-
-    // MARK: - Retrospective ("Wrapped") entry
-
-    private func retrospectiveCard(period: WrappedPeriod) -> some View {
-        NavigationLink(value: HomeRoute.wrapped(period)) {
-            HStack(spacing: 14) {
-                GeneratedCoverView(nature: .retrospective(period.coverLabel), size: 60, cornerRadius: 14)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Your \(period.title) Wrapped")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Your top songs, artists & genres")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.secondary)
-            }
-            .padding(14)
-            .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
-            .padding(.horizontal)
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Made For You (auto-mixes)
@@ -1084,5 +1055,32 @@ private struct LibraryReadingCard: View {
         .onReceive(NotificationCenter.default.publisher(for: .libraryIndexBuilding)) { _ in
             building = LibraryIndex.shared.building
         }
+    }
+}
+
+/// The year's Wrapped, waiting at the top right of Home through its season: it moves until
+/// it has been opened, then stays there, still, until the season ends.
+private struct WrappedGiftButton: View {
+    let period: WrappedPeriod
+    let open: () -> Void
+    @Environment(\.appAccentColor) private var accentColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(WrappedAvailability.openedSeasonKey) private var openedSeason = ""
+
+    var body: some View {
+        Button {
+            openedSeason = period.title
+            open()
+        } label: {
+            Image(systemName: "gift.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(accentColor)
+                .symbolEffect(.wiggle, options: .repeat(.periodic(delay: 2.5)),
+                              isActive: openedSeason != period.title && !reduceMotion)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Your \(period.title) Wrapped"))
     }
 }

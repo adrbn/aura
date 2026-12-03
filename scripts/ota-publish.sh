@@ -66,7 +66,8 @@ xcode() {
 }
 
 echo "→ archive"
-xcode archive -project Aura/Aura.xcodeproj -scheme Aura \
+# Debug, like a cable install: Release hides what is still being worked on (Wrapped).
+xcode archive -project Aura/Aura.xcodeproj -scheme Aura -configuration Debug \
   -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -allowProvisioningUpdates
 
 echo "→ export"

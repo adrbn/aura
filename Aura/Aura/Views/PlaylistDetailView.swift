@@ -20,6 +20,7 @@ struct PlaylistDetailView: View {
     @State private var coverArtRefreshId = UUID()
     @State private var showAddSongs = false
     @State private var suggestions: [Song] = []
+    @State private var suggesting = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var wide: Bool { horizontalSizeClass == .regular }
     private var headerLayout: AnyLayout {
@@ -121,7 +122,8 @@ struct PlaylistDetailView: View {
 
                     if let songs = playlist.entry {
                         ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
-                            SongRowView(song: song, tappableArtist: false, disableSwipeActions: true) {
+                            SongRowView(song: song, tappableArtist: false, disableSwipeActions: true,
+                                        onRemove: { removeSong(song: song, at: index) }) {
                                 player.playSong(song, fromQueue: songs, startIndex: index, source: .playlist(id: playlistId, name: playlist.name))
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -159,7 +161,7 @@ struct PlaylistDetailView: View {
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
-                    if !suggestions.isEmpty {
+                    if !suggestions.isEmpty || suggesting {
                         suggestionsSection
                     }
 
@@ -351,11 +353,13 @@ struct PlaylistDetailView: View {
                 await commitRemoval(removal.song, at: removal.index)
             }
             let copies = duplicateIndexes
-            guard !copies.isEmpty, let songs = playlist?.entry, let server = serverManager.currentServer else { return }
+            guard !copies.isEmpty, let songs = playlist?.entry, let name = playlist?.name else { return }
+            let removed = Set(copies)
+            let kept = songs.indices.filter { !removed.contains($0) }.map { songs[$0] }
             do {
-                try await SubsonicClient.shared.removeSongsFromPlaylist(server: server, playlistId: playlistId, songIndexes: copies)
-                let removed = Set(copies)
-                playlist?.entry = songs.indices.filter { !removed.contains($0) }.map { songs[$0] }
+                // The whole list as it should end, so a removal kept for later can't drop the wrong copy.
+                try await PlaylistEditQueue.shared.replace(playlistId, name: name, with: kept)
+                playlist?.entry = kept
                 if let count = playlist?.songCount { playlist?.songCount = count - copies.count }
                 ToastManager.shared.show(String(localized: "Copies removed: \(copies.count)"), icon: "checkmark")
             } catch {
@@ -440,8 +444,10 @@ struct PlaylistDetailView: View {
             // Capped: huge playlists shouldn't trigger hundreds of fetches at once.
             await MainActor.run { Self.shown[playlistId] = (result, suggestions) }
             if suggestions.isEmpty {
+                await MainActor.run { suggesting = true }
                 let picked = await PlaylistSuggester.suggest(server: server, for: result.entry ?? [])
                 await MainActor.run {
+                    suggesting = false
                     withAnimation { suggestions = picked }
                     Self.shown[playlistId] = (result, picked)
                 }
@@ -485,17 +491,23 @@ struct PlaylistDetailView: View {
         HStack {
             Text("Suggestions").font(.title3.bold()).scrollEnter()
             Spacer()
-            Button {
-                Task {
-                    guard let server = serverManager.currentServer else { return }
-                    let picked = await PlaylistSuggester.suggest(server: server, for: playlist?.entry ?? [])
-                    withAnimation { suggestions = picked }
+            if suggesting {
+                ProgressView()
+            } else {
+                Button {
+                    Task {
+                        guard let server = serverManager.currentServer else { return }
+                        suggesting = true
+                        let picked = await PlaylistSuggester.suggest(server: server, for: playlist?.entry ?? [])
+                        suggesting = false
+                        withAnimation { suggestions = picked }
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
                 }
-            } label: {
-                Image(systemName: "arrow.clockwise")
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Refresh Suggestions")
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Refresh Suggestions")
         }
         .padding(.top, 24)
         .listRowSeparator(.hidden)
@@ -616,7 +628,8 @@ struct PlaylistDetailView: View {
     /// type-checking in reasonable time.
     @ViewBuilder private var headerCover: some View {
         ZStack {
-            PlaylistCoverView(playlistId: playlistId, coverArt: playlist?.coverArt, size: 200 * Pad.scale, cornerRadius: 12,
+            PlaylistCoverView(playlistId: playlistId, coverArt: playlist?.coverArt,
+                              cacheToken: playlist?.changed, size: 200 * Pad.scale, cornerRadius: 12,
                               placeholderName: playlist?.name)
                 .id(coverArtRefreshId)
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 6)

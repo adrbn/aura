@@ -7,6 +7,10 @@ import SwiftUI
 /// rich logging began). When both are available the user can switch sources.
 struct WrappedView: View {
     @Environment(\.appAccentColor) private var accent
+    @Environment(\.dismiss) private var dismissPage
+    /// The page of details shows only when the story's last slide asks for it (or when
+    /// there is no story to tell); closing the story otherwise leaves Wrapped altogether.
+    @State private var showDetails = false
 
     @State private var period: WrappedPeriod
     @State private var source: ListeningStats.Source
@@ -15,6 +19,8 @@ struct WrappedView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var saveState: SaveState = .notSaved
+    /// The server playlist this retrospective was saved to, so the saved row opens it.
+    @State private var savedPlaylistId: String?
     @State private var addingToPlaylist: Song?
     @State private var habits: ListeningHabits?
     @State private var showStory = false
@@ -35,12 +41,30 @@ struct WrappedView: View {
         case outdated
     }
 
-    init(initialPeriod: WrappedPeriod = .currentYear) {
+    init(initialPeriod: WrappedPeriod? = nil) {
+        let initialPeriod = initialPeriod ?? WrappedAvailability.defaultYear
         _period = State(initialValue: initialPeriod)
-        _source = State(initialValue: AppSettings.shared.scrobblesConfigured ? .lastfm : .device)
+        let source: ListeningStats.Source = LastfmService.shared.hasOnlineHistory ? .lastfm : .device
+        _source = State(initialValue: source)
+        // The kept retrospective from the first frame: read in the load task, the hero's
+        // photo came in a beat after the page.
+        _stats = State(initialValue: WrappedCache.load(period: initialPeriod, source: source))
+        // Local, so ready with the story's first frame: arriving later, its slides would
+        // slip in while the story is being watched.
+        _habits = State(initialValue: Self.habits(for: initialPeriod, source: source))
+        // Every visit: the story is up from the first frame, so the page — top artist’s
+        // photo and all — isn't seen sliding in before it.
+        #if os(iOS)
+        _showStory = State(initialValue: true)  // every visit opens on the story; the page waits behind it
+        #endif
     }
 
-    private var lastfmAvailable: Bool { AppSettings.shared.scrobblesConfigured }
+    static let listenbrainzImport = URL(string: "https://listenbrainz.org/settings/import/")!
+    private var lastfmAvailable: Bool { LastfmService.shared.hasOnlineHistory }
+    /// Last.fm was set up but now asks for Pro, and nothing replaces it yet.
+    private var lastfmLost: Bool {
+        AppSettings.shared.lastfmConfigured && LastfmService.shared.proRequired && !lastfmAvailable
+    }
     private var offeredPeriods: [WrappedPeriod] {
         let p = WrappedAvailability.offeredPeriods()
         return p.isEmpty ? [.currentYear] : p
@@ -65,6 +89,9 @@ struct WrappedView: View {
             .animation(.easeInOut(duration: 0.25), value: isLoading)
         }
         .scrollIndicators(.hidden)
+        // Hidden behind the story while it's told: it would give the answers away.
+        .opacity(pageHidden ? 0 : 1)
+        .animation(.easeInOut(duration: 0.3), value: pageHidden)
         .background(Color.themeBg)
         .navigationTitle("Wrapped")
         #if os(iOS)
@@ -73,11 +100,47 @@ struct WrappedView: View {
         // Source / period filters and Save live in a toolbar menu so the stats sit right
         // under the hero instead of being pushed down by stacked controls.
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) { periodMenu }
+        }
+        .task(id: reloadKey) {
+            habits = Self.habits(for: period, source: source)
+            await reload()
+        }
+        #if os(iOS)
+        .sheet(item: $addingToPlaylist) { AddToPlaylistView(song: $0) }
+        .onChange(of: isLoading) { _, loading in
+            // Nothing to tell after all: back to the page, which says why.
+            if !loading, showStory, errorMessage != nil || stats?.hasData == false {
+                showDetails = true
+                showStory = false
+            }
+        }
+        .fullScreenCover(isPresented: $showStory, onDismiss: { if !showDetails { dismissPage() } }) {
+            if let stats, !isLoading {
+                WrappedStoryView(stats: stats, habits: habits,
+                                 menu: lastfmAvailable || offeredPeriods.count > 1 ? AnyView(periodMenu.tint(.white)) : nil) {
+                    await openPlaylist(stats)
+                }
+                .id(reloadKey)
+            }
+            else { WrappedStoryLoading { showStory = false } }
+        }
+        #endif
+    }
+
+    /// The period as a playlist: saved first when it isn't yet, then opened over the story.
+    private func openPlaylist(_ stats: ListeningStats) async {
+        if saveState != .saved || savedPlaylistId == nil { await saveAsPlaylist(stats) }
+        guard let savedPlaylistId else { return }
+        AudioPlayer.shared.pendingPlaylistId = savedPlaylistId
+        showStory = false
+    }
+
+    private var periodMenu: some View {
                 Menu {
                     if lastfmAvailable {
                         Picker("Source", selection: $source) {
-                            Label(AppSettings.shared.lastfmConfigured ? "Last.fm" : "ListenBrainz",
+                            Label(LastfmService.shared.usesLastfm ? "Last.fm" : "ListenBrainz",
                                   systemImage: "waveform").tag(ListeningStats.Source.lastfm)
                             Label("This Device", systemImage: "iphone").tag(ListeningStats.Source.device)
                         }
@@ -92,18 +155,23 @@ struct WrappedView: View {
                 } label: {
                     Image(systemName: "slider.horizontal.3")
                 }
-            }
-        }
-        .task(id: reloadKey) {
-            await reload()
-            // From this phone's own log whatever the source: Last.fm has no hours or days.
-            habits = ListeningHabits.compute(from: PlayHistory.shared.allPlays(), period: period)
-        }
+    }
+
+    /// From this phone's own log whatever the source: Last.fm has no hours or days. Beside
+    /// online numbers only when the log covers the whole period, or "38 days with music"
+    /// would sit next to a year of scrobbles.
+    private static func habits(for period: WrappedPeriod, source: ListeningStats.Source) -> ListeningHabits? {
+        let plays = PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString)
+        let years = LibraryIndex.shared.songs(ids: Array(Set(plays.map(\.songId)))).compactMapValues(\.year)
+        let habits = ListeningHabits.compute(from: plays, period: period, years: years)
+        return source == .lastfm && habits?.since != nil ? nil : habits
+    }
+
+    private var pageHidden: Bool {
         #if os(iOS)
-        .sheet(item: $addingToPlaylist) { AddToPlaylistView(song: $0) }
-        .fullScreenCover(isPresented: $showStory) {
-            if let stats { WrappedStoryView(stats: stats, habits: habits) }
-        }
+        showStory || !showDetails
+        #else
+        false
         #endif
     }
 
@@ -130,6 +198,7 @@ struct WrappedView: View {
             if !stats.topArtists.isEmpty { topArtistsCard(stats) }
             if !stats.topAlbums.isEmpty { topAlbumsCard(stats) }
             if !stats.topGenres.isEmpty { topGenresCard(stats) }
+            if lastfmLost { lastfmProCard }
             sourceFootnote(stats)
         } else {
             emptyState
@@ -161,6 +230,10 @@ struct WrappedView: View {
             do {
                 let wrapped = try await LastfmService.shared.fetchWrapped(period: period)
                 stats = ListeningStats.from(lastfm: wrapped, period: period)
+            } catch LastfmError.proRequired {
+                // Said once, on the page itself (lastfmProCard), instead of a clipped toast.
+                source = .device
+                return
             } catch LastfmError.api(let code, let message) where cached == nil {
                 // Last.fm refusing the key (a key needs Last.fm Pro from 1 December 2026):
                 // the Wrapped this device kept instead, and why.
@@ -178,7 +251,7 @@ struct WrappedView: View {
                 }
             }
         } else {
-            stats = ListeningStats.compute(from: PlayHistory.shared.allPlays(), period: period)
+            stats = ListeningStats.compute(from: PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString), period: period)
         }
 
         // Ask the server, not just our own memory of what we saved.
@@ -306,7 +379,10 @@ struct WrappedView: View {
             WrappedCovers.remember(playlistId: existingId ?? saved.id, period: stats.period)
             markSaved(stats)
             saveState = .saved
-            ToastManager.shared.show(String(localized: "Saved “\(name)” to your playlists"))
+            savedPlaylistId = existingId ?? saved.id
+            ToastManager.shared.show(existingId == nil
+                                     ? String(localized: "Saved “\(name)” to your playlists")
+                                     : String(localized: "Updated “\(name)” in your playlists"))
         } catch {
             AppLogger.shared.log("❌ Failed to save Wrapped: \(error.localizedDescription)")
             ToastManager.shared.show(String(localized: "Couldn’t save Wrapped"), icon: "exclamationmark.triangle.fill")
@@ -383,7 +459,8 @@ struct WrappedView: View {
             return
         }
         let name = playlistName(for: stats)
-        guard playlists.contains(where: { $0.name == name }) else { saveState = .notSaved; return }
+        guard let playlist = playlists.first(where: { $0.name == name }) else { saveState = .notSaved; return }
+        savedPlaylistId = playlist.id
         saveState = savedSignatures()[stats.period.title] == signature(for: stats) ? .saved : .outdated
     }
 
@@ -466,7 +543,11 @@ struct WrappedView: View {
 
     private func savePlaylistButton(_ stats: ListeningStats) -> some View {
         Button {
-            Task { await saveAsPlaylist(stats) }
+            if saveState == .saved, let savedPlaylistId {
+                AudioPlayer.shared.pendingPlaylistId = savedPlaylistId
+            } else {
+                Task { await saveAsPlaylist(stats) }
+            }
         } label: {
             HStack(spacing: 10) {
                 ZStack {
@@ -483,9 +564,9 @@ struct WrappedView: View {
                 }
                 Text(saveTitle)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(saveState == .saved ? .secondary : .primary)
+                    .foregroundStyle(saveState == .saved && savedPlaylistId == nil ? .secondary : .primary)
                 Spacer()
-                if saveState != .saved && !isSaving {
+                if !isSaving && (saveState != .saved || savedPlaylistId != nil) {
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
                 }
             }
@@ -494,7 +575,7 @@ struct WrappedView: View {
             .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
-        .disabled(isSaving || saveState == .saved)
+        .disabled(isSaving || (saveState == .saved && savedPlaylistId == nil))
         .animation(.easeInOut(duration: 0.2), value: saveState)
     }
 
@@ -554,11 +635,11 @@ struct WrappedView: View {
         if minutes <= 0 { return "—" }
         if minutes < 60 { return String(localized: "\(minutes) min") }
         let hours = Double(minutes) / 60.0
-        return hours < 10 ? String(format: String(localized: "%.1f hrs"), hours) : String(localized: "\(Int(hours.rounded())) hrs")
+        return hours < 10 ? String(format: String(localized: "%.1f hrs"), locale: .current, hours) : String(localized: "\(Int(hours.rounded())) hrs")
     }
 
     private func abbreviate(_ n: Int) -> String {
-        if n >= 1000 { return String(format: "%.1fk", Double(n) / 1000.0) }
+        if n >= 1000 { return Double(n).formatted(.number.notation(.compactName).precision(.fractionLength(0...1))) }
         return "\(n)"
     }
 
@@ -808,7 +889,7 @@ struct WrappedView: View {
     private func sourceFootnote(_ stats: ListeningStats) -> some View {
         if stats.source == .lastfm {
             VStack(spacing: 2) {
-                Text(AppSettings.shared.lastfmConfigured ? "Powered by your Last.fm scrobbles" : "Powered by your ListenBrainz listens")
+                Text(LastfmService.shared.usesLastfm ? "Powered by your Last.fm scrobbles" : "Powered by your ListenBrainz listens")
                 if let year = stats.scrobblingSinceYear {
                     Text("Scrobbling since \(String(year))")
                 }
@@ -817,6 +898,13 @@ struct WrappedView: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.top, 4)
+        } else if let since = habits?.since {
+            // The log began inside the period: say what it covers.
+            Text("Counted on this device since \(since.formatted(date: .abbreviated, time: .omitted))")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
         }
     }
 
@@ -838,6 +926,22 @@ struct WrappedView: View {
         .padding(28)
         .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
         .padding(.top, 8)
+    }
+
+    private var lastfmProCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Last.fm now needs Pro", systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline.weight(.semibold))
+            Text("Your Wrapped uses this device's listening instead. ListenBrainz is free and can import your whole Last.fm history.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link("Import to ListenBrainz", destination: Self.listenbrainzImport)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(accent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private func errorCard(_ message: String) -> some View {

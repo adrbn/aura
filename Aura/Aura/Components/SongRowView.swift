@@ -9,6 +9,8 @@ struct SongRowView: View {
     var disableSwipeActions: Bool = false
     /// A line of the song's lyrics shown under its title, in place of the artist (search).
     var lyricLine: String? = nil
+    /// Set inside a playlist: the menu then offers to take the song out of it.
+    var onRemove: (() -> Void)? = nil
     var onTap: (() -> Void)?
 
     @Environment(AudioPlayer.self) private var player
@@ -119,6 +121,10 @@ struct SongRowView: View {
                         Label("Queued…", systemImage: "clock")
                     } else if itemState == .paused {
                         Label("Resume", systemImage: "play.circle")
+                    } else if player.isPlayableOffline(song) {
+                        // Already plays offline from the stream cache, which iOS may empty;
+                        // a download keeps it for good.
+                        Label("Keep Downloaded", systemImage: "checkmark.circle")
                     } else {
                         Label("Download", systemImage: "arrow.down.circle")
                     }
@@ -149,6 +155,12 @@ struct SongRowView: View {
                         player.pendingArtistId = artistId
                     } label: {
                         Label("Go to Artist", systemImage: "person")
+                    }
+                }
+                if let onRemove {
+                    Divider()
+                    Button(role: .destructive, action: onRemove) {
+                        Label("Remove from Playlist", systemImage: "minus.circle")
                     }
                 }
             }

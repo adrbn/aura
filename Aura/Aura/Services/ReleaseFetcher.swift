@@ -16,7 +16,7 @@ struct ReleaseFetch: Codable, Identifiable, Equatable {
     let release: RadarRelease
     /// The one song asked for, when it isn't the whole release.
     let track: SoulseekPick.Track?
-    /// The preview whose heart started it: starred once the song is in the library.
+    /// The preview whose heart started it.
     let liked: String?
     var stage: Stage = .searching
     /// Copies of it Soulseek turned up.
@@ -188,7 +188,7 @@ final class ReleaseFetcher {
         savePicked()
     }
 
-    /// The song a preview plays, fetched, and starred once it's in.
+    /// The song a preview plays, fetched.
     func get(preview song: Song) {
         guard let release = RadarService.shared.release(of: song) else {
             ToastManager.shared.show(String(localized: "This release is no longer on the radar"), icon: "exclamationmark.triangle")
@@ -515,16 +515,8 @@ final class ReleaseFetcher {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         #endif
-        let liked = fetch(for: id)?.liked.flatMap { title in
-            songs.first(where: { RadarRules.sameTitle($0.title, title) }) ?? (songs.count == 1 ? songs.first : nil)
-        }
-        // The song is starred just below; the copy the player takes says so already.
-        let arrived = songs.map { song -> Song in
-            guard song.id == liked?.id else { return song }
-            var starred = song
-            starred.starred = ISO8601DateFormatter().string(from: Date())
-            return starred
-        }
+        // A heart on a preview asks for the song, not for a favourite: nothing is starred.
+        let arrived = songs
         // Its previews, queued or playing, become the song itself.
         if let release = fetch(for: id)?.release {
             let (album, artistId) = (release.title, release.artist.libraryId)
@@ -547,8 +539,6 @@ final class ReleaseFetcher {
         }
         // The banner lets it go after a while; the Lock Screen keeps it a little longer.
         letReadyGo(id, after: Self.readyShown)
-        guard let song = liked, let server = ServerManager.shared.currentServer else { return }
-        try? await SubsonicClient.shared.star(server: server, id: song.id)
     }
 
     private func letReadyGo(_ id: String, after seconds: TimeInterval) {

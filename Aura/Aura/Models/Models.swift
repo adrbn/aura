@@ -1026,6 +1026,8 @@ struct PlaylistWithSongs: Codable {
     var entry: [Song]?
     let comment: String?
     let `public`: Bool?
+    /// Keys the cover cache the same way the Playlists list does, so both draw one picture.
+    var changed: String? = nil
 }
 
 enum PlaybackSource: Equatable, Codable {
@@ -1345,7 +1347,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
     case albumArtists = "Album Artists"
     case downloaded = "Downloaded"
     case radar = "Radar"
-    case radio = "Radio"
+    case radio = "Radio Stations"
 
     var id: String { rawValue }
 
@@ -1362,7 +1364,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
         case .albumArtists: return "person.2.fill"
         case .downloaded: return "arrow.down.circle.fill"
         case .radar: return "dot.radiowaves.left.and.right"
-        case .radio: return "antenna.radiowaves.left.and.right"
+        case .radio: return "radio.fill"
         }
     }
 

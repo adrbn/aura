@@ -11,10 +11,10 @@ final class PlayHistory: @unchecked Sendable {
     private var entries: [Entry] = []
 
     private let logKey = "musika_listening_log_v1"
-    /// Retain a little over a year so a full-year Wrapped is always available,
-    /// with a hard cap so the log can't grow unbounded for heavy listeners.
-    private let logRetentionDays = 400
-    private let logMaxRecords = 8000
+    /// Retain a year and a half: a full year, plus the months before it that tell a new
+    /// artist from an old friend. The cap only stops a runaway log (about 55 plays a day).
+    private let logRetentionDays = 550
+    private let logMaxRecords = 30_000
     private var plays: [PlayRecord] = []
     private let lock = NSLock()
 
@@ -31,8 +31,11 @@ final class PlayHistory: @unchecked Sendable {
         let album: String?
         let genre: String?
         let coverArt: String?
-        let durationSeconds: Int
+        /// Seconds heard: set to the furthest point reached once the song is left.
+        var durationSeconds: Int
         let playedAt: Date
+        /// The server it was played from; nil in logs written before it was kept.
+        var serverId: String?
     }
 
     private init() {
@@ -40,14 +43,14 @@ final class PlayHistory: @unchecked Sendable {
            let decoded = try? JSONDecoder().decode([Entry].self, from: data) {
             entries = decoded
         }
-        if let data = UserDefaults.standard.data(forKey: logKey),
+        if let data = BlobStore.data(forKey: logKey),
            let decoded = try? JSONDecoder().decode([PlayRecord].self, from: data) {
             plays = decoded
         }
     }
 
     /// Record a song play — updates both the recents list and the rich stats log.
-    func record(song: Song) {
+    func record(song: Song, serverId: String?) {
         lock.lock()
         // Recents (deduped, newest first).
         entries.removeAll { $0.songId == song.id }
@@ -64,7 +67,8 @@ final class PlayHistory: @unchecked Sendable {
             genre: song.genre,
             coverArt: song.displayCoverArt,
             durationSeconds: max(0, song.duration ?? 0),
-            playedAt: Date()
+            playedAt: Date(),
+            serverId: serverId
         ))
         pruneLogLocked()
         let entriesSnapshot = entries
@@ -93,10 +97,30 @@ final class PlayHistory: @unchecked Sendable {
         return Array(entries.prefix(limit).map(\.songId))
     }
 
-    /// Snapshot of the rich play log (newest last), for stats aggregation.
-    func allPlays() -> [PlayRecord] {
+    /// The last play of `songId` heard for `seconds` in all, not its whole length.
+    func setListened(songId: String, seconds: Int) {
+        lock.lock()
+        guard let i = plays.lastIndex(where: { $0.songId == songId }), plays[i].durationSeconds != seconds else {
+            lock.unlock(); return
+        }
+        plays[i].durationSeconds = max(0, seconds)
+        let snapshot = plays
+        lock.unlock()
+        saveLog(snapshot)
+    }
+
+    /// Snapshot of the rich play log (newest last), for stats aggregation: the plays of
+    /// `serverId`, and the old ones that didn't say where they came from.
+    func allPlays(serverId: String? = nil) -> [PlayRecord] {
         lock.lock(); defer { lock.unlock() }
-        return plays
+        guard let serverId else { return plays }
+        return plays.filter { $0.serverId == nil || $0.serverId == serverId }
+    }
+
+    /// When the log starts: before this, Wrapped knows nothing.
+    var firstPlay: Date? {
+        lock.lock(); defer { lock.unlock() }
+        return plays.first?.playedAt
     }
 
     private func pruneLogLocked() {
@@ -118,7 +142,7 @@ final class PlayHistory: @unchecked Sendable {
     private func saveLog(_ snapshot: [PlayRecord]) {
         DispatchQueue.global(qos: .utility).async { [logKey] in
             if let data = try? JSONEncoder().encode(snapshot) {
-                UserDefaults.standard.set(data, forKey: logKey)
+                BlobStore.set(data, forKey: logKey)
             }
         }
     }

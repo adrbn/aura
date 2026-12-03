@@ -250,7 +250,7 @@ struct PlaceholderCoverView: View {
         case .album:    return "opticaldisc.fill"
         case .song:     return "music.note"
         case .playlist: return "music.note.list"
-        case .station:  return "antenna.radiowaves.left.and.right"
+        case .station:  return "radio.fill"
         case .generic:  return "music.note"
         }
     }
