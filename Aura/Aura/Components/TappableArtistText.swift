@@ -9,25 +9,65 @@ struct ArtistPart {
 
 /// Splits an artist string on common featuring/collaboration separators.
 /// Returns an array of `ArtistPart` where the first element has an empty separator.
-func parseArtists(from artistString: String) -> [ArtistPart] {
+/// "&" and "," also sit inside single names (Mumford & Sons, Lucas & Steve, Tyler, The
+/// Creator), so they split only after a name the library knows as an artist; without the
+/// library, "&" keeps the name whole and "," splits as before.
+@MainActor
+func parseArtists(from artistString: String,
+                  known: Set<String>? = LibraryIndex.shared.artistNames) -> [ArtistPart] {
     // Order matters: check longer patterns first to avoid partial matches.
     let separators = [" featuring ", " feat. ", " ft. ", " & ", " • ", " · ", "; ", ", "]
+    let trimmed = artistString.trimmingCharacters(in: .whitespaces)
+    if known?.contains(trimmed.lowercased()) == true {
+        return [ArtistPart(name: trimmed, separator: "")]
+    }
+    func isKnown<S: StringProtocol>(_ name: S) -> Bool {
+        known?.contains(name.trimmingCharacters(in: .whitespaces).lowercased()) == true
+    }
+    // The name after the separator is known: the whole rest, or its first part up to
+    // another separator ("Drake & Future, Mumford & Sons" splits at the comma).
+    func startsKnown(_ rest: Substring) -> Bool {
+        if isKnown(rest) { return true }
+        return separators.contains { sep in
+            var from = rest.startIndex
+            while let r = rest.range(of: sep, options: .caseInsensitive, range: from..<rest.endIndex) {
+                if isKnown(rest[..<r.lowerBound]) { return true }
+                from = r.upperBound
+            }
+            return false
+        }
+    }
+    func splits(_ sep: String, before name: Substring, after rest: Substring) -> Bool {
+        guard sep == " & " || sep == ", " else { return true }
+        guard known != nil else { return sep == ", " }
+        return isKnown(name) || startsKnown(rest)
+    }
 
     var parts: [ArtistPart] = []
     var remaining = artistString
     var pendingSeparator = ""
 
     while !remaining.isEmpty {
+        // What is left is one artist the library knows: keep it whole.
+        if isKnown(remaining) {
+            parts.append(ArtistPart(name: remaining.trimmingCharacters(in: .whitespaces), separator: pendingSeparator))
+            break
+        }
         // Find the earliest separator in the remaining string
         var earliestRange: Range<String.Index>?
         var earliestSep = ""
 
         for sep in separators {
-            if let range = remaining.range(of: sep, options: .caseInsensitive) {
-                if earliestRange == nil || range.lowerBound < earliestRange!.lowerBound {
-                    earliestRange = range
-                    earliestSep = sep
+            var from = remaining.startIndex
+            while let range = remaining.range(of: sep, options: .caseInsensitive, range: from..<remaining.endIndex) {
+                if splits(sep, before: remaining[..<range.lowerBound], after: remaining[range.upperBound...]) {
+                    if earliestRange == nil || range.lowerBound < earliestRange!.lowerBound {
+                        earliestRange = range
+                        earliestSep = sep
+                    }
+                    break
                 }
+                from = range.upperBound
             }
         }
 

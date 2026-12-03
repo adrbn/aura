@@ -29,17 +29,13 @@ struct BufferedProgressBar: View {
                     .fill(.white.opacity(0.22))
                     .frame(height: barHeight)
                     .overlay {
-                        if loading && !isDragging {
-                            Capsule()
-                                .fill(accentColor.opacity(0.35))
-                                .frame(height: barHeight)
-                                .shimmering()
-                        }
+                        if loading && !isDragging { LoadingWave(color: accentColor) }
                     }
+                    .clipShape(Capsule())
                 // Buffer indicator — brighter than the track so it stays readable
                 Capsule()
                     .fill(.white.opacity(0.38))
-                    .frame(width: max(0, w * min(buffer, 1.0)), height: barHeight)
+                    .frame(width: capped(w * min(max(buffer, 0), 1.0)), height: barHeight)
                     .animation(.linear(duration: 0.3), value: buffer)
                 // Progress fill
                 Capsule()
@@ -87,8 +83,34 @@ struct BufferedProgressBar: View {
     /// pixel and the fill reads as a square nub for the first seconds of a track — only
     /// looking properly capped once it grows past its own height.
     private func fillWidth(in w: CGFloat) -> CGFloat {
-        let raw = w * min(max(displayProgress, 0), 1)
-        guard raw > 0 else { return 0 }
-        return max(raw, barHeight)
+        capped(w * min(max(displayProgress, 0), 1))
+    }
+
+    /// The buffer too: a sliver of it at the start read as a square nub.
+    private func capped(_ raw: CGFloat) -> CGFloat {
+        raw > 0 ? max(raw, barHeight) : 0
+    }
+}
+
+/// While a song loads: a band of light crossing the bar from left to right, again and again.
+private struct LoadingWave: View {
+    let color: Color
+    @State private var phase: CGFloat = -0.35
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            let band = geo.size.width * 0.35
+            LinearGradient(colors: [color.opacity(0), color.opacity(0.75), color.opacity(0)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: band)
+                .offset(x: phase * geo.size.width)
+                .opacity(reduceMotion ? 0 : 1)
+        }
+        .background(color.opacity(reduceMotion ? 0.3 : 0.08))
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: false)) { phase = 1 }
+        }
     }
 }

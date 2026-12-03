@@ -11,6 +11,7 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - CarPlay: your favorites one tap away, and multi-disc albums split by disc. Thanks to julihuber0.
 - Search results get the same long-press menus as everywhere else.
 - Fixes: a transcoded song no longer restarts after a few minutes, the iPadOS 18 top bar, roomier iOS 18 settings rows, and sideloaded builds no longer crash at launch.
+- Names like Mumford & Sons stay one artist, a song the server never sends is skipped after 15 seconds instead of waiting at 0:00, and the progress bar's loading light and rounded start are cleaned up.
 
 ## [1.10.0] — 2026-11-30
 

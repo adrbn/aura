@@ -212,6 +212,7 @@ final class AudioPlayer {
     /// The phone tells Siri, which is how it comes to offer it again.
     var sourceStarted: ((PlaybackSource) -> Void)?
     private var playbackWatchdog: Task<Void, Never>?
+    private var loadTimeout: Task<Void, Never>?
     /// When an interruption cut off a song that was playing; nil if it found us paused.
     private var interruptedWhilePlayingAt: Date?
     private var interruptionRecovery: Task<Void, Never>?
@@ -1758,6 +1759,16 @@ final class AudioPlayer {
 
     private func observePlayerItem(_ playerItem: AVPlayerItem, song: Song) {
         isBuffering = true
+        // A server that never answers leaves the item unknown for good, with no failure to
+        // react to: the song sat at 0:00 and nothing happened. After 15 s it counts as failed.
+        loadTimeout?.cancel()
+        loadTimeout = Task { @MainActor [weak self, weak playerItem] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, let playerItem, !Task.isCancelled, self.isPlaying,
+                  self.currentSong?.id == song.id, playerItem.status == .unknown else { return }
+            AppLogger.shared.log("⏱ \(song.title) still not loaded after 15 s — handled as failed")
+            self.handleItemFailure(song)
+        }
         playerItemStatusObservation = playerItem.observe(\.status, options: [.initial, .new]) { item, _ in
             switch item.status {
             case .unknown:
@@ -1783,47 +1794,52 @@ final class AudioPlayer {
                 AppLogger.shared.log("❌ PlayerItem failed for \(song.title): \(item.error?.localizedDescription ?? "unknown error")")
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self, self.currentSong?.id == song.id else { return }
-                    self.isBuffering = false
-                    if self.isEffectivelyOffline {
-                        self.handleOfflinePlaybackError()
-                        return
-                    }
-                    // Once more before giving up, without the cached copy: most refusals
-                    // are a broken cache file or a stream cut short, not a song that can't play.
-                    if self.retriedSongId != song.id, !song.isPreview {
-                        AppLogger.shared.log("🔁 Retrying failed track once, without its cached copy: \(song.title)")
-                        self.retriedSongId = song.id
-                        AudioCacheManager.shared.discardCached(songId: song.id)
-                        self.startPlayback(song)
-                        return
-                    }
-                    self.failedSongIds.insert(song.id)
-                    // Reached by going back: carry on backwards, where the listener was heading.
-                    if self.songChangeDirection < 0, self.queueIndex > 0, self.queue.indices.contains(self.queueIndex),
-                       self.queue[self.queueIndex].id == song.id {
-                        ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\" — skipped"), icon: "backward.fill")
-                        self.previous(restartsFirst: false)
-                        return
-                    }
-                    self.consecutiveFailures += 1
-                    if self.consecutiveFailures >= 3 {
-                        AppLogger.shared.log("🛑 Stopping playback: \(self.consecutiveFailures) consecutive failures (server may be unreachable)")
-                        ToastManager.shared.show(String(localized: "Playback stopped — server unreachable"), icon: "exclamationmark.icloud")
-                        self.isPlaying = false
-                        self.consecutiveFailures = 0
-                    } else if self.queueIndex < self.queue.count - 1 {
-                        AppLogger.shared.log("⏭ Auto-skipping failed track (\(self.consecutiveFailures)/3): \(song.title)")
-                        ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\" — skipped"), icon: "forward.fill")
-                        self.next()
-                    } else {
-                        AppLogger.shared.log("⏸ No more tracks after failed: \(song.title)")
-                        ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\""), icon: "exclamationmark.triangle")
-                        self.isPlaying = false
-                    }
+                    self.handleItemFailure(song)
                 }
             @unknown default:
                 AppLogger.shared.log("⚠️ PlayerItem returned an unknown future status for \(song.title)")
             }
+        }
+    }
+
+    /// A song that could not load: once more without its cached copy, then skipped.
+    private func handleItemFailure(_ song: Song) {
+        isBuffering = false
+        if isEffectivelyOffline {
+            handleOfflinePlaybackError()
+            return
+        }
+        // Once more before giving up, without the cached copy: most refusals
+        // are a broken cache file or a stream cut short, not a song that can't play.
+        if retriedSongId != song.id, !song.isPreview {
+            AppLogger.shared.log("🔁 Retrying failed track once, without its cached copy: \(song.title)")
+            retriedSongId = song.id
+            AudioCacheManager.shared.discardCached(songId: song.id)
+            startPlayback(song)
+            return
+        }
+        failedSongIds.insert(song.id)
+        // Reached by going back: carry on backwards, where the listener was heading.
+        if songChangeDirection < 0, queueIndex > 0, queue.indices.contains(queueIndex),
+           queue[queueIndex].id == song.id {
+            ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\" — skipped"), icon: "backward.fill")
+            previous(restartsFirst: false)
+            return
+        }
+        consecutiveFailures += 1
+        if consecutiveFailures >= 3 {
+            AppLogger.shared.log("🛑 Stopping playback: \(consecutiveFailures) consecutive failures (server may be unreachable)")
+            ToastManager.shared.show(String(localized: "Playback stopped — server unreachable"), icon: "exclamationmark.icloud")
+            isPlaying = false
+            consecutiveFailures = 0
+        } else if queueIndex < queue.count - 1 {
+            AppLogger.shared.log("⏭ Auto-skipping failed track (\(consecutiveFailures)/3): \(song.title)")
+            ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\" — skipped"), icon: "forward.fill")
+            next()
+        } else {
+            AppLogger.shared.log("⏸ No more tracks after failed: \(song.title)")
+            ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\""), icon: "exclamationmark.triangle")
+            isPlaying = false
         }
     }
 

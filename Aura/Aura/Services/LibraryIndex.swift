@@ -26,6 +26,8 @@ final class LibraryIndex {
         let songIndex: [String: Int]
         /// Most used first, for the operator suggestions.
         let genres: [String], years: [Int]
+        /// Artist names lowercased, to tell "Mumford & Sons" from two artists.
+        let artistNames: Set<String>
 
         init(key: String, _ stored: Stored) {
             self.key = key
@@ -39,6 +41,7 @@ final class LibraryIndex {
                                 popularity: $0.playCount ?? 0)
             }
             artistDocs = artists.map { LocalSearch.Doc(artist: $0.name, popularity: $0.albumCount ?? 0) }
+            artistNames = Set(artists.map { $0.name.lowercased() })
             vocabulary = LocalSearch.Vocabulary(songDocs + albumDocs + artistDocs)
             songIndex = Dictionary(songs.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
             var genreCounts: [String: Int] = [:]
@@ -116,6 +119,7 @@ final class LibraryIndex {
     }
 
     var artists: [Artist]? { ready?.artists }
+    var artistNames: Set<String>? { ready?.artistNames }
     var songs: [Song]? { ready?.songs }
 
     /// The songs with these ids that the phone holds, keyed by id.
