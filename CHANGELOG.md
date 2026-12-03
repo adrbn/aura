@@ -4,6 +4,14 @@ All notable changes to Aura are documented here.
 
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] — 2026-12-03
+
+- Google Cast: play to Chromecast, Nest speakers and Google TV, even when your server is reached through Tailscale. Thanks to robskaar.
+- Radio stations: your server's internet radio stations in Library and CarPlay, with their pictures and the song on air. Thanks to joetul.
+- CarPlay: your favorites one tap away, and multi-disc albums split by disc. Thanks to julihuber0.
+- Search results get the same long-press menus as everywhere else.
+- Fixes: a transcoded song no longer restarts after a few minutes, the iPadOS 18 top bar, roomier iOS 18 settings rows, and sideloaded builds no longer crash at launch.
+
 ## [1.10.0] — 2026-11-30
 
 - Discover Daily on Home: 30 songs picked for you each day, from artists close to what you play. Thanks to AYDJI.
