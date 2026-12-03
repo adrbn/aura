@@ -13,8 +13,11 @@ struct ArtistPart {
 /// Creator), so they split only after a name the library knows as an artist; without the
 /// library, "&" keeps the name whole and "," splits as before.
 @MainActor
-func parseArtists(from artistString: String,
-                  known: Set<String>? = LibraryIndex.shared.artistNames) -> [ArtistPart] {
+func parseArtists(from artistString: String) -> [ArtistPart] {
+    parseArtists(from: artistString, known: LibraryIndex.shared.artistNames)
+}
+
+func parseArtists(from artistString: String, known: Set<String>?) -> [ArtistPart] {
     // Order matters: check longer patterns first to avoid partial matches.
     let separators = [" featuring ", " feat. ", " ft. ", " & ", " • ", " · ", "; ", ", "]
     let trimmed = artistString.trimmingCharacters(in: .whitespaces)
