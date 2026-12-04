@@ -189,6 +189,7 @@ struct LibraryFoundView: View {
     var onStart: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var covers: [UIImage] = []
     @State private var albumCount: Int?
     @State private var revealStart: Date?
@@ -197,50 +198,46 @@ struct LibraryFoundView: View {
     private let maxBlock: CGFloat = 48
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        GeometryReader { geo in
+            let wide = horizontalSizeClass == .regular || geo.size.width > geo.size.height * 1.2
+            let gridSide = gridSide(for: geo.size, wide: wide)
             TimelineView(.animation(paused: revealStart == nil || reduceMotion)) { context in
                 let p = progress(at: context.date)
-                VStack(alignment: .leading, spacing: 0) {
-                    grid
-                        .layerEffect(ShaderLibrary.auraPixellate(.float(block(p))),
-                                     maxSampleOffset: CGSize(width: maxBlock, height: maxBlock))
-                        .opacity(revealStart == nil ? 0 : 1)
-                        .overlay { if revealStart == nil { ProgressView().tint(.white) } }
-                    Spacer(minLength: 24)
-                    if let albumCount {
-                        Text(verbatim: Int((Double(albumCount) * p).rounded()).formatted())
-                            .font(.system(size: 56, weight: .bold))
-                            .monospacedDigit()
-                            .tracking(-1)
-                            .foregroundStyle(.white)
-                        Text("albums found. Aura reads the rest in the background.")
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.64))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 8)
-                    } else if revealStart != nil {
-                        OnboardingTitle(key: "Your library is ready.")
+                Group {
+                    if wide {
+                        HStack(alignment: .bottom, spacing: 32) {
+                            grid(size: gridSide, progress: p)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Spacer(minLength: 0)
+                                countBlock(progress: p)
+                                startButton
+                                    .padding(.top, 32)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            grid(size: gridSide, progress: p)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Spacer(minLength: 16)
+                            countBlock(progress: p)
+                            startButton
+                                .padding(.top, 32)
+                                .padding(.bottom, 20)
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .bottomLeading : .topLeading)
             }
-            Button(action: onStart) {
-                Text("Start Listening")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(Color.white)
-                    .foregroundStyle(.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .padding(.top, 32)
-            .padding(.bottom, 52)
+            .padding(.horizontal, 24)
+            .padding(.top, wide ? 20 : 24)
+            .padding(.bottom, wide ? 20 : 0)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 24)
         .task { await load() }
     }
 
-    private var grid: some View {
+    /// The cover grid, pixelated until the reveal settles.
+    private func grid(size: CGFloat, progress p: Double) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 5)
         return LazyVGrid(columns: columns, spacing: 6) {
             ForEach(0..<25, id: \.self) { i in
@@ -255,7 +252,56 @@ struct LibraryFoundView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
         }
+        .frame(width: size, height: size)
+        .layerEffect(ShaderLibrary.auraPixellate(.float(block(p))),
+                     maxSampleOffset: CGSize(width: maxBlock, height: maxBlock))
+        .opacity(revealStart == nil ? 0 : 1)
+        .overlay { if revealStart == nil { ProgressView().tint(.white) } }
         .accessibilityHidden(true)
+    }
+
+    /// The climbing album count, or a ready message when the count is not known yet.
+    @ViewBuilder
+    private func countBlock(progress p: Double) -> some View {
+        if let albumCount {
+            Text(verbatim: Int((Double(albumCount) * p).rounded()).formatted())
+                .font(.system(size: 56, weight: .bold))
+                .monospacedDigit()
+                .tracking(-1)
+                .foregroundStyle(.white)
+            Text("albums found. Aura reads the rest in the background.")
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.64))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+        } else if revealStart != nil {
+            OnboardingTitle(key: "Your library is ready.")
+        }
+    }
+
+    private var startButton: some View {
+        Button(action: onStart) {
+            Text("Start Listening")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(Color.white)
+                .foregroundStyle(.black)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    /// Caps the grid so the count and button stay on screen, including on a wide iPhone
+    /// (landscape or the iPhone Duo's open screen) where the screen is short.
+    private func gridSide(for size: CGSize, wide: Bool) -> CGFloat {
+        let horizontal = size.width - 48
+        if wide {
+            // Leave room for the text column and keep the grid within the available height.
+            return max(160, min(horizontal * 0.46, size.height - 44))
+        }
+        // Reserve space for the count, the text, the button and the paddings below the grid.
+        let reserved: CGFloat = 260
+        return max(160, min(horizontal, size.height - reserved))
     }
 
     private func progress(at date: Date) -> Double {
