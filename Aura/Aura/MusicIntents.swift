@@ -57,6 +57,57 @@ struct FavoriteIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+/// The playlist widget's play button. It begins playback from cold, so it asks for the
+/// audio session rather than the Live Activity the transport intents modify; either way
+/// the work runs in the app, which has the server credentials and the player.
+struct PlayPlaylistWidgetIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "Play Playlist"
+    static var description: IntentDescription = "Plays the playlist shown in the widget."
+    static var openAppWhenRun: Bool = false
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Playlist ID")
+    var playlistID: String?
+
+    @Parameter(title: "Playlist Name")
+    var playlistName: String?
+
+    init() {}
+
+    init(playlistID: String, playlistName: String) {
+        self.playlistID = playlistID
+        self.playlistName = playlistName
+    }
+
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET_EXTENSION
+        guard let playlistID, let server = ServerManager.shared.currentServer else { return .result() }
+
+        var songs: [Song] = []
+        var name = playlistName ?? ""
+        if !AppSettings.shared.offlineMode,
+           let found = try? await SubsonicClient.shared.getPlaylist(server: server, id: playlistID) {
+            songs = found.entry ?? []
+            name = found.name
+        } else if let saved = await MainActor.run(body: {
+            OfflinePlaylistsStore.shared.playlists.first { $0.id == playlistID }
+        }),
+        !saved.songs.isEmpty {
+            // The widget is often reached when the server is not, so the saved copy will do.
+            songs = saved.songs
+            name = saved.name
+        }
+        guard let first = songs.first else { return .result() }
+
+        let source = PlaybackSource.playlist(id: playlistID, name: name)
+        await MainActor.run {
+            AudioPlayer.shared.playSong(first, fromQueue: songs, startIndex: 0, source: source)
+        }
+        #endif
+        return .result()
+    }
+}
 #endif
 
 // MARK: - Siri App Shortcuts (app target only)

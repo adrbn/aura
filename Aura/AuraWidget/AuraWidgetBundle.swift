@@ -5,6 +5,7 @@ import WidgetKit
 struct AuraWidgetBundle: WidgetBundle {
     var body: some Widget {
         NowPlayingWidget()
+        PlaylistWidget()
         MusicLiveActivity()
         ReleaseFetchLiveActivity()
         DownloadBatchLiveActivity()

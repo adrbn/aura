@@ -250,6 +250,9 @@
 		E10000010000000000000050 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000050 /* DownloadManager.swift */; };
 		E10000010000000000000051 /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000051 /* QueueView.swift */; };
 		E10000010000000000000052 /* ExternalServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000052 /* ExternalServiceView.swift */; };
+		E1000001000000000000B100 /* PlaylistWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000B100 /* PlaylistWidgetShared.swift */; };
+		E1000001000000000000B101 /* PlaylistWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000B100 /* PlaylistWidgetShared.swift */; };
+		E1000001000000000000B102 /* PlaylistWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000B101 /* PlaylistWidget.swift */; };
 		E10000010000000000000053 /* OfflineLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000053 /* OfflineLibraryView.swift */; };
 		E10000010000000000000060 /* MusicIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000060 /* MusicIntents.swift */; };
 		E10000010000000000000061 /* MusicIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000060 /* MusicIntents.swift */; };
@@ -557,6 +560,8 @@
 		E10000020000000000000050 /* DownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManager.swift; sourceTree = "<group>"; };
 		E10000020000000000000051 /* QueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
 		E10000020000000000000052 /* ExternalServiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalServiceView.swift; sourceTree = "<group>"; };
+		E1000002000000000000B100 /* PlaylistWidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistWidgetShared.swift; sourceTree = "<group>"; };
+		E1000002000000000000B101 /* PlaylistWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistWidget.swift; sourceTree = "<group>"; };
 		E10000020000000000000053 /* OfflineLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineLibraryView.swift; sourceTree = "<group>"; };
 		E10000020000000000000060 /* MusicIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicIntents.swift; sourceTree = "<group>"; };
 		E10000020000000000000070 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -909,6 +914,7 @@
 			children = (
 				E10000020000000000000011 /* Models.swift */,
 				E10000020000000000000040 /* MusicPlaybackAttributes.swift */,
+				E1000002000000000000B100 /* PlaylistWidgetShared.swift */,
 				E1000002000000000000A00A /* ReleaseFetchAttributes.swift */,
 			);
 			path = Models;
@@ -1077,6 +1083,7 @@
 				E10000020000000000000041 /* MusicLiveActivity.swift */,
 				E1000002000000000000A00C /* ReleaseFetchLiveActivity.swift */,
 				E1000002000000000000A0F1 /* NowPlayingWidget.swift */,
+				E1000002000000000000B101 /* PlaylistWidget.swift */,
 				E10000020000000000000042 /* AuraWidgetBundle.swift */,
 			);
 			path = AuraWidget;
@@ -1712,6 +1719,7 @@
 				E100000100000000000000FE /* PageTint.swift in Sources */,
 				E10000010000000000000034 /* SongsListView.swift in Sources */,
 				E10000010000000000000040 /* MusicPlaybackAttributes.swift in Sources */,
+				E1000001000000000000B100 /* PlaylistWidgetShared.swift in Sources */,
 				E10000010000000000000050 /* DownloadManager.swift in Sources */,
 				E10000010000000000000051 /* QueueView.swift in Sources */,
 				E10000010000000000000052 /* ExternalServiceView.swift in Sources */,
@@ -1815,6 +1823,8 @@
 				E1000001000000000000A0F1 /* NowPlayingWidget.swift in Sources */,
 				E1000001000000000000A00B /* ReleaseFetchAttributes.swift in Sources */,
 				E10000010000000000000041 /* MusicPlaybackAttributes.swift in Sources */,
+				E1000001000000000000B101 /* PlaylistWidgetShared.swift in Sources */,
+				E1000001000000000000B102 /* PlaylistWidget.swift in Sources */,
 				E10000010000000000000042 /* MusicLiveActivity.swift in Sources */,
 				E10000010000000000000043 /* AuraWidgetBundle.swift in Sources */,
 				E10000010000000000000061 /* MusicIntents.swift in Sources */,

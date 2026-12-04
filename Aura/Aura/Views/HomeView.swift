@@ -879,6 +879,8 @@ struct HomeView: View {
                 // horizontal rows scroll into view (no grey-placeholder flash).
                 prefetchHomeCovers()
             }
+            // The playlist widget's picker reads this, not the server.
+            PlaylistWidgetStore.save(playlists: pl)
 
             // Fetch recently played songs in parallel (doesn't block home content)
             let recentIds = PlayHistory.shared.recentSongIds(limit: 30)
