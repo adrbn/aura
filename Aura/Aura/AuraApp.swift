@@ -137,6 +137,9 @@ struct AuraApp: App {
                 // Ready before the first search, not started by it.
                 LibraryIndex.shared.refreshIfNeeded()
                 await DownloadManager.shared.syncKeptPlaylists()
+                // The widget picker should have playlists even before Home or Playlists
+                // has loaded its first server reply this launch.
+                PlaylistWidgetStore.seedIfEmpty(from: OfflinePlaylistsStore.shared.playlists.map(\.asPlaylist))
             }
             .task { await SharePlay.shared.observeSessions() }
             .alert(SharePlay.shared.notice ?? "", isPresented: Binding(

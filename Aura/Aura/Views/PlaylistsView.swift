@@ -708,6 +708,8 @@ struct PlaylistsView: View {
         recentlyDeletedPlaylists = toDelete
         // Remove from local list immediately
         playlists.removeAll { selectedPlaylistIds.contains($0.id) }
+        // The widget's picker follows the list on screen, not the server's later reply.
+        PlaylistWidgetStore.save(playlists: playlists)
         let idsToDelete = selectedPlaylistIds
         isSelecting = false
         selectedPlaylistIds.removeAll()
@@ -731,6 +733,7 @@ struct PlaylistsView: View {
     private func undoDelete() {
         // Re-add to local list
         playlists.append(contentsOf: recentlyDeletedPlaylists)
+        PlaylistWidgetStore.save(playlists: playlists)
         recentlyDeletedPlaylists = []
     }
 
@@ -971,6 +974,8 @@ struct PlaylistsView: View {
                 isLoading = false
                 // Opportunistically snapshot playlists (with songs) for the offline library.
                 OfflinePlaylistsStore.shared.refresh(from: unique)
+                // Keep the playlist widget's picker in step with this list.
+                PlaylistWidgetStore.save(playlists: unique)
             }
             // Warm the grid covers ahead of scroll. Updated covers are picked up via the
             // `changed` cache token — no cache clearing needed.
