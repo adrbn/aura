@@ -135,8 +135,13 @@ extension PlaylistWidgetStore {
             let existing = (try? String(contentsOf: marker, encoding: .utf8)) ?? ""
             if existing == item.coverArt, FileManager.default.fileExists(atPath: dest.path) { continue }
 
-            let image = await ArtworkCache.shared.fetchImage(coverArt: item.coverArt, requestSize: 360, key: "playlist_widget_\(item.id)_360")
-                ?? ArtworkCache.shared.offlineArtwork(forCoverArt: item.coverArt)
+            // Prefer art already on the device (offline master or normal cache) before
+            // going to the network, so the widget works in offline mode too.
+            var image = ArtworkCache.shared.offlineArtwork(forCoverArt: item.coverArt)
+                ?? ArtworkCache.shared.cachedImageAnySize(forCoverArt: item.coverArt)
+            if image == nil {
+                image = await ArtworkCache.shared.fetchImage(coverArt: item.coverArt, requestSize: 360, key: "playlist_widget_\(item.id)_360")
+            }
             guard let image, let data = jpegData(from: image) else { continue }
             try? data.write(to: dest, options: .atomic)
             try? item.coverArt.write(to: marker, atomically: true, encoding: .utf8)
