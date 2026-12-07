@@ -167,23 +167,28 @@ struct ItemPage: View {
                 }
                 Spacer(minLength: 0)
             }
-            HStack(spacing: 8) {
+            // Play across the width and the others under it: three buttons in one row leave
+            // Play room for a letter a line on the smaller watches.
+            VStack(spacing: 8) {
                 Button { model.play(item) } label: {
                     Label("Play", systemImage: "play.fill")
                         .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(model.accent)
-                Button { model.play(item, shuffled: true) } label: {
-                    Image(systemName: "shuffle")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 22)
-                }
-                .buttonStyle(.glass)
-                .accessibilityLabel("Shuffle")
-                if item.kind != .song {
-                    KeepButton(item: item, songs: model.listings[item]?.songs ?? [])
+                HStack(spacing: 8) {
+                    Button { model.play(item, shuffled: true) } label: {
+                        Image(systemName: "shuffle")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel("Shuffle")
+                    if item.kind != .song {
+                        KeepButton(item: item, songs: model.listings[item]?.songs ?? [])
+                    }
                 }
             }
             .disabled(model.listings[item]?.songs.isEmpty ?? true)
@@ -309,7 +314,7 @@ private struct KeepButton: View {
                 }
             }
             .font(.system(size: 15, weight: .semibold))
-            .frame(width: 22, height: 22)
+            .frame(maxWidth: .infinity, minHeight: 22)
         }
         .buttonStyle(.glass)
         .accessibilityLabel("Download to Watch")
