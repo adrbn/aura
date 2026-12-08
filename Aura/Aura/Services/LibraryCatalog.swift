@@ -105,6 +105,7 @@ enum LibraryCatalog {
             do {
                 let artist = try await SubsonicClient.shared.getArtist(server: server, id: item.id)
                 listing.albums = (artist.album ?? []).map { Self.item($0) }
+                listing.coverArt = artist.coverArt
             } catch {
                 AppLogger.shared.log("📚 Artist not loaded: \(error.localizedDescription)")
             }

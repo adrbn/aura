@@ -45,6 +45,9 @@ struct WatchShelf: Codable, Equatable, Sendable {
 struct WatchListing: Codable, Equatable, Sendable {
     var songs: [WatchItem] = []
     var albums: [WatchItem] = []
+    /// An artist's picture, for a page opened from a song, which knows the artist but not
+    /// the picture.
+    var coverArt: String?
 }
 
 struct WatchSearchResults: Codable, Equatable, Sendable {
@@ -90,6 +93,11 @@ struct WatchNowPlaying: Codable, Equatable {
     var songId: String?
     var title = ""
     var artist = ""
+    /// Where the song's title and artist lead: its album and its first credited artist, as
+    /// the phone knows them. Nil for a song that is on neither (a preview).
+    var albumId: String?
+    var albumTitle: String?
+    var artistId: String?
     var artworkId: String?
     var isPlaying = false
     var position: TimeInterval = 0
