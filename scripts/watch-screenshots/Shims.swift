@@ -210,3 +210,10 @@ struct ScrollView<Content: View>: View {
         .ignoresSafeArea(edges: .bottom)
     }
 }
+
+/// WatchKit's device, for the one thing the pages ask of it: the display's size — here the
+/// 46 mm watch's, as main.swift draws it.
+struct WKInterfaceDevice {
+    static func current() -> WKInterfaceDevice { WKInterfaceDevice() }
+    var screenBounds: CGRect { CGRect(x: 0, y: 0, width: 208, height: 248) }
+}
