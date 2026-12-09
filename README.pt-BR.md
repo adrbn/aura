@@ -82,13 +82,13 @@ artistas, e tudo o que você baixa continua lá mesmo sem sinal.
 - **Uma só busca** em músicas, álbuns, artistas e playlists que perdoa erros de digitação, feita no iPhone sobre toda a sua biblioteca, com `artist:`, `album:`, `genre:` e `year:` a um toque. Cole o link de uma música de outro serviço para encontrá-la aqui, e filtre as listas de músicas pelo idioma da música. Uma linha da letra também encontra a sua música.
 - **Playlists do seu jeito**: em grade ou em lista, filtros, capas com suas fotos, pastas com nomes como `Pasta/Nome`, uma seção Sugestões e Adicionar músicas, Desfazer e Remover duplicatas, que mantém a primeira cópia de cada música. Salve qualquer rádio como playlist; as mudanças vão para o seu servidor.
 - **Avaliações, scrobbling e edições de playlists** vão para o seu servidor, e esperam no iPhone enquanto você está offline, as favoritas também. Mantenha uma playlist baixada: as músicas novas dela são baixadas sozinhas.
-- **Vários servidores**, cada um com um endereço opcional para a rede de casa e cabeçalhos personalizados, e várias pastas de música ao mesmo tempo.
+- **Vários servidores**, cada um com um endereço opcional para a rede de casa e cabeçalhos personalizados, e várias pastas de música ao mesmo tempo. Login com senha ou com uma chave de API do OpenSubsonic.
 - **Páginas na cor da capa**, capas animadas, álbuns com vários discos, tags de ordenação, e ordenações que ficam.
 
 **Em volta do iPhone**
 
 - **iPad**: pensado para a tela maior, com a letra ou a fila ao lado da capa na horizontal, e o widget também.
-- **Tela Bloqueada, Central de Controle, Dynamic Island, AirPlay e Google Cast**, e um widget Tocando agora para a Tela de Início.
+- **Tela Bloqueada, Central de Controle, Dynamic Island, AirPlay e Google Cast**, e widgets Tocando agora e de playlist para a Tela de Início.
 - **Siri e Atalhos**: toque um artista, álbum, música, playlist ou gênero pelo nome, adicione à fila, curta, pule. **Links `aura://`** para Atalhos.
 - **iPhone, Mac e Apple TV tocam uns nos outros** na mesma Wi-Fi: envie a música de um para o outro, controle-a a partir de qualquer um (controles, fila, volume) e veja o que o outro está tocando num segundo miniplayer. Seus AirPods ficam com o aparelho que está tocando.
 - **Links de compartilhamento** que abrem uma música em outros serviços.
@@ -263,10 +263,14 @@ Uma estrela no repositório também ajuda outras pessoas a encontrá-lo.
 - [vieirabiel](https://github.com/vieirabiel): o streaming em AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38): retomar a fila em outro aparelho
 - [robskaar](https://github.com/robskaar): Google Cast
+- [ofopass](https://github.com/ofopass): o player compacto
+- [riemannsum41](https://github.com/riemannsum41): Mais ouvidas por álbum
+- [myedibleenso](https://github.com/myedibleenso): o login com chave de API
 - [julihuber0](https://github.com/julihuber0): os Favoritos e os álbuns com vários discos no CarPlay, e a correção das músicas transcodificadas que recomeçavam
 - [rcky844](https://github.com/rcky844): o suporte ao iOS 18 e watchOS 11, a barra do player em telas pequenas e as ações da biblioteca no modo de edição
-- [AYDJI](https://github.com/AYDJI): as Descobertas do dia
+- [AYDJI](https://github.com/AYDJI): as Descobertas do dia, e o widget de playlist
 - [joetul](https://github.com/joetul): as rádios de internet na Biblioteca e no CarPlay
+- [robertoroig](https://github.com/robertoroig): as correções do Apple Watch para relógios menores
 - [nClarke0101](https://github.com/nClarke0101): os cabeçalhos HTTP personalizados, os downloads no Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): várias pastas de música ao mesmo tempo
 - [Dedeham](https://github.com/Dedeham): filtros de músicas que continuam quando você volta

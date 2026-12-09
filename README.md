@@ -82,13 +82,13 @@ download still there with no signal.
 - **One search** across songs, albums, artists and playlists that forgives typos, run on the iPhone over your whole library, with `artist:`, `album:`, `genre:` and `year:` one tap away. Paste a song link from another service to find it there, and filter the song lists by the language of the music. A line of lyrics finds its song too.
 - **Playlists your way**: a grid or a list, filters, covers from your photos, folders named `Folder/Name`, a Suggestions section and Add Songs, Undo, and Remove Duplicates, which keeps the first copy of each song. Save any radio as a playlist; changes go to your server.
 - **Ratings, scrobbling and playlist edits** go to your server, and wait on the iPhone while you're offline, favourites too. Keep a playlist downloaded: its new songs download on their own.
-- **Several servers**, each with an optional home-network address and custom headers, and several music folders at once.
+- **Several servers**, each with an optional home-network address and custom headers, and several music folders at once. Sign in with a password or an OpenSubsonic API key.
 - **Pages in the colour of their artwork**, animated covers, multi-disc albums, sort tags, and sorts that stay put.
 
 **Around the iPhone**
 
 - **iPad**: laid out for the bigger screen, with the lyrics or the queue beside the artwork in landscape, and the widget too.
-- **Lock Screen, Control Center, Dynamic Island, AirPlay and Google Cast**, and a Now Playing widget for the Home Screen.
+- **Lock Screen, Control Center, Dynamic Island, AirPlay and Google Cast**, and Now Playing and playlist widgets for the Home Screen.
 - **Siri and Shortcuts**: play an artist, album, song, playlist or genre by name, queue, like, skip. **`aura://` links** for Shortcuts.
 - **iPhone, Mac and Apple TV play on each other** over the same Wi-Fi: send the music from one to another, control it from any of them (transport, queue, volume), and see what the other plays in a second mini player. Your AirPods stay with the device that plays.
 - **Share links** that open a song on other services.
@@ -265,14 +265,18 @@ To the people whose reports and ideas shaped Aura:
 - [vieirabiel](https://github.com/vieirabiel): AAC streaming
 - [LuckyRUS38](https://github.com/LuckyRUS38): picking up a queue on another device
 - [robskaar](https://github.com/robskaar): Google Cast
+- [ofopass](https://github.com/ofopass): the Compact Player
+- [riemannsum41](https://github.com/riemannsum41): Frequently Played as albums
+- [myedibleenso](https://github.com/myedibleenso): sign-in with an API key
 - [julihuber0](https://github.com/julihuber0): CarPlay Favorites and multi-disc albums, and the fix for transcoded songs restarting
 
 And to the people whose code is in Aura:
 
 - [Wai Han](https://github.com/waihankan): the search keyboard that goes away on scroll, the round close button, the fix for two compile errors under Xcode 26.6, and download progress on song rows
 - [rcky844](https://github.com/rcky844): iOS 18 and watchOS 11 support, the player bar on small screens, library actions in edit mode, and small-screen reports
-- [AYDJI](https://github.com/AYDJI): Discover Daily
+- [AYDJI](https://github.com/AYDJI): Discover Daily, and the playlist widget
 - [joetul](https://github.com/joetul): internet radio stations in the Library and CarPlay
+- [robertoroig](https://github.com/robertoroig): Apple Watch fixes for smaller watches
 
 And to the people whose coffees on [Ko-fi](https://ko-fi.com/adrbn) keep Aura going: Greg and DummyHead.
 

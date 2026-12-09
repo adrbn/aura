@@ -82,13 +82,13 @@ Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunt
 - **Eine Suche** über Titel, Alben, Interpreten und Playlists, die Tippfehler verzeiht, auf dem iPhone über deine ganze Bibliothek ausgeführt, mit `artist:`, `album:`, `genre:` und `year:` nur einen Tipp entfernt. Füge den Link zu einem Titel aus einem anderen Dienst ein, um ihn hier zu finden, und filtere die Titellisten nach der Sprache der Musik. Auch eine Zeile aus dem Songtext findet ihren Titel.
 - **Playlists nach deinem Geschmack**: als Raster oder Liste, Filter, Cover aus deinen Fotos, Ordner mit Namen wie `Ordner/Name`, ein Bereich Vorschläge sowie Titel hinzufügen, Rückgängig und Duplikate entfernen, das die erste Kopie jedes Titels behält. Speichere jedes Radio als Playlist; Änderungen gehen an deinen Server.
 - **Bewertungen, Scrobbling und Playlist-Änderungen** gehen an deinen Server und warten auf dem iPhone, solange du offline bist, Favoriten ebenso. Halte eine Playlist heruntergeladen: Ihre neuen Titel laden sich von selbst herunter.
-- **Mehrere Server**, jeder mit optionaler Adresse fürs Heimnetz und eigenen Headern, und mehrere Musikordner gleichzeitig.
+- **Mehrere Server**, jeder mit optionaler Adresse fürs Heimnetz und eigenen Headern, und mehrere Musikordner gleichzeitig. Anmeldung mit Passwort oder OpenSubsonic-API-Schlüssel.
 - **Seiten in der Farbe ihres Covers**, animierte Cover, Alben mit mehreren CDs, Sortier-Tags und Sortierungen, die bleiben.
 
 **Rund ums iPhone**
 
 - **iPad**: für den großen Bildschirm angelegt, im Querformat mit Songtext oder Warteliste neben dem Cover, und auch mit dem Widget.
-- **Sperrbildschirm, Kontrollzentrum, Dynamic Island, AirPlay und Google Cast**, und ein Widget für den Home-Bildschirm, das zeigt, was gerade läuft.
+- **Sperrbildschirm, Kontrollzentrum, Dynamic Island, AirPlay und Google Cast**, und Widgets für den Home-Bildschirm: eines zeigt, was gerade läuft, eines spielt eine Playlist.
 - **Siri und Kurzbefehle**: einen Interpreten, ein Album, einen Titel, eine Playlist oder ein Genre per Name abspielen, einreihen, liken, überspringen. **`aura://`-Links** für Kurzbefehle.
 - **iPhone, Mac und Apple TV spielen aufeinander ab**, im selben WLAN: schicke die Musik von einem zum anderen, steuere sie von jedem aus (Steuerung, Warteliste, Lautstärke) und sieh in einem zweiten Mini-Player, was das andere spielt. Deine AirPods bleiben beim Gerät, das spielt.
 - **Links zum Teilen**, die einen Titel in anderen Diensten öffnen.
@@ -266,10 +266,14 @@ An die Menschen, deren Meldungen und Ideen Aura geprägt haben:
 - [vieirabiel](https://github.com/vieirabiel): Streaming in AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38): die Warteschlange auf einem anderen Gerät fortsetzen
 - [robskaar](https://github.com/robskaar): Google Cast
+- [ofopass](https://github.com/ofopass): der kompakte Player
+- [riemannsum41](https://github.com/riemannsum41): Oft gehört als Alben
+- [myedibleenso](https://github.com/myedibleenso): die Anmeldung mit API-Schlüssel
 - [julihuber0](https://github.com/julihuber0): Favoriten und Alben mit mehreren CDs in CarPlay, und die Korrektur für transkodierte Titel, die neu starteten
 - [rcky844](https://github.com/rcky844): Unterstützung für iOS 18 und watchOS 11, die Player-Leiste auf kleinen Bildschirmen und Bibliotheksaktionen im Bearbeitungsmodus
-- [AYDJI](https://github.com/AYDJI): die Tagesentdeckungen
+- [AYDJI](https://github.com/AYDJI): die Tagesentdeckungen, und das Playlist-Widget
 - [joetul](https://github.com/joetul): Internetradios in der Mediathek und in CarPlay
+- [robertoroig](https://github.com/robertoroig): die Apple-Watch-Korrekturen für kleinere Uhren
 - [nClarke0101](https://github.com/nClarke0101): eigene HTTP-Header, Downloads auf die Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): mehrere Musikordner gleichzeitig
 - [Dedeham](https://github.com/Dedeham): Titelfilter, die bleiben, wenn du zurückkommst

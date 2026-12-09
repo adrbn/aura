@@ -82,13 +82,13 @@ tutto ciò che scarichi resta lì anche senza segnale.
 - **Un'unica ricerca** tra brani, album, artisti e playlist che perdona gli errori di battitura, eseguita sull'iPhone su tutta la tua libreria, con `artist:`, `album:`, `genre:` e `year:` a un tocco. Incolla il link di un brano da un altro servizio per trovarlo qui, e filtra gli elenchi di brani per lingua della musica. Anche una riga del testo trova il suo brano.
 - **Playlist a modo tuo**: a griglia o a elenco, filtri, copertine dalle tue foto, cartelle con nomi come `Cartella/Nome`, una sezione Suggerimenti e Aggiungi brani, Annulla e Rimuovi duplicati, che tiene la prima copia di ogni brano. Salva qualsiasi radio come playlist; le modifiche vanno al tuo server.
 - **Valutazioni, scrobbling e modifiche alle playlist** vanno al tuo server, e aspettano sull'iPhone mentre sei offline, anche i preferiti. Tieni una playlist scaricata: i suoi nuovi brani si scaricano da soli.
-- **Più server**, ognuno con un indirizzo facoltativo per la rete di casa e intestazioni personalizzate, e più cartelle musicali insieme.
+- **Più server**, ognuno con un indirizzo facoltativo per la rete di casa e intestazioni personalizzate, e più cartelle musicali insieme. Accesso con password o con una chiave API OpenSubsonic.
 - **Pagine nel colore della loro copertina**, copertine animate, album su più dischi, tag di ordinamento, e ordinamenti che restano.
 
 **Intorno all'iPhone**
 
 - **iPad**: pensata per lo schermo grande, con il testo o la coda accanto alla copertina in orizzontale, e anche il widget.
-- **Schermata di blocco, Centro di Controllo, Dynamic Island, AirPlay e Google Cast**, e un widget In riproduzione per la schermata Home.
+- **Schermata di blocco, Centro di Controllo, Dynamic Island, AirPlay e Google Cast**, e i widget In riproduzione e Playlist per la schermata Home.
 - **Siri e Comandi Rapidi**: riproduci un artista, un album, un brano, una playlist o un genere per nome, metti in coda, metti mi piace, salta. **Link `aura://`** per Comandi Rapidi.
 - **iPhone, Mac e Apple TV riproducono l'uno sull'altro** sulla stessa Wi-Fi: manda la musica da uno all'altro, controllala da qualsiasi di essi (controlli, coda, volume) e vedi cosa suona l'altro in un secondo mini player. I tuoi AirPods restano con il dispositivo che suona.
 - **Link di condivisione** che aprono un brano su altri servizi.
@@ -263,10 +263,14 @@ Alle persone le cui segnalazioni e idee hanno dato forma ad Aura:
 - [vieirabiel](https://github.com/vieirabiel): lo streaming in AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38): riprendere la coda su un altro dispositivo
 - [robskaar](https://github.com/robskaar): Google Cast
+- [ofopass](https://github.com/ofopass): il player compatto
+- [riemannsum41](https://github.com/riemannsum41): Ascoltati spesso per album
+- [myedibleenso](https://github.com/myedibleenso): l'accesso con chiave API
 - [julihuber0](https://github.com/julihuber0): i Preferiti e gli album multidisco in CarPlay, e la correzione dei brani transcodificati che ripartivano
 - [rcky844](https://github.com/rcky844): il supporto a iOS 18 e watchOS 11, la barra del player sugli schermi piccoli e le azioni della libreria in modalità modifica
-- [AYDJI](https://github.com/AYDJI): le Scoperte del giorno
+- [AYDJI](https://github.com/AYDJI): le Scoperte del giorno, e il widget playlist
 - [joetul](https://github.com/joetul): le radio internet nella Libreria e in CarPlay
+- [robertoroig](https://github.com/robertoroig): le correzioni per gli Apple Watch più piccoli
 - [nClarke0101](https://github.com/nClarke0101): le intestazioni HTTP personalizzate, i download sull'Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): più cartelle musicali insieme
 - [Dedeham](https://github.com/Dedeham): filtri dei brani che restano quando torni

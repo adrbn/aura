@@ -83,13 +83,13 @@ vos artistes, et tout ce que vous avez téléchargé toujours là quand le rése
 - **Une seule recherche** dans les morceaux, albums, artistes et playlists, qui pardonne les fautes de frappe, faite sur l'iPhone dans toute votre bibliothèque, avec `artist:`, `album:`, `genre:` et `year:` à portée de doigt. Collez le lien d'un morceau venu d'un autre service pour le retrouver, et filtrez les listes de morceaux par la langue de la musique. Une ligne de paroles retrouve aussi son morceau.
 - **Des playlists à votre façon** : en grille ou en liste, des filtres, des pochettes tirées de vos photos, des dossiers nommés `Dossier/Nom`, une section Suggestions et Ajouter des morceaux, Annuler, et Retirer les doublons, qui garde la première copie de chaque morceau. Enregistrez n'importe quelle radio comme playlist ; les changements partent sur votre serveur.
 - **Les notes, le scrobbling et les modifications de playlists** partent sur votre serveur, et attendent sur l'iPhone quand vous êtes hors ligne, les favoris aussi. Une playlist gardée téléchargée télécharge ses nouveaux morceaux toute seule.
-- **Plusieurs serveurs**, chacun avec une adresse de la maison et des en-têtes personnalisés en option, et plusieurs dossiers de musique à la fois.
+- **Plusieurs serveurs**, chacun avec une adresse de la maison et des en-têtes personnalisés en option, et plusieurs dossiers de musique à la fois. Connexion par mot de passe ou par clé API OpenSubsonic.
 - **Des pages aux couleurs de leur pochette**, des pochettes animées, les albums à plusieurs disques, les tags de tri, et des tris qui restent.
 
 **Autour de l'iPhone**
 
 - **iPad** : une mise en page pour le grand écran, avec les paroles ou la file à côté de la pochette en paysage, et le widget aussi.
-- **Écran verrouillé, Centre de contrôle, Dynamic Island, AirPlay et Google Cast**, et un widget En cours de lecture pour l'écran d'accueil.
+- **Écran verrouillé, Centre de contrôle, Dynamic Island, AirPlay et Google Cast**, et des widgets En cours de lecture et Playlist pour l'écran d'accueil.
 - **Siri et Raccourcis** : lancer un artiste, un album, un morceau, une playlist ou un genre par son nom, mettre en file, aimer, passer. Des **liens `aura://`** pour Raccourcis.
 - **iPhone, Mac et Apple TV jouent l'un sur l'autre** sur le même Wi-Fi : envoyez la musique de l'un à l'autre, pilotez-la depuis n'importe lequel (lecture, file d'attente, volume), et voyez ce que joue l'autre dans un second mini lecteur. Vos AirPods restent sur l'appareil qui joue.
 - **Des liens de partage** qui ouvrent un morceau sur d'autres services.
@@ -271,14 +271,18 @@ Aux personnes dont les retours et les idées ont façonné Aura :
 - [vieirabiel](https://github.com/vieirabiel) : le streaming en AAC
 - [LuckyRUS38](https://github.com/LuckyRUS38) : la reprise de la file sur un autre appareil
 - [robskaar](https://github.com/robskaar) : Google Cast
+- [ofopass](https://github.com/ofopass) : le lecteur compact
+- [riemannsum41](https://github.com/riemannsum41) : Écoutés souvent en albums
+- [myedibleenso](https://github.com/myedibleenso) : la connexion par clé API
 - [julihuber0](https://github.com/julihuber0) : les Favoris et les albums à plusieurs disques dans CarPlay, et le correctif des morceaux transcodés qui redémarraient
 
 Et aux personnes dont le code est dans Aura :
 
 - [Wai Han](https://github.com/waihankan) : le clavier de recherche qui se ferme au défilement, le bouton rond pour fermer, la correction de deux erreurs de compilation sous Xcode 26.6, et la progression des téléchargements sur les lignes de morceau
 - [rcky844](https://github.com/rcky844) : la prise en charge d'iOS 18 et watchOS 11, la barre du lecteur sur petits écrans, les actions de la bibliothèque en mode édition, et les signalements sur petits écrans
-- [AYDJI](https://github.com/AYDJI) : les Découvertes du jour
+- [AYDJI](https://github.com/AYDJI) : les Découvertes du jour, et le widget playlist
 - [joetul](https://github.com/joetul) : les radios internet dans la Bibliothèque et CarPlay
+- [robertoroig](https://github.com/robertoroig) : les corrections Apple Watch pour les petites montres
 
 Et aux personnes dont les cafés sur [Ko-fi](https://ko-fi.com/adrbn) font vivre Aura : Greg et DummyHead.
 
