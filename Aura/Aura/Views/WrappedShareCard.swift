@@ -26,7 +26,7 @@ struct WrappedSummaryCard: View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.6), Color(white: 0.05)],
                            startPoint: .top, endPoint: .bottom)
-            if format == .story { photo(height: 340) }
+            if format == .story { photo(height: 300) }
             VStack(alignment: .leading, spacing: 0) {
                 header
                 switch format {
@@ -49,7 +49,7 @@ struct WrappedSummaryCard: View {
             Spacer(minLength: 0)
             title(size: 92)
             HStack(alignment: .top, spacing: gap) {
-                column("Top Artists", stats.topArtists.prefix(5).map { ($0.name, nil) })
+                column("Top Artists", stats.topArtists.prefix(5).map { ($0.name, String(localized: "\($0.plays) plays")) })
                 column("Top Songs", stats.topSongs.prefix(5).map { ($0.title, $0.artist) })
             }
             .padding(.top, gap)
@@ -68,7 +68,7 @@ struct WrappedSummaryCard: View {
             }
             .padding(.top, gap)
             HStack(alignment: .top, spacing: gap) {
-                column("Top Artists", stats.topArtists.prefix(3).map { ($0.name, nil) })
+                column("Top Artists", stats.topArtists.prefix(3).map { ($0.name, String(localized: "\($0.plays) plays")) })
                 column("Top Songs", stats.topSongs.prefix(3).map { ($0.title, $0.artist) })
             }
             .padding(.top, 12)
@@ -87,9 +87,9 @@ struct WrappedSummaryCard: View {
         let dayNames = [weekdays[5], weekdays[6], weekdays[0]]
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Text(verbatim: "AURA FEST").font(AppTypography.display(62, relativeTo: .largeTitle))
+            Text(verbatim: "AURA FEST").font(WrappedFont.title(78))
                 .lineLimit(1).minimumScaleFactor(0.5)
-            Text(verbatim: stats.period.coverLabel).font(AppTypography.display(30, relativeTo: .title))
+            Text(verbatim: stats.period.coverLabel).font(WrappedFont.title(36)).textCase(.uppercase)
                 .foregroundStyle(tint.mix(with: .white, by: 0.55))
             VStack(spacing: gap + 4) {
                 ForEach(days.indices, id: \.self) { d in
@@ -97,7 +97,7 @@ struct WrappedSummaryCard: View {
                         VStack(spacing: 5) {
                             Text(verbatim: dayNames[d].uppercased()).font(.system(size: 11, weight: .heavy))
                                 .kerning(2).foregroundStyle(tint.mix(with: .white, by: 0.5))
-                            Text(verbatim: head.uppercased()).font(AppTypography.display(d == 0 ? 40 : 32, relativeTo: .title))
+                            Text(verbatim: head.uppercased()).font(WrappedFont.title(d == 0 ? 48 : 40))
                                 .lineLimit(1).minimumScaleFactor(0.4)
                             if days[d].count > 1 {
                                 Text(verbatim: days[d].dropFirst().joined(separator: "  ·  ").uppercased())
@@ -134,7 +134,8 @@ struct WrappedSummaryCard: View {
     private func title(size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: stats.period.coverLabel)
-                .font(AppTypography.display(size, relativeTo: .largeTitle))
+                // The story's own type, not a serif: the card is the story's last word.
+                .font(WrappedFont.title(size * 1.25))
                 .lineLimit(1).minimumScaleFactor(0.5)
             Text(verbatim: stats.personality)
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
@@ -142,8 +143,8 @@ struct WrappedSummaryCard: View {
     }
 
     private func photo(height: CGFloat) -> some View {
-        artistImage
-            .frame(width: format.size.width, height: height)
+        framedPhoto(CGSize(width: format.size.width, height: height))
+            .frame(width: format.size.width, height: height, alignment: .topLeading)
             .clipped()
             .mask(LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
@@ -152,6 +153,29 @@ struct WrappedSummaryCard: View {
                 LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
                     .frame(height: 90)
             }
+    }
+
+    /// The face up under the header, so the year below runs over the neck, not the mouth.
+    @ViewBuilder private func framedPhoto(_ box: CGSize) -> some View {
+        if let image = images["artist0"] {
+            let place = FaceFraming.placement(imageSize: image.size, in: box, face: Self.face(in: image),
+                                              target: .init(faceCenterY: 105))
+            Image(uiImage: image).resizable()
+                .frame(width: place.width, height: place.height)
+                .offset(x: place.minX, y: place.minY)
+        } else {
+            tint.opacity(0.5)
+        }
+    }
+
+    /// Vision once per photo: the card is drawn again for every format and colour.
+    @MainActor private static var faces: [ObjectIdentifier: CGRect?] = [:]
+    private static func face(in image: UIImage) -> CGRect? {
+        let key = ObjectIdentifier(image)
+        if let known = faces[key] { return known }
+        let found = FaceFraming.upright(image).flatMap(FaceFraming.faces(in:))
+        faces[key] = found
+        return found
     }
 
     @ViewBuilder private var artistImage: some View {
@@ -164,12 +188,8 @@ struct WrappedSummaryCard: View {
 
     private var tiles: some View {
         HStack(spacing: 10) {
-            // Under an hour, minutes: a light month shouldn't share "0 hours".
-            if stats.totalMinutes >= 60 {
-                tile("Hours", (stats.totalMinutes / 60).formatted())
-            } else if stats.totalMinutes > 0 {
-                tile("Minutes", stats.totalMinutes.formatted())
-            }
+            // Minutes, never hours: it's the number people compare.
+            tile("Minutes", stats.totalMinutes.formatted())
             tile("Artists", stats.uniqueArtists.formatted())
             if let genre = stats.topGenres.first { tile("Top Genre", genre.name) }
         }
@@ -179,7 +199,7 @@ struct WrappedSummaryCard: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
                 .lineLimit(1).minimumScaleFactor(0.7)
-            Text(verbatim: value).font(AppTypography.display(22, relativeTo: .title))
+            Text(verbatim: value).font(WrappedFont.title(30)).textCase(.uppercase)
                 .lineLimit(1).minimumScaleFactor(0.5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,7 +216,8 @@ struct WrappedSummaryCard: View {
                     Text(verbatim: "\(i + 1)").font(.system(size: 13, weight: .heavy)).foregroundStyle(tint.mix(with: .white, by: 0.5))
                         .frame(width: 12, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: entry.0).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(verbatim: entry.0).font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.75)
                         if let artist = entry.1 {
                             Text(verbatim: artist).font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.6)).lineLimit(1)
@@ -247,4 +268,5 @@ struct WrappedShareControls: View {
         }
     }
 }
+
 #endif

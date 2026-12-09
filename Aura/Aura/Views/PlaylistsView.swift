@@ -19,6 +19,7 @@ struct PlaylistsView: View {
     @State private var showDeleteConfirmation = false
     @State private var recentlyDeletedPlaylists: [Playlist] = []
     @State private var showCreatePlaylist = false
+    @State private var showCreateSmart = false
     @State private var navPath = NavigationPath()
     @State private var editingPlaylist: Playlist?
     @State private var isFindingDuplicates = false
@@ -184,6 +185,9 @@ struct PlaylistsView: View {
                     if !offline {
                         Button { showCreatePlaylist = true } label: {
                             Label("Create Playlist", systemImage: "plus")
+                        }
+                        Button { showCreateSmart = true } label: {
+                            Label("New Smart Playlist", systemImage: "wand.and.stars")
                         }
                     }
                     if !appSettings.pinnedPlaylistIds.isEmpty {
@@ -429,6 +433,12 @@ struct PlaylistsView: View {
                     Task { await renameFolder(path, to: folderNewName) }
                 }
                 Button("Cancel", role: .cancel) {}
+            }
+            .sheet(isPresented: $showCreateSmart) {
+                SmartPlaylistEditor { created in
+                    navPath.append(created)
+                    Task { await loadPlaylists() }
+                }
             }
             .sheet(isPresented: $showCreatePlaylist) {
                 PlaylistFormSheet(startFolder: folder) { name, comment in

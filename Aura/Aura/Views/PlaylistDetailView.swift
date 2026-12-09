@@ -19,6 +19,7 @@ struct PlaylistDetailView: View {
     @State private var showDuplicatesConfirm = false
     @State private var coverArtRefreshId = UUID()
     @State private var showAddSongs = false
+    @State private var showSmartEditor = false
     @State private var suggestions: [Song] = []
     @State private var suggesting = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -225,8 +226,14 @@ struct PlaylistDetailView: View {
                         Label("Keep Downloaded", systemImage: "arrow.down.circle.dotted")
                     }
                     Divider()
-                    Button { showAddSongs = true } label: {
-                        Label("Add Songs", systemImage: "plus")
+                    if SmartPlaylists.rules(for: playlistId) != nil {
+                        Button { showSmartEditor = true } label: {
+                            Label("Edit Rules", systemImage: "wand.and.stars")
+                        }
+                    } else {
+                        Button { showAddSongs = true } label: {
+                            Label("Add Songs", systemImage: "plus")
+                        }
                     }
                     Button { showEditSheet = true } label: {
                         Label("Modify", systemImage: "pencil")
@@ -267,6 +274,11 @@ struct PlaylistDetailView: View {
         }
         // Edits made here are what a reopen shows first.
         .onDisappear { if let playlist { Self.shown[playlistId] = (playlist, suggestions) } }
+        .sheet(isPresented: $showSmartEditor) {
+            SmartPlaylistEditor(playlistId: playlistId, name: playlist?.name ?? "") { _ in
+                Task { await loadPlaylist() }
+            }
+        }
         .sheet(isPresented: $showAddSongs) {
             AddSongsSheet(playlistSongs: playlist?.entry ?? []) { song in
                 await add(song)
@@ -439,7 +451,11 @@ struct PlaylistDetailView: View {
             return
         }
         do {
-            let result = try await SubsonicClient.shared.getPlaylist(server: server, id: playlistId)
+            var result = try await SubsonicClient.shared.getPlaylist(server: server, id: playlistId)
+            // A smart playlist picks its songs again on the way in.
+            if await SmartPlaylists.refresh(result, server: server) {
+                result = try await SubsonicClient.shared.getPlaylist(server: server, id: playlistId)
+            }
             await MainActor.run {
                 playlist = result
                 isLoading = false

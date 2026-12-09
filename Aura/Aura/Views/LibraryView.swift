@@ -6,6 +6,8 @@ struct LibraryView: View {
     @Environment(\.appAccentColor) private var accentColor
     @State private var appSettings = AppSettings.shared
     @State private var navPath = NavigationPath()
+    /// The Wrapped being told over Library.
+    @State private var storyPeriod: WrappedPeriod?
     @State private var scrollY: CGFloat = 0
     @State private var showCategoriesEditor = false
     @AppStorage(WrappedAvailability.libraryHiddenSeasonKey) private var hiddenWrappedSeason = ""
@@ -32,7 +34,7 @@ struct LibraryView: View {
                 if let season = WrappedAvailability.season(), hiddenWrappedSeason != season.title {
                     Button {
                         openedWrappedSeason = season.title
-                        navPath.append(season)
+                        storyPeriod = season
                     } label: {
                         WrappedLibraryRow(period: season)
                     }
@@ -87,8 +89,10 @@ struct LibraryView: View {
                 case .songs: SongsListView(title: "Songs", fetchType: .all)
                 case .recentlyPlayed: SongsListView(title: "Recently Played", fetchType: .recentSongs)
                 case .albums: AlbumsGridView()
+                case .folders: folderBrowser()
                 case .favourites: SongsListView(title: "Favorite Songs", fetchType: .starred)
                 case .frequentlyPlayed: FrequentlyPlayedView()
+                case .stats: WrappedView(statsMode: true)
                 case .random: SongsListView(title: "Random", fetchType: .random)
                 case .genres: GenresListView()
                 case .artists: ArtistsFullListView()
@@ -98,10 +102,14 @@ struct LibraryView: View {
                 case .radio: RadioStationsView()
                 }
             }
+            .auraSettledNavigationDestination(for: LibraryFolder.self) { folder in
+                folderBrowser(folder)
+            }
             .auraSettledNavigationDestination(for: Album.self) { album in
                 AlbumDetailView(albumId: album.id)
             }
             .auraSettledNavigationDestination(for: WrappedPeriod.self) { WrappedView(initialPeriod: $0) }
+            .wrappedStory($storyPeriod)
             .auraSettledNavigationDestination(for: Artist.self) { artist in
                 ArtistDetailView(artistId: artist.id, artistName: artist.name, coverArt: artist.coverArt)
             }
@@ -125,6 +133,28 @@ struct LibraryView: View {
         .onChange(of: player.pendingFavoritesOpen) { _, _ in consumePendingFavorites() }
         .onChange(of: player.pendingRecentlyPlayedOpen) { _, _ in consumePendingRecentlyPlayed() }
         .onChange(of: player.pendingFrequentlyPlayedOpen) { _, _ in consumePendingFrequentlyPlayed() }
+    }
+
+    private struct FolderScope: Hashable {
+        let serverId: UUID?
+        let musicFolderIds: [Int]
+    }
+
+    private func folderBrowser(_ folder: LibraryFolder? = nil) -> some View {
+        let server = serverManager.currentServer
+        let scope = FolderScope(serverId: server?.id, musicFolderIds: appSettings.selectedMusicFolderIds)
+        return LibraryFoldersView(
+            folder: folder,
+            server: server,
+            selectedMusicFolderIds: scope.musicFolderIds,
+            client: .shared,
+            player: player,
+            accentColor: accentColor
+        )
+        .id(scope)
+        .onChange(of: scope) { _, _ in
+            navPath = NavigationPath([LibraryCategory.folders])
+        }
     }
 
     // MARK: - Pending deep-link consumption
@@ -169,35 +199,42 @@ struct LibraryCategoriesEditor: View {
     @Environment(\.appAccentColor) private var accentColor
     @State private var appSettings = AppSettings.shared
 
-    private struct AvailableRow: Identifiable {
-        let id: String
-        let category: LibraryCategory
-    }
-
     var disabledCategories: [LibraryCategory] {
         LibraryCategory.allCases.filter { !appSettings.enabledLibraryCategories.contains($0) }
     }
 
-    /// A category moving out of "Available" used to keep that section's row identity, so it
-    /// arrived in "Enabled" without the reorder control. A separate identity rebuilds it.
-    private var availableRows: [AvailableRow] {
-        disabledCategories.map { AvailableRow(id: "available-\($0.id)", category: $0) }
-    }
-
-    /// The row's add/remove icon. An editing List takes a row's `Button` taps for itself,
-    /// which left reorder working but made these controls dead. A tap directly on the
-    /// shaped icon keeps the same look and still leaves the row's drag handle alone.
-    private func categoryActionIcon(_ name: String, color: Color,
-                                    action: @escaping () -> Void) -> some View {
-        Image(systemName: name)
-            .foregroundStyle(color)
-            .frame(width: 30, height: 30)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: action)
-            .accessibilityAddTraits(.isButton)
-    }
-
     @AppStorage(WrappedAvailability.libraryHiddenSeasonKey) private var hiddenWrappedSeason = ""
+
+    /// A switch per row, as in Settings: on rows sit in their order up top and move with a
+    /// touch and hold, off rows wait below.
+    private func row(_ category: LibraryCategory, on: Bool) -> some View {
+        Toggle(isOn: Binding(get: { on }, set: { set(category, on: $0) })) {
+            HStack(spacing: 14) {
+                Image(systemName: category.icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(on ? accentColor : Color.gray.opacity(0.45),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Text(LocalizedStringKey(category.rawValue))
+                    .foregroundStyle(on ? .primary : .secondary)
+            }
+        }
+        .tint(accentColor)
+    }
+
+    private func set(_ category: LibraryCategory, on: Bool) {
+        withAnimation(.snappy) {
+            if on {
+                if !appSettings.enabledLibraryCategories.contains(category) {
+                    appSettings.enabledLibraryCategories.append(category)
+                }
+            } else {
+                appSettings.enabledLibraryCategories.removeAll { $0 == category }
+            }
+        }
+        appSettings.save()
+    }
 
     var body: some View {
         List {
@@ -205,55 +242,35 @@ struct LibraryCategoriesEditor: View {
                 Section {
                     Toggle(isOn: Binding(get: { hiddenWrappedSeason != season.title },
                                          set: { hiddenWrappedSeason = $0 ? "" : season.title })) {
-                        Label {
+                        HStack(spacing: 14) {
+                            Image(systemName: "gift.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(accentColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                             Text("Your \(season.title) Wrapped")
-                        } icon: {
-                            Image(systemName: "gift.fill").foregroundStyle(accentColor)
                         }
                     }
+                    .tint(accentColor)
                 }
             }
-            Section("Enabled") {
-                ForEach(appSettings.enabledLibraryCategories) { category in
-                    HStack {
-                        Image(systemName: category.icon)
-                            .foregroundStyle(accentColor)
-                            .frame(width: 28)
-                        Text(LocalizedStringKey(category.rawValue))
-                        Spacer()
-                        categoryActionIcon("minus.circle.fill", color: .red) {
-                            appSettings.enabledLibraryCategories.removeAll { $0 == category }
-                            appSettings.save()
-                        }
+            Section {
+                ForEach(appSettings.enabledLibraryCategories) { row($0, on: true) }
+                    .onMove { source, dest in
+                        appSettings.enabledLibraryCategories.move(fromOffsets: source, toOffset: dest)
+                        appSettings.save()
                     }
-                }
-                .onMove { source, dest in
-                    appSettings.enabledLibraryCategories.move(fromOffsets: source, toOffset: dest)
-                    appSettings.save()
-                }
+            } header: {
+                Text("Enabled")
+            } footer: {
+                Text("Touch and hold a row to move it.")
             }
-
             if !disabledCategories.isEmpty {
                 Section("Available") {
-                    ForEach(availableRows) { row in
-                        let category = row.category
-                        HStack {
-                            Image(systemName: category.icon)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 28)
-                            Text(LocalizedStringKey(category.rawValue))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            categoryActionIcon("plus.circle.fill", color: accentColor) {
-                                appSettings.enabledLibraryCategories.append(category)
-                                appSettings.save()
-                            }
-                        }
-                    }
+                    ForEach(disabledCategories) { row($0, on: false) }
                 }
             }
         }
-        .environment(\.editMode, .constant(.active))
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom) {
             ListEndSpacer()

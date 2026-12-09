@@ -5,7 +5,7 @@ import SwiftUI
 /// has room to show a section and its detail at once, so several of the phone's screens
 /// become columns here rather than destinations of their own.
 enum MacSection: String, Hashable, CaseIterable, Identifiable {
-    case home, mixes, radar, wrapped, songs, favorites, recentlyPlayed, frequentlyPlayed, random, genres, playlists, albums, artists, albumArtists, downloads
+    case home, mixes, radar, wrapped, songs, favorites, recentlyPlayed, frequentlyPlayed, random, genres, playlists, albums, artists, albumArtists, folders, downloads
 
     var id: String { rawValue }
 
@@ -26,6 +26,7 @@ enum MacSection: String, Hashable, CaseIterable, Identifiable {
         case .albumArtists: return String(localized: "Album Artists")
         case .genres: return String(localized: "Genres")
         case .playlists: return String(localized: "Playlists")
+        case .folders: return String(localized: "Folders")
         }
     }
 
@@ -46,6 +47,7 @@ enum MacSection: String, Hashable, CaseIterable, Identifiable {
         case .albumArtists: return "person.2"
         case .genres: return "guitars"
         case .playlists: return "music.note.list"
+        case .folders: return "folder"
         }
     }
 }
@@ -196,6 +198,7 @@ struct MacRootView: View {
                     .navigationDestination(for: Playlist.self) { pushed(MacPlaylistDetailView(playlist: $0)) }
                     .navigationDestination(for: Mix.self) { pushed(MacMixDetailView(mix: $0)) }
                     .navigationDestination(for: MacGenre.self) { pushed(MacSongsView(kind: .genre($0.name))) }
+                    .navigationDestination(for: MacFolderRoute.self) { pushed(folders($0, topRoom: Self.pageRoom)) }
                     .navigationDestination(for: WrappedPeriod.self) { pushed(WrappedView(initialPeriod: $0)) }
                     .navigationDestination(for: RadarRelease.self) { pushed(MacReleaseView(release: $0)) }
                     .navigationDestination(for: MacRadioRoute.self) { _ in pushed(MacRadioView()) }
@@ -293,6 +296,9 @@ struct MacRootView: View {
         // Changing section starts a fresh trail. Keeping the old one would leave you on an
         // album you reached from Search after clicking Artists.
         .onChange(of: section) { _, _ in path = NavigationPath() }
+        .onChange(of: serverManager.currentServer?.id) { _, _ in resetFolderPath() }
+        .onChange(of: AppSettings.shared.selectedMusicFolderIds) { _, _ in resetFolderPath() }
+        .onChange(of: AppSettings.shared.offlineMode) { _, _ in resetFolderPath() }
         // Recently Searched holds what was played, not looked at: a page opened from search
         // is kept once something plays from it, and forgotten on the way back empty-handed.
         .onChange(of: player.playbackSource) { _, source in
@@ -386,8 +392,25 @@ struct MacRootView: View {
         case .albumArtists: MacAlbumArtistsView()
         case .genres: MacGenresView()
         case .playlists: MacPlaylistsView()
+        case .folders: folders()
         }
         }
+    }
+
+    @ViewBuilder
+    private func folders(_ route: MacFolderRoute? = nil, topRoom: CGFloat = 0) -> some View {
+        if let server = serverManager.currentServer,
+           route == nil || route?.serverId == server.id,
+           !AppSettings.shared.offlineMode {
+            let selectedIds = AppSettings.shared.selectedMusicFolderIds
+            MacFoldersView(server: server, selectedMusicFolderIds: selectedIds, folder: route?.folder, topRoom: topRoom)
+                .id(selectedIds)
+                .id(server.id)
+        }
+    }
+
+    private func resetFolderPath() {
+        if section == .folders { path = NavigationPath() }
     }
 }
 

@@ -500,11 +500,13 @@ final class ScrobbleQueue {
     private let lock = NSLock()
     private var isFlushing = false
 
-    func enqueue(songId: String) {
+    /// Stored as "id|milliseconds", so the server dates the play when it was heard, not
+    /// when the phone got back online. Entries from before carry no time.
+    func enqueue(songId: String, at time: Date = .now) {
         lock.lock()
         defer { lock.unlock() }
         var queue = load()
-        queue.append(songId)
+        queue.append("\(songId)|\(Int64(time.timeIntervalSince1970 * 1000))")
         save(queue)
         AppLogger.shared.log("📝 Scrobble queued offline: \(songId) (total: \(queue.count))")
     }
@@ -523,11 +525,13 @@ final class ScrobbleQueue {
         AppLogger.shared.log("📤 Flushing \(queue.count) offline scrobbles")
         Task {
             var sent = 0
-            for songId in queue {
+            for entry in queue {
+                let parts = entry.split(separator: "|", maxSplits: 1).map(String.init)
+                let time = parts.count == 2 ? Double(parts[1]).map { Date(timeIntervalSince1970: $0 / 1000) } : nil
                 do {
-                    try await SubsonicClient.shared.scrobble(server: server, id: songId)
+                    try await SubsonicClient.shared.scrobble(server: server, id: parts[0], time: time)
                     // Success — now remove this entry from the persisted queue.
-                    self.removeFirstOccurrence(of: songId)
+                    self.removeFirstOccurrence(of: entry)
                     sent += 1
                 } catch {
                     // Server unreachable again — stop; survivors stay persisted

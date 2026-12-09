@@ -212,25 +212,30 @@ private struct ZoomableImageView: UIViewRepresentable {
 
         @objc func handleSingleTap() { onSingleTap() }
 
-        /// Size and center the image to fit the scroll view bounds (aspect-fit at 1x zoom).
+        /// Size the image to fit the scroll view (aspect-fit at 1×). The image sits at the
+        /// origin of a content size of its own, and the insets center it: centering it with
+        /// its frame as well counted the gap twice, so a zoom out left it off to the side.
         func layoutImage(in scrollView: UIScrollView) {
             guard let imageView, let image = imageView.image else { return }
-            let bounds = scrollView.bounds
-            guard bounds.width > 0, bounds.height > 0 else { return }
+            let bounds = scrollView.bounds.size
+            guard bounds.width > 0, bounds.height > 0, image.size.width > 0, image.size.height > 0 else { return }
+            // Zoomed in, the layout belongs to the zoom: SwiftUI updates (the sharper copy
+            // arriving, the zoom flag) must not move the frame under it.
+            guard scrollView.zoomScale <= scrollView.minimumZoomScale + 0.001 else { return }
+            let scale = min(bounds.width / image.size.width, bounds.height / image.size.height)
+            let fitted = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            imageView.frame = CGRect(origin: .zero, size: fitted)
+            scrollView.contentSize = fitted
+            center(in: scrollView)
+            scrollView.contentOffset = CGPoint(x: -scrollView.contentInset.left, y: -scrollView.contentInset.top)
+        }
 
-            let imgSize = image.size
-            let widthRatio = bounds.width / imgSize.width
-            let heightRatio = bounds.height / imgSize.height
-            let scale = min(widthRatio, heightRatio)
-            let displaySize = CGSize(width: imgSize.width * scale, height: imgSize.height * scale)
-
-            imageView.frame = CGRect(
-                x: (bounds.width - displaySize.width) / 2,
-                y: (bounds.height - displaySize.height) / 2,
-                width: displaySize.width,
-                height: displaySize.height
-            )
-            scrollView.contentSize = bounds.size
+        private func center(in scrollView: UIScrollView) {
+            let bounds = scrollView.bounds.size
+            let content = scrollView.contentSize
+            let x = max(0, (bounds.width - content.width) / 2)
+            let y = max(0, (bounds.height - content.height) / 2)
+            scrollView.contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
@@ -238,13 +243,7 @@ private struct ZoomableImageView: UIViewRepresentable {
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
-            // Keep the image centered while zooming
-            guard let imageView else { return }
-            let bounds = scrollView.bounds
-            let xInset = max(0, (bounds.width - imageView.frame.width) / 2)
-            let yInset = max(0, (bounds.height - imageView.frame.height) / 2)
-            scrollView.contentInset = UIEdgeInsets(top: yInset, left: xInset, bottom: yInset, right: xInset)
-
+            center(in: scrollView)
             let zoomed = scrollView.zoomScale > scrollView.minimumZoomScale + 0.001
             if zoomed != isZoomed {
                 DispatchQueue.main.async { self.isZoomed = zoomed }

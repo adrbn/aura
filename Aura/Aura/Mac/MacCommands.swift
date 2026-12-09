@@ -102,6 +102,12 @@ struct MacCommands: Commands {
             .keyboardShortcut("0", modifiers: [.command, .option])
             .disabled(player.pitchSemitones == 0)
 
+            Picker("Speed", selection: Binding(get: { player.playbackSpeed }, set: { player.playbackSpeed = $0 })) {
+                ForEach(AudioPlayer.speeds, id: \.self) { speed in
+                    Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                }
+            }
+
         }
 
         #if !APPSTORE_BUILD

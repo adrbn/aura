@@ -87,13 +87,8 @@ enum WrappedAvailability {
     /// explicit Settings entry point ignores this and is always reachable.
     static let alwaysAvailable = false
 
-    /// Wrapped stays out of sight in shipped builds until its redesign lands; Debug
-    /// builds keep it so it can be worked on.
-    #if DEBUG
+    /// Wrapped ships from 1.13: its story, the Home banner and the gift each December.
     static let released = true
-    #else
-    static let released = false
-    #endif
 
     static func offeredPeriods(now: Date = Date()) -> [WrappedPeriod] {
         if alwaysAvailable { return [.currentYear, .currentMonth] }
@@ -206,16 +201,19 @@ struct ListeningStats: Codable {
         }
     }
 
-    static func compute(from plays: [PlayHistory.PlayRecord], period: WrappedPeriod) -> ListeningStats {
-        let scoped = plays.filter { period.contains($0.playedAt) }
-        // "A feat. B" is A's: a guest doesn't make a new artist.
-        let lead = { (artist: String) -> String in
-            var name = artist
-            for sep in [" feat. ", " ft. ", " featuring ", " Feat. ", " Ft. ", " Featuring "] {
-                if let r = name.range(of: sep) { name = String(name[..<r.lowerBound]) }
-            }
-            return name.trimmingCharacters(in: .whitespaces)
+    /// The artist a play counts for: the lead of "A feat. B", and of "A • B", which is how
+    /// Navidrome joins a song's artists — not an artist of its own with its own count.
+    static func lead(_ artist: String) -> String {
+        var name = artist
+        for sep in [" • ", " / ", "; ", " feat. ", " ft. ", " featuring ", " Feat. ", " Ft. ", " Featuring "] {
+            if let r = name.range(of: sep) { name = String(name[..<r.lowerBound]) }
         }
+        return name.trimmingCharacters(in: .whitespaces)
+    }
+
+    static func compute(from plays: [PlayHistory.PlayRecord], period: WrappedPeriod, source: Source = .device) -> ListeningStats {
+        let scoped = plays.filter { period.contains($0.playedAt) && !WrappedHidden.contains($0.artist) }
+        // "A feat. B" is A's: a guest doesn't make a new artist.
 
         // Top songs by play count (representative metadata from the first occurrence).
         var songOrder: [String] = []
@@ -230,10 +228,11 @@ struct ListeningStats: Codable {
             .prefix(50)
             .compactMap { id -> RankedSong? in
                 guard let meta = songMeta[id] else { return nil }
-                // Device play records already carry a real Subsonic song id → playable.
+                // Device play records already carry a real Subsonic song id → playable;
+                // a listen the library didn't match ("lb:") is looked up like a scrobble.
                 return RankedSong(id: id, title: meta.title, artist: meta.artist,
                                   coverArt: meta.coverArt, imageURL: nil,
-                                  plays: songCount[id] ?? 0, serverId: id)
+                                  plays: songCount[id] ?? 0, serverId: id.hasPrefix("lb:") ? nil : id)
             }
 
         // Top artists by play count, tie-broken by minutes.
@@ -241,7 +240,7 @@ struct ListeningStats: Codable {
         var artistPlays: [String: Int] = [:]
         var artistMinutes: [String: Int] = [:]
         for p in scoped {
-            let artist = lead(p.artist)
+            let artist = Self.lead(p.artist)
             if artistPlays[artist] == nil { artistOrder.append(artist) }
             artistPlays[artist, default: 0] += 1
             artistMinutes[artist, default: 0] += p.durationSeconds
@@ -290,11 +289,11 @@ struct ListeningStats: Codable {
 
         return ListeningStats(
             period: period,
-            source: .device,
+            source: source,
             totalPlays: scoped.count,
             totalMinutes: scoped.reduce(0) { $0 + $1.durationSeconds } / 60,
             uniqueSongs: Set(scoped.map(\.songId)).count,
-            uniqueArtists: Set(scoped.map { lead($0.artist) }).count,
+            uniqueArtists: Set(scoped.map { Self.lead($0.artist) }).count,
             topSongs: Array(topSongs),
             topArtists: Array(topArtists),
             topAlbums: Array(topAlbums),
@@ -306,15 +305,15 @@ struct ListeningStats: Codable {
 
     /// Build stats from real Last.fm scrobble history.
     static func from(lastfm w: LastfmWrapped, period: WrappedPeriod) -> ListeningStats {
-        let topSongs = w.topTracks.prefix(50).enumerated().map { idx, t in
+        let topSongs = w.topTracks.filter { !WrappedHidden.contains($0.artist) }.prefix(50).enumerated().map { idx, t in
             RankedSong(id: "\(t.artist)|\(t.name)|\(idx)", title: t.name, artist: t.artist,
                        coverArt: nil, imageURL: t.imageURL, plays: t.playcount)
         }
-        let topArtists = w.topArtists.prefix(10).map {
+        let topArtists = w.topArtists.filter { !WrappedHidden.contains($0.name) }.prefix(10).map {
             // Last.fm doesn't expose per-artist listening minutes; leave at 0.
             RankedArtist(name: $0.name, plays: $0.playcount, minutes: 0, imageURL: $0.imageURL)
         }
-        let topAlbums = w.topAlbums.prefix(10).map {
+        let topAlbums = w.topAlbums.filter { !WrappedHidden.contains($0.artist) }.prefix(10).map {
             RankedAlbum(name: $0.name, artist: $0.artist, coverArt: nil,
                         imageURL: $0.imageURL, plays: $0.playcount)
         }
@@ -491,6 +490,12 @@ struct ListeningHabits {
     var discoverySong: String?
     /// The release year the plays lean on (play-weighted median), and the decade most played.
     var medianYear: Int?
+    /// Plays by the year their song came out.
+    var yearCounts: [Int: Int] = [:]
+    /// The most played song from long before the rest: the exception to the listening age.
+    var oldFavorite: (pick: Pick, year: Int, plays: Int)?
+    /// The period's very first song, and when it played.
+    var firstPlay: (pick: Pick, at: Date)?
     var topDecade: Int?
     var decadeSong: String?
 
@@ -502,6 +507,12 @@ struct ListeningHabits {
     static func compute(from plays: [PlayHistory.PlayRecord], period: WrappedPeriod,
                         years: [String: Int] = [:],
                         calendar: Calendar = .current) -> ListeningHabits? {
+        // Counted by lead artist, as the top artists are.
+        let plays = plays.map { p in
+            PlayHistory.PlayRecord(songId: p.songId, title: p.title, artist: ListeningStats.lead(p.artist),
+                                   album: p.album, genre: p.genre, coverArt: p.coverArt,
+                                   durationSeconds: p.durationSeconds, playedAt: p.playedAt, serverId: p.serverId)
+        }.filter { !WrappedHidden.contains($0.artist) }
         let scoped = plays.filter { period.contains($0.playedAt) }
         guard scoped.count >= 10 else { return nil }
         func mode(_ values: [Int]) -> Int? {
@@ -548,6 +559,7 @@ struct ListeningHabits {
         habits.bestDayMinutes = dayMinutes.values.max() ?? 0
         let ordered = scoped.sorted { $0.playedAt < $1.playedAt }
         habits.firstSong = ordered.first.map { ($0.title, $0.artist, $0.coverArt) }
+        habits.firstPlay = ordered.first.map { (Pick(title: $0.title, artist: $0.artist, songId: $0.songId), $0.playedAt) }
         habits.lastSong = ordered.last.map { ($0.title, $0.artist, $0.coverArt) }
         // Rising: most plays in the last 60 days against what came before, from at least 5.
         if let end = ordered.last?.playedAt, let cut = calendar.date(byAdding: .day, value: -60, to: end) {
@@ -610,11 +622,37 @@ struct ListeningHabits {
         if dated.count >= 20, dated.count * 3 >= scoped.count {
             let sorted = dated.map(\.1).sorted()
             medianYear = sorted[sorted.count / 2]
+            for (_, year) in dated { yearCounts[year, default: 0] += 1 }
+            let old = dated.filter { $0.1 <= sorted[sorted.count / 2] - 15 }
+            if let pick = Self.mostPlayed(old.map(\.0)), let year = old.first(where: { $0.0.songId == pick.songId })?.1 {
+                let plays = old.filter { $0.0.songId == pick.songId }.count
+                if plays >= 3 { oldFavorite = (pick, year, plays) }
+            }
             let decades = Dictionary(grouping: dated) { $0.1 / 10 * 10 }
             if let top = decades.max(by: { $0.value.count < $1.value.count }) {
                 topDecade = top.key
                 decadeSong = Self.mostPlayed(top.value.map(\.0))?.songId
             }
         }
+    }
+}
+
+/// Artists the listener keeps out of their Wrapped: a child's songs, a partner's, a joke.
+/// Kept lowercased; the story and the stats leave them out entirely.
+enum WrappedHidden {
+    private static let key = "wrapped_hidden_artists"
+
+    static var names: [String] { (UserDefaults.standard.stringArray(forKey: key) ?? []).sorted() }
+
+    static func contains(_ artist: String) -> Bool {
+        guard let all = UserDefaults.standard.stringArray(forKey: key), !all.isEmpty else { return false }
+        return all.contains(ListeningStats.lead(artist).lowercased())
+    }
+
+    static func toggle(_ artist: String) {
+        let name = ListeningStats.lead(artist).lowercased()
+        var all = UserDefaults.standard.stringArray(forKey: key) ?? []
+        if let i = all.firstIndex(of: name) { all.remove(at: i) } else { all.append(name) }
+        UserDefaults.standard.set(all, forKey: key)
     }
 }

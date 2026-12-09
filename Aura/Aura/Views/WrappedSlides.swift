@@ -1,43 +1,93 @@
 #if os(iOS)
 import SwiftUI
+import Charts
 
-// The story's playful screens, each on its own: they take the numbers and say when the
-// listener has done their part.
+// The story's screens, each on its own: they take the numbers and say when the listener
+// has done their part. One type family throughout, Archivo: extra-condensed black for
+// the big words and numbers, expanded for the units.
 
-// MARK: - Guess the time
+enum WrappedFont {
+    /// Extra-condensed black, upper case at heart: names, numbers, headlines.
+    static func title(_ size: CGFloat) -> Font { .custom("ArchivoXCondBlack", size: size, relativeTo: .largeTitle) }
+    /// Expanded black: the unit under a number.
+    static func wide(_ size: CGFloat) -> Font { .custom("ArchivoExpBlack", size: size, relativeTo: .title) }
+    /// The sentence that opens a slide.
+    static let lead = Font.title2.weight(.bold)
+}
 
-/// A slider to guess the time listened, then how close it was.
+extension Int {
+    /// "minutes" or "hours" as the language says them for this many: минута, минуты, минут.
+    func unitWord(_ unit: UnitDuration) -> String {
+        let text = Measurement(value: Double(self), unit: unit)
+            .formatted(.measurement(width: .wide, usage: .asProvided).attributed)
+        return text.runs.filter { $0.measurement == .unit }.map { String(text[$0.range].characters) }.joined()
+    }
+}
+
+// MARK: - Guess
+
+/// A slider to guess a number, then how close it was.
 struct GuessTime: View {
     let truth: Int
     let question: LocalizedStringKey
+    /// The word after the number, for that number.
+    var unit: ((Int) -> String)? = nil
+    var tint: Color = .white
     let onDone: (_ close: Bool) -> Void
     @State private var guess: Double = 0
     @State private var answered = false
+    /// What the listener locked in, kept once the number rolls on to the truth.
+    @State private var guessed: Int?
     /// The slider's top, a random stretch above the truth: a fixed one gave the answer away.
     @State private var upper: Double = 10
+    /// The big number shows the truth now. Not the slider's value: set from here, the
+    /// slider wrote the guess back over it, and the guess stayed on screen.
+    @State private var rolled = false
+
+    private var shown: Int { rolled ? truth : Int(guess) }
 
     var body: some View {
-        VStack(spacing: 26) {
-            Text(question).font(AppTypography.display(34, relativeTo: .largeTitle))
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: Int(guess).formatted())
-                .font(AppTypography.display(88, relativeTo: .largeTitle)).monospacedDigit()
-                .contentTransition(.numericText(value: guess))
-                .lineLimit(1).minimumScaleFactor(0.5)
-            Slider(value: $guess, in: 0...upper, step: max(1, (upper / 60).rounded()))
-                .tint(.white).disabled(answered)
-                .onChange(of: guess) { UISelectionFeedbackGenerator().selectionChanged() }
-            if answered {
-                Text(verdict).font(AppTypography.display(36, relativeTo: .title))
-                    .transition(.scale.combined(with: .opacity))
-            } else {
-                Button { lock() } label: {
-                    Text("Lock it in").font(.headline).foregroundStyle(.black)
-                        .padding(.horizontal, 30).padding(.vertical, 14)
-                        .background(.white, in: Capsule())
+        VStack(alignment: .leading, spacing: 18) {
+            Text(question).font(WrappedFont.title(56)).textCase(.uppercase)
+                .lineLimit(4).minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 0) {
+                if let guessed {
+                    Text("You guessed \(guessed)")
+                        .font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.65))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    Text(verbatim: shown.formatted())
+                        .font(WrappedFont.title(180)).monospacedDigit()
+                        .contentTransition(.numericText(value: Double(shown)))
+                        .lineLimit(1).minimumScaleFactor(0.4)
+                    if let unit {
+                        Text(verbatim: unit(shown)).font(WrappedFont.wide(24)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
+                    }
                 }
             }
+            Spacer(minLength: 0)
+            Slider(value: $guess, in: 0...upper, step: max(1, (upper / 60).rounded()))
+                .tint(tint).disabled(answered)
+                .onChange(of: guess) { UISelectionFeedbackGenerator().selectionChanged() }
+            Group {
+                if answered {
+                    Text(verdict).font(WrappedFont.title(44)).textCase(.uppercase).foregroundStyle(tint)
+                        .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+                } else {
+                    Button { lock() } label: {
+                        Text("Lock it in").font(.headline).foregroundStyle(.white)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity).padding(.vertical, 16)
+                            .background(tint, in: Capsule())
+                    }
+                }
+            }
+            .frame(minHeight: 56)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             upper = Double(max(10, Int(Double(truth) * Double.random(in: 2.2...3.6))))
             // Starts well away from the answer, on whichever side has more room.
@@ -46,14 +96,81 @@ struct GuessTime: View {
         }
     }
 
-    private var miss: Double { abs(guess - Double(truth)) / Double(max(truth, 1)) }
+    private var miss: Double { abs(Double(guessed ?? Int(guess)) - Double(truth)) / Double(max(truth, 1)) }
 
     private var verdict: LocalizedStringKey { miss < 0.1 ? "Spot on!" : miss < 0.35 ? "Close!" : "Not quite" }
 
     private func lock() {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { answered = true }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+            guessed = Int(guess)
+            answered = true
+        }
+        // Then the real number rolls in where the guess was.
+        withAnimation(.spring(response: 1.1, dampingFraction: 0.85).delay(0.35)) { rolled = true }
         UINotificationFeedbackGenerator().notificationOccurred(miss < 0.35 ? .success : .warning)
         onDone(miss < 0.35)
+    }
+}
+
+// MARK: - Minutes
+
+/// The minutes: a giant number rolling into place, the word under it on the beat, then
+/// what it means, one line a beat later each.
+struct MinutesCounter: View {
+    let minutes: Int
+    /// Days of the period gone by, for the minutes a day.
+    let days: Int
+    let isYear: Bool
+    let tint: Color
+    let beat: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var verdict: LocalizedStringKey {
+        switch minutes / max(1, days) {
+        case 240...: "Your headphones deserve a holiday."
+        case 120...: "Not a hobby any more. A lifestyle."
+        case 45...: "A healthy habit. Your ears thank you."
+        default: "Quality over quantity. Surely."
+        }
+    }
+
+    var body: some View {
+        let b = { (n: Double) in reduceMotion ? 0 : n * beat }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(isYear ? "This year, you listened to" : "This month, you listened to")
+                .font(WrappedFont.lead).fixedSize(horizontal: false, vertical: true)
+                .riseIn(0)
+            Spacer(minLength: 0)
+            Odometer(value: minutes, size: 150)
+            Text(verbatim: minutes.unitWord(.minutes)).font(WrappedFont.wide(44)).foregroundStyle(tint)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .riseIn(b(5))
+            VStack(alignment: .leading, spacing: 12) {
+                if minutes >= 1440 {
+                    line(minutes / 1440, Text("full days, without sleeping")).riseIn(b(7))
+                }
+                if minutes >= 195 {
+                    line(minutes / 195, Text("times Titanic, back to back")).riseIn(b(9))
+                }
+                line(minutes / max(1, days), Text("minutes a day, on average")).riseIn(b(11))
+            }
+            .padding(.top, 26)
+            Text(verdict)
+                .font(.title3.weight(.semibold)).foregroundStyle(tint)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 22)
+                .riseIn(b(14))
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func line(_ value: Int, _ label: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(verbatim: value.formatted()).font(WrappedFont.title(36)).monospacedDigit()
+                .frame(minWidth: 64, alignment: .leading)
+            label.font(.title3.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7)
+        }
     }
 }
 
@@ -67,8 +184,8 @@ struct Odometer: View {
 
     var body: some View {
         let chars = Array(value.formatted())
-        let height = size * 1.08
-        HStack(spacing: 1) {
+        let height = size * 0.92
+        HStack(spacing: 0) {
             ForEach(chars.indices, id: \.self) { i in
                 if let digit = chars[i].wholeNumberValue {
                     VStack(spacing: 0) {
@@ -82,13 +199,13 @@ struct Odometer: View {
                     .animation(.spring(response: 1.1 + Double(chars.count - i) * 0.22, dampingFraction: 0.9)
                         .delay(0.15), value: rolled)
                 } else {
-                    Text(String(chars[i]))
+                    Text(String(chars[i])).frame(height: height)
                 }
             }
         }
-        .font(AppTypography.display(size, relativeTo: .largeTitle)).monospacedDigit()
-        .padding(.horizontal, 12).padding(.vertical, 4)
-        .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+        .font(WrappedFont.title(size)).monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.4)
         .onAppear {
             rolled = true
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
@@ -96,301 +213,256 @@ struct Odometer: View {
     }
 }
 
-// MARK: - Higher or lower
+// MARK: - Quiz
 
-/// Two artists side by side: which one was played more? A few rounds, then the score.
-struct HigherLower: View {
-    let artists: [ListeningStats.RankedArtist]
-    let onFinish: (_ perfect: Bool) -> Void
-    @State private var round = 0
-    @State private var score = 0
-    @State private var picked: Int?
-    /// Which round shows the higher one on top, drawn once: a fixed order taught the answer.
-    @State private var flips = (0..<3).map { _ in Bool.random() }
-
-    static func pairs(count: Int) -> [(Int, Int)] {
-        // Never the top artist: their slide has just named them, the round would be a giveaway.
-        [(3, 1), (2, 4), (6, 5)].filter { $0.0 < count && $0.1 < count }
+/// A few questions on the period, two to four answers each: the right one lights, the
+/// score at the end.
+struct WrappedQuiz: View {
+    struct Question {
+        let prompt: LocalizedStringKey
+        let options: [String]
+        let answer: String
+        /// What each option really scored, shown once one is picked.
+        var details: [String] = []
+        /// A photo or cover per option; cards instead of rows when every option has one.
+        var images: [UIImage?] = []
+        var hasImages: Bool { images.count == options.count && images.allSatisfy { $0 != nil } }
     }
-
-    var body: some View {
-        let pairs = Self.pairs(count: artists.count)
-        VStack(spacing: 28) {
-            if round < pairs.count {
-                VStack(spacing: 8) {
-                    Text("Who did you play more?").font(AppTypography.display(34, relativeTo: .largeTitle))
-                        .multilineTextAlignment(.center)
-                    Text("Round \(round + 1) of \(pairs.count)").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.6))
-                }
-                let a = artists[pairs[round].0], b = artists[pairs[round].1]
-                let pair = flips[round] ? [b, a] : [a, b]
-                // A tie has no wrong answer.
-                let winner: Int? = pair[0].plays == pair[1].plays ? nil : (pair[0].plays > pair[1].plays ? 0 : 1)
-                VStack(spacing: 10) { ForEach(0..<2, id: \.self) { side in
-                    Button { pick(side, winner: winner) } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(pair[side].name).font(AppTypography.display(30, relativeTo: .title))
-                                .lineLimit(1).minimumScaleFactor(0.6)
-                            Spacer(minLength: 0)
-                            Text("\(pair[side].plays) plays").font(.headline).monospacedDigit()
-                                .opacity(picked == nil ? 0 : 0.85)
-                        }
-                        .padding(.horizontal, 22).padding(.vertical, 18)
-                        .background(fill(side: side, winner: winner), in: RoundedRectangle(cornerRadius: 18))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(picked != nil)
-                    if side == 0 { Text("or").font(.headline).foregroundStyle(.white.opacity(0.5)) }
-                } }
-                .id(round)
-                .transition(.push(from: .trailing))
-            } else {
-                Text("Your score").font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
-                Text(verbatim: "\(score)/\(pairs.count)").font(AppTypography.display(110, relativeTo: .largeTitle))
-                Text(score == pairs.count ? "You know yourself by heart." : "Your ears can still surprise you.")
-                    .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-            }
-        }
-    }
-
-    private func fill(side: Int, winner: Int?) -> Color {
-        guard let picked else { return .black.opacity(0.3) }
-        if winner == nil || side == winner { return Color(red: 0.2, green: 0.7, blue: 0.4) }
-        return side == picked ? Color(red: 0.85, green: 0.3, blue: 0.3) : .black.opacity(0.3)
-    }
-
-    private func pick(_ side: Int, winner: Int?) {
-        let total = Self.pairs(count: artists.count).count
-        let right = winner == nil || side == winner
-        withAnimation(.snappy) { picked = side }
-        if right { score += 1 }
-        UINotificationFeedbackGenerator().notificationOccurred(right ? .success : .error)
-        Task {
-            try? await Task.sleep(for: .seconds(1.2))
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { picked = nil; round += 1 }
-            if round >= total { onFinish(score == total) }
-        }
-    }
-}
-
-// MARK: - Polaroid
-
-/// An instant photo just out of the camera, blank until rubbed: the picture comes up
-/// through the white, from sepia to colour.
-struct PolaroidReveal: View {
-    let image: UIImage?
-    let name: String
-    let onReveal: () -> Void
-    @State private var strokes: [[CGPoint]] = []
-    /// Which cells of an 8 × 8 grid a finger has crossed: past half, the rest falls away.
-    @State private var wiped = Set<Int>()
-    @State private var developed = false
-    @State private var ejected = false
-    private static let side: CGFloat = 232
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Picture and white in one canvas: nothing of the photo can show before the rub.
-            Canvas { ctx, size in
-                let rect = CGRect(origin: .zero, size: size)
-                if let image {
-                    ctx.draw(Image(uiImage: image).resizable(), in: fill(image.size, into: rect))
-                } else {
-                    ctx.fill(Path(rect), with: .color(.gray))
-                }
-                guard !developed else { return }
-                ctx.drawLayer { layer in
-                    layer.fill(Path(rect), with: .color(Color(white: 0.9)))
-                    layer.blendMode = .clear
-                    for stroke in strokes {
-                        var path = Path()
-                        path.addLines(stroke)
-                        if stroke.count == 1, let p = stroke.first {
-                            path.addEllipse(in: CGRect(x: p.x - 26, y: p.y - 26, width: 52, height: 52))
-                        }
-                        layer.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: 52, lineCap: .round, lineJoin: .round))
-                    }
-                }
-            }
-            .frame(width: Self.side, height: Self.side)
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    guard !developed else { return }
-                    if value.translation == .zero { strokes.append([]) }
-                    if strokes.isEmpty { strokes.append([]) }
-                    strokes[strokes.count - 1].append(value.location)
-                    wipe(at: value.location)
-                })
-            Text(verbatim: name).font(AppTypography.display(26, relativeTo: .title))
-                .foregroundStyle(Color(white: 0.15)).lineLimit(1).minimumScaleFactor(0.6)
-                .opacity(developed ? 1 : 0)
-                .frame(height: 30)
-        }
-        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 16)
-        .background(Color(white: 0.97), in: RoundedRectangle(cornerRadius: 3))
-        .shadow(color: .black.opacity(0.45), radius: 22, y: 14)
-        .rotationEffect(.degrees(developed ? -2 : -5))
-        .offset(y: ejected ? 0 : 60)
-        .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.85)) { ejected = true } }
-    }
-
-    private func fill(_ size: CGSize, into rect: CGRect) -> CGRect {
-        let scale = max(rect.width / size.width, rect.height / size.height)
-        let w = size.width * scale, h = size.height * scale
-        return CGRect(x: rect.midX - w / 2, y: rect.midY - h / 2, width: w, height: h)
-    }
-
-    private func wipe(at p: CGPoint) {
-        let cell = Self.side / 8
-        for dx in -1...1 { for dy in -1...1 {
-            let x = Int(p.x / cell) + dx, y = Int(p.y / cell) + dy
-            guard (0..<8).contains(x), (0..<8).contains(y) else { continue }
-            if wiped.insert(y * 8 + x).inserted, wiped.count % 6 == 0 { UISelectionFeedbackGenerator().selectionChanged() }
-        } }
-        if wiped.count >= 34 {
-            withAnimation(.easeOut(duration: 0.45)) { developed = true }
-            onReveal()
-        }
-    }
-}
-
-// MARK: - Calendar
-
-/// Every day of the period as a square, lit by how much was played, filling in day by
-/// day; the longest run glows gold. A tap names the day.
-struct ListeningCalendar: View {
-    let counts: [Date: Int]
-    let period: WrappedPeriod
-    let streakStart: Date?
-    let streak: Int
+    let questions: [Question]
     let tint: Color
-    @State private var start = Date()
-    @State private var picked: Int?
-
-    private var days: [Date] {
-        let cal = Calendar.current
-        var comps = DateComponents()
-        switch period {
-        case .year(let y): comps.year = y; comps.month = 1
-        case .month(let y, let m): comps.year = y; comps.month = m
-        }
-        comps.day = 1
-        guard let first = cal.date(from: comps),
-              let end = cal.date(byAdding: period.isYear ? .year : .month, value: 1, to: first) else { return [] }
-        return sequence(first: first) { cal.date(byAdding: .day, value: 1, to: $0) }.prefix { $0 < end }.map { $0 }
-    }
+    /// Each answer as it's given.
+    var onAnswer: (_ right: Bool) -> Void = { _ in }
+    let onFinish: (_ good: Bool) -> Void
+    @State private var round = 0
+    @State private var results: [Bool] = []
+    @State private var picked: String?
+    @State private var shake: CGFloat = 0
 
     var body: some View {
-        let days = days
-        let columns = period.isYear ? 21 : 7
-        let rows = (days.count + columns - 1) / columns
-        let most = max(1, counts.values.max() ?? 1)
-        let streakRange: ClosedRange<Date>? = streakStart.flatMap { s in
-            Calendar.current.date(byAdding: .day, value: max(0, streak - 1), to: s).map { s...$0 }
-        }
-        VStack(spacing: 14) {
-            // Stops redrawing once every day is in.
-            TimelineView(.animation(paused: filled)) { context in
-                let shown = filled ? days.count : Int(context.date.timeIntervalSince(start) * 160)
-                Canvas { canvas, size in
-                    let cell = size.width / CGFloat(columns)
-                    for (i, day) in days.enumerated() where i < shown {
-                        let rect = CGRect(x: CGFloat(i % columns) * cell, y: CGFloat(i / columns) * cell,
-                                          width: cell - 3, height: cell - 3)
-                        let level = Double(counts[day] ?? 0) / Double(most)
-                        let gold = streakRange?.contains(day) == true
-                        let color = gold ? Color.orange.opacity(0.45 + level * 0.55)
-                            : level == 0 ? Color.white.opacity(0.07) : tint.opacity(0.25 + level * 0.75)
-                        canvas.fill(Path(roundedRect: rect, cornerRadius: cell * 0.22), with: .color(color))
-                        if i == picked { canvas.stroke(Path(roundedRect: rect, cornerRadius: cell * 0.22), with: .color(.white), lineWidth: 2) }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 6) {
+                ForEach(questions.indices, id: \.self) { i in
+                    Capsule().fill(dot(i)).frame(width: i == round ? 26 : 10, height: 10)
+                }
+            }
+            if round < questions.count {
+                let q = questions[round]
+                Text(q.prompt).font(WrappedFont.title(54)).textCase(.uppercase)
+                    .lineLimit(4).minimumScaleFactor(0.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .id(round)
+                    .transition(.push(from: .trailing))
+                Spacer(minLength: 0)
+                Group {
+                    if q.hasImages {
+                        HStack(spacing: 12) {
+                            ForEach(q.options.indices, id: \.self) { i in card(q, i) }
+                        }
+                    } else {
+                        VStack(spacing: 12) {
+                            ForEach(q.options.indices, id: \.self) { i in row(q, i) }
+                        }
                     }
                 }
+                // Pictures take the height there is: half the screen stood empty around them.
+                .frame(maxHeight: q.hasImages ? 560 : nil)
+                .layoutPriority(q.hasImages ? 1 : 0)
+                .overlay { stamp(q) }
+                .id("options\(round)")
+                .transition(.push(from: .trailing))
+                Spacer(minLength: 0)
+            } else {
+                Spacer(minLength: 0)
+                Text(verbatim: "\(score)/\(questions.count)").font(WrappedFont.title(160)).foregroundStyle(tint)
+                (score == questions.count ? Text("You know yourself by heart.")
+                    : score == 0 ? Text("Your ears surprise even you.") : Text("Not bad at all."))
+                    .font(WrappedFont.title(44)).textCase(.uppercase).lineLimit(3).minimumScaleFactor(0.5)
+                Spacer(minLength: 0)
             }
-            .aspectRatio(CGFloat(columns) / CGFloat(rows), contentMode: .fit)
-            .contentShape(Rectangle())
-            .gesture(SpatialTapGesture().onEnded { tap in pick(at: tap.location, columns: columns, count: days.count) })
-            .background(GeometryReader { geo in Color.clear.preference(key: WidthKey.self, value: geo.size.width) })
-            .onPreferenceChange(WidthKey.self) { width = $0 }
-            Group {
-                if let picked, days.indices.contains(picked) {
-                    Text(verbatim: "\(days[picked].formatted(.dateTime.day().month(.wide))) · ")
-                    + Text("\(counts[days[picked]] ?? 0) plays")
-                } else if streak > 1 {
-                    Text(Image(systemName: "flame.fill")).foregroundStyle(.orange) + Text(verbatim: " ")
-                    + Text("\(streak) days in a row")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.snappy, value: round)
+    }
+
+    private var score: Int { results.filter { $0 }.count }
+
+    private func dot(_ i: Int) -> Color {
+        if results.indices.contains(i) { return results[i] ? tint : .white.opacity(0.45) }
+        return i == round ? .white : .white.opacity(0.2)
+    }
+
+    /// A tall picture with the name over its foot.
+    private func card(_ q: Question, _ i: Int) -> some View {
+        let option = q.options[i]
+        return Button { pick(option, in: q) } label: {
+            Color.clear
+                .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
+                .overlay { q.images[i].map { Image(uiImage: $0).resizable().scaledToFill() } }
+                .overlay { LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: option).font(WrappedFont.title(30)).textCase(.uppercase)
+                            .lineLimit(3).minimumScaleFactor(0.5)
+                        detail(q, i, color: tint)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(14)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+                // The photo fills past the card; clipped on screen but not for touches, it
+                // took taps meant for the card next to it.
+                .contentShape(RoundedRectangle(cornerRadius: 18))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18)
+                        .strokeBorder(picked != nil && option == q.answer ? tint : .clear, lineWidth: 4)
+                }
+        }
+        .buttonStyle(.plain)
+        .modifier(react(option, q))
+    }
+
+    private func row(_ q: Question, _ i: Int) -> some View {
+        let option = q.options[i]
+        return Button { pick(option, in: q) } label: {
+            HStack(spacing: 12) {
+                Text(verbatim: option).font(.title2.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                detail(q, i, color: .white)
             }
-            .font(.headline)
-            .contentTransition(.opacity)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 22)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(fill(option, q), in: RoundedRectangle(cornerRadius: 20))
         }
-        .onAppear { start = Date() }
-        .task {
-            if !reduceMotion { try? await Task.sleep(for: .seconds(Double(days.count) / 160 + 0.1)) }
-            filled = true
+        .buttonStyle(.plain)
+        .modifier(react(option, q))
+    }
+
+    /// The real count, rising in once an answer is in.
+    @ViewBuilder private func detail(_ q: Question, _ i: Int, color: Color) -> some View {
+        if picked != nil, q.details.indices.contains(i) {
+            Text(verbatim: q.details[i]).font(.headline.weight(.heavy)).foregroundStyle(color)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
-    @State private var filled = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var width: CGFloat = 1
-    private struct WidthKey: PreferenceKey {
-        static var defaultValue: CGFloat = 1
-        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+    /// Slammed across the choices: right or not.
+    @ViewBuilder private func stamp(_ q: Question) -> some View {
+        if let picked {
+            let right = picked == q.answer
+            Text(right ? "Spot on!" : "Not quite")
+                .font(WrappedFont.title(58)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.5)
+                .foregroundStyle(right ? Color.black : .white)
+                .padding(.horizontal, 18).padding(.vertical, 4)
+                .background(right ? Color.white : Color.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 10))
+                .rotationEffect(.degrees(-7))
+                .transition(.scale(scale: 2.4).combined(with: .opacity))
+                .allowsHitTesting(false)
+        }
     }
 
-    private func pick(at point: CGPoint, columns: Int, count: Int) {
-        let cell = width / CGFloat(columns)
-        let i = Int(point.y / cell) * columns + Int(point.x / cell)
-        guard (0..<count).contains(i) else { return }
-        withAnimation(.snappy) { picked = i }
-        UISelectionFeedbackGenerator().selectionChanged()
+    private func fill(_ option: String, _ q: Question) -> AnyShapeStyle {
+        guard picked != nil else { return AnyShapeStyle(.white.opacity(0.12)) }
+        if option == q.answer { return AnyShapeStyle(tint) }
+        return AnyShapeStyle(.white.opacity(option == picked ? 0.25 : 0.06))
+    }
+
+    /// The answer grows, a wrong pick shakes, the rest steps back.
+    private func react(_ option: String, _ q: Question) -> QuizReaction {
+        guard let picked else { return QuizReaction(scale: 1, opacity: 1, shake: 0, enabled: true) }
+        if option == q.answer { return QuizReaction(scale: 1.04, opacity: 1, shake: 0, enabled: false) }
+        if option == picked { return QuizReaction(scale: 0.96, opacity: 0.8, shake: shake, enabled: false) }
+        return QuizReaction(scale: 0.94, opacity: 0.35, shake: 0, enabled: false)
+    }
+
+    private func pick(_ option: String, in q: Question) {
+        let right = option == q.answer
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { picked = option }
+        if !right { withAnimation(.linear(duration: 0.5)) { shake = 1 } }
+        results.append(right)
+        UINotificationFeedbackGenerator().notificationOccurred(right ? .success : .error)
+        onAnswer(right)
+        Task {
+            // Long enough to read both counts.
+            try? await Task.sleep(for: .seconds(2.4))
+            withAnimation(.snappy) {
+                picked = nil
+                shake = 0
+                round += 1
+            }
+            if round == questions.count { onFinish(score * 2 >= questions.count) }
+        }
     }
 }
 
-extension WrappedPeriod {
-    var isYear: Bool { if case .year = self { true } else { false } }
+private struct QuizReaction: ViewModifier {
+    let scale: CGFloat
+    let opacity: Double
+    let shake: CGFloat
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        content.scaleEffect(scale).opacity(opacity)
+            .modifier(Shake(travel: shake))
+            .allowsHitTesting(enabled)
+    }
+}
+
+/// Side to side a few times, dying away, as `travel` goes from 0 to 1.
+private struct Shake: GeometryEffect {
+    var travel: CGFloat
+    var animatableData: CGFloat {
+        get { travel }
+        set { travel = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 14 * sin(travel * .pi * 6) * (1 - travel), y: 0))
+    }
 }
 
 // MARK: - Clock
 
-/// The day as a clock: a bar for each hour, as long as that hour was busy, and the hand
-/// sweeping round to the favourite.
-struct ListeningClock: View {
+/// The day as a dial: twenty-four bars round a clock face, each as long as that hour's
+/// plays, the favourite hour lit and written in the middle.
+struct HourRose: View {
     let hours: [Int]
     let favorite: Int
     let tint: Color
-    /// The hour tapped, lit in place of the favourite.
-    @Binding var picked: Int?
     @State private var grown = 0.0
 
     var body: some View {
         let most = Double(max(1, hours.max() ?? 1))
-        ZStack {
-            let lit = picked ?? favorite
-            ForEach(0..<24, id: \.self) { h in
-                let length = 14 + 70 * Double(hours[h]) / most * grown
-                Capsule()
-                    .fill(h == lit ? tint : .white.opacity(0.75))
-                    .frame(width: 9, height: length)
-                    .offset(y: -50 - length / 2)
-                    .rotationEffect(.degrees(Double(h) * 15))
-                    .shadow(color: h == lit ? tint : .clear, radius: 10)
+        GeometryReader { geo in
+            let r = min(geo.size.width, geo.size.height) / 2
+            let inner = r * 0.36
+            let reach = r * 0.46
+            ZStack {
+                ForEach(0..<24, id: \.self) { h in
+                    let length = max(5, reach * grown * Double(hours[h]) / most)
+                    Capsule()
+                        .fill(h == favorite ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.5)))
+                        .frame(width: max(5, r * 0.06), height: length)
+                        .offset(y: -(inner + length / 2))
+                        .rotationEffect(.degrees(Double(h) / 24 * 360))
+                }
+                // The four quarters of the day, outside the bars, where a clock face has them.
+                ForEach([0, 6, 12, 18], id: \.self) { h in
+                    let angle = Double(h) / 24 * 2 * .pi
+                    Text(verbatim: "\(h)").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.55))
+                        .offset(x: sin(angle) * (inner + reach + 16), y: -cos(angle) * (inner + reach + 16))
+                }
+                Circle().stroke(.white.opacity(0.15), lineWidth: 1)
+                    .frame(width: inner * 1.7, height: inner * 1.7)
+                if let date = Calendar.current.date(bySettingHour: favorite, minute: 0, second: 0, of: .now) {
+                    Text(date.formatted(.dateTime.hour())).font(WrappedFont.title(64))
+                        .lineLimit(1).minimumScaleFactor(0.4)
+                        .frame(width: inner * 1.5)
+                }
             }
-            Capsule().fill(.white).frame(width: 4, height: 44).offset(y: -22)
-                .rotationEffect(.degrees(Double(lit) * 15 * grown))
-            Circle().fill(.white).frame(width: 12)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .frame(width: 270, height: 270)
-        .contentShape(Circle())
-        // The hour under the finger, read from its angle round the centre.
-        .gesture(SpatialTapGesture().onEnded { tap in
-            let angle = atan2(tap.location.x - 135, 135 - tap.location.y)
-            let hour = (Int((angle * 12 / .pi).rounded()) + 24) % 24
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { picked = hour }
-            UISelectionFeedbackGenerator().selectionChanged()
-        })
-        .onAppear { withAnimation(.spring(response: 1.5, dampingFraction: 0.8).delay(0.2)) { grown = 1 } }
+        .aspectRatio(1, contentMode: .fit)
+        .onAppear { withAnimation(.spring(response: 1.4, dampingFraction: 0.85).delay(0.3)) { grown = 1 } }
     }
 
     /// A name for the time of day the music happens.
@@ -404,224 +476,271 @@ struct ListeningClock: View {
     }
 }
 
-// MARK: - Months
+// MARK: - Calendar
 
-/// Twelve equaliser bars, one a month, springing up; a tap names the month's artist.
-struct MonthBars: View {
-    let counts: [Int]
-    let artists: [String?]
+/// Every day of the period as a square, brighter the more it played: a year as twelve
+/// rows of days, a month as its weeks.
+struct DayGrid: View {
+    let counts: [Date: Int]
+    let period: WrappedPeriod
     let tint: Color
-    var onPick: (Int) -> Void = { _ in }
-    @State private var up = false
-    @State private var picked: Int?
-
-    var body: some View {
-        let most = Double(max(1, counts.max() ?? 1))
-        let best = counts.indices.max { counts[$0] < counts[$1] } ?? 0
-        let shown = picked ?? best
-        let symbols = Calendar.current.veryShortStandaloneMonthSymbols
-        VStack(spacing: 18) {
-            HStack(alignment: .bottom, spacing: 6) {
-                ForEach(0..<12, id: \.self) { m in
-                    VStack(spacing: 6) {
-                        Capsule()
-                            .fill(LinearGradient(colors: [.white, m == shown ? tint : tint.opacity(0.55)],
-                                                 startPoint: .top, endPoint: .bottom))
-                            .frame(height: up ? max(8, 220 * Double(counts[m]) / most) : 8)
-                            .animation(.spring(response: 0.7, dampingFraction: 0.6).delay(Double(m) * 0.06), value: up)
-                        Text(verbatim: symbols[m]).font(.caption.weight(.bold))
-                            .foregroundStyle(.white.opacity(m == shown ? 1 : 0.55))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        withAnimation(.snappy) { picked = m }
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        onPick(m)
-                    }
-                }
-            }
-            .frame(height: 250, alignment: .bottom)
-            VStack(spacing: 4) {
-                Text(verbatim: Calendar.current.standaloneMonthSymbols[shown].capitalized)
-                    .font(AppTypography.display(36, relativeTo: .title))
-                if let artist = artists[shown] {
-                    Text(verbatim: artist).font(.headline).foregroundStyle(.white.opacity(0.75))
-                }
-            }
-            .contentTransition(.opacity)
-        }
-        .onAppear { up = true }
-    }
-}
-
-// MARK: - Album wall
-
-/// The covers of the year falling into a wall, one after the other.
-struct AlbumWall: View {
-    let images: [UIImage?]
-    var picked: Int?
-    var onPick: (Int) -> Void = { _ in }
     @State private var shown = false
 
+    private struct Cell: Identifiable {
+        let id: Int
+        let column: Int
+        let row: Int
+        let level: Double
+    }
+
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
-            ForEach(images.indices, id: \.self) { i in
-                Group {
-                    if let image = images[i] {
-                        Image(uiImage: image).resizable()
-                    } else {
-                        Color.white.opacity(0.1)
+        let cal = Calendar.current
+        let start = period.start()
+        let most = Double(max(1, counts.values.max() ?? 1))
+        let days = cal.range(of: .day, in: period.isYear ? .year : .month, for: start)?.count ?? 30
+        // A year runs from its first month with music: one column a month, days down.
+        let firstMonth = period.isYear
+            ? (counts.filter { $0.value > 0 && $0.key >= start }.keys.map { cal.component(.month, from: $0) - 1 }.min() ?? 0) : 0
+        let cells: [Cell] = (0..<days).compactMap { offset in
+            guard let day = cal.date(byAdding: .day, value: offset, to: start) else { return nil }
+            let level = Double(counts[cal.startOfDay(for: day)] ?? 0) / most
+            if period.isYear {
+                let month = cal.component(.month, from: day) - 1
+                guard month >= firstMonth else { return nil }
+                return Cell(id: offset, column: month - firstMonth,
+                            row: cal.component(.day, from: day) - 1, level: level)
+            }
+            let weekday = (cal.component(.weekday, from: day) - cal.firstWeekday + 7) % 7
+            let week = (offset + (cal.component(.weekday, from: start) - cal.firstWeekday + 7) % 7) / 7
+            return Cell(id: offset, column: weekday, row: week, level: level)
+        }
+        let columns = period.isYear ? 12 - firstMonth : 7
+        let rows = (cells.map(\.row).max() ?? 0) + 1
+        let months = cal.veryShortStandaloneMonthSymbols
+        Chart(cells) { cell in
+            RectangleMark(xStart: .value("Day", Double(cell.column)), xEnd: .value("Day", Double(cell.column) + 0.84),
+                          yStart: .value("Row", Double(cell.row)), yEnd: .value("Row", Double(cell.row) + 0.8))
+                .cornerRadius(period.isYear ? 3 : 5)
+                .foregroundStyle(cell.level == 0 ? AnyShapeStyle(.white.opacity(0.07))
+                                 : AnyShapeStyle(tint.opacity(shown ? 0.25 + 0.75 * cell.level : 0)))
+        }
+        .chartXScale(domain: 0...Double(columns))
+        .chartYScale(domain: 0...Double(rows))
+        .chartYScale(range: .plotDimension(padding: 0))
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            if period.isYear {
+                AxisMarks(position: .top, values: (0..<columns).map { Double($0) + 0.42 }) { value in
+                    AxisValueLabel(anchor: .bottom) {
+                        if let v = value.as(Double.self) {
+                            Text(verbatim: months[Int(v) + firstMonth]).font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.6))
+                        }
                     }
                 }
-                .aspectRatio(1, contentMode: .fill)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(.white, lineWidth: picked == i ? 2.5 : 0))
-                .scaleEffect(picked == i ? 1.12 : 1)
-                .opacity(picked == nil || picked == i ? 1 : 0.45)
-                .zIndex(picked == i ? 1 : 0)
-                .scaleEffect(shown ? 1 : 1.6)
-                .opacity(shown ? 1 : 0)
-                .rotationEffect(.degrees(shown ? 0 : Double(i % 3 - 1) * 12))
-                .animation(.spring(response: 0.5, dampingFraction: 0.7).delay(shown ? 0 : Double(i) * 0.05), value: shown)
-                .animation(.spring(response: 0.35, dampingFraction: 0.75), value: picked)
-                .onTapGesture {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    onPick(i)
-                }
             }
         }
-        .onAppear { shown = true }
+        .chartYScale(domain: .automatic(reversed: true))
+        .frame(minHeight: 210)
+        .onAppear { withAnimation(.easeOut(duration: 0.5)) { shown = true } }
     }
 }
 
-// MARK: - Tarot
+extension WrappedPeriod {
+    var isYear: Bool { if case .year = self { true } else { false } }
 
-/// Three cards face down; each tap turns one over.
-struct TarotDraw: View {
-    struct Card { let symbol: String; let title: String; let line: String }
-    let cards: [Card]
-    let tint: Color
-    let onAllTurned: () -> Void
-    @State private var turned = Set<Int>()
-    @State private var last: Int?
-
-    var body: some View {
-        VStack(spacing: 24) {
-            HStack(spacing: 10) {
-                ForEach(cards.indices, id: \.self) { i in
-                    card(i)
-                        .offset(y: last == i ? -10 : 0)
-                        .onTapGesture { turn(i) }
-                }
-            }
-            VStack(spacing: 6) {
-                if let last {
-                    Text(verbatim: cards[last].title).font(AppTypography.display(34, relativeTo: .title))
-                    Text(verbatim: cards[last].line).font(.headline).foregroundStyle(.white.opacity(0.75))
-                }
-            }
-            .multilineTextAlignment(.center)
-            .frame(minHeight: 80)
-            .id(last)
-            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+    /// The same period a year before, for "You, a year ago".
+    var yearBefore: WrappedPeriod {
+        switch self {
+        case .year(let y): .year(y - 1)
+        case .month(let y, let m): .month(year: y - 1, month: m)
         }
-    }
-
-    private func card(_ i: Int) -> some View {
-        let face = turned.contains(i)
-        return ZStack {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10).fill(.white)
-                VStack(spacing: 10) {
-                    Image(systemName: cards[i].symbol).font(.system(size: 30, weight: .semibold)).foregroundStyle(tint)
-                    Text(verbatim: cards[i].title).font(AppTypography.display(17, relativeTo: .headline))
-                        .foregroundStyle(.black).multilineTextAlignment(.center).minimumScaleFactor(0.6)
-                }
-                .padding(8)
-            }
-            .opacity(face ? 1 : 0)
-            .rotation3DEffect(.degrees(face ? 0 : -180), axis: (0, 1, 0), perspective: 0.5)
-            ZStack {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom))
-                RoundedRectangle(cornerRadius: 7).stroke(.white.opacity(0.6), lineWidth: 1.5).padding(6)
-                Image(systemName: "sparkle").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
-                    .offset(y: -58)
-                Image("LaunchGlyph").resizable().scaledToFit().frame(width: 34)
-                Image(systemName: "sparkle").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
-                    .offset(y: 58)
-            }
-            .opacity(face ? 0 : 1)
-            .rotation3DEffect(.degrees(face ? 180 : 0), axis: (0, 1, 0), perspective: 0.5)
-        }
-        .frame(width: 100, height: 168)
-        .shadow(color: .black.opacity(0.4), radius: 12, y: 8)
-        .contentShape(Rectangle())
-    }
-
-    private func turn(_ i: Int) {
-        guard !turned.contains(i) else { withAnimation(.snappy) { last = i }; return }
-        withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) { _ = turned.insert(i); last = i }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        if turned.count == cards.count { onAllTurned() }
     }
 }
 
-// MARK: - Badges
+// MARK: - Release years
 
-/// Achievements for the year: the earned ones lit, the rest padlocked for next time.
-struct BadgeGrid: View {
-    struct Badge { let symbol: String; let title: LocalizedStringKey; let line: Text; let earned: Bool }
-    let badges: [Badge]
+/// Plays by the year their song came out, from the oldest to now: the years after the
+/// middle one in the accent, the exception in white.
+struct ReleaseYears: View {
+    let counts: [Int: Int]
+    let median: Int
+    let marked: Int?
     let tint: Color
-    var onTap: (_ earned: Bool) -> Void = { _ in }
-    @State private var popped: Int?
+    @State private var grown = false
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            ForEach(badges.indices, id: \.self) { i in
-                let badge = badges[i]
-                VStack(spacing: 8) {
-                    Image(systemName: badge.earned ? badge.symbol : "lock.fill")
-                        .font(.system(size: 22, weight: .bold))
-                        .frame(width: 52, height: 52)
-                        .background(badge.earned ? tint : .white.opacity(0.12), in: Circle())
-                    Text(badge.title).font(AppTypography.display(20, relativeTo: .headline))
-                    badge.line.font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 14)
-                .background(.black.opacity(badge.earned ? 0.3 : 0.5), in: RoundedRectangle(cornerRadius: 16))
-                .opacity(badge.earned ? 1 : 0.55)
-                .scaleEffect(popped == i ? 1.08 : 1)
-                .rotationEffect(.degrees(popped == i && !badge.earned ? 3 : 0))
-                .riseInBadge(Double(i) * 0.18)
-                .onTapGesture {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.4)) { popped = i }
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(260))
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { if popped == i { popped = nil } }
+        let first = min(counts.keys.min() ?? median, median - 10)
+        let last = Calendar.current.component(.year, from: .now)
+        Chart(first...last, id: \.self) { year in
+            // Drawn as rectangles a year wide: a BarMark on a number axis had no width, so no bars.
+            RectangleMark(xStart: .value("Year", Double(year) - 0.4), xEnd: .value("Year", Double(year) + 0.4),
+                          yStart: .value("Plays", 0.0), yEnd: .value("Plays", grown ? sqrt(Double(counts[year] ?? 0)) : 0))
+                .cornerRadius(2)
+                .foregroundStyle(year == marked ? AnyShapeStyle(.white)
+                                 : year >= median ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.28)))
+            if year == median || year == marked {
+                RuleMark(x: .value("Year", Double(year)))
+                    .foregroundStyle(.clear)
+                    .annotation(position: .top, alignment: .center, spacing: 2) {
+                        Text(verbatim: String(year)).font(.caption.weight(.bold))
+                            .foregroundStyle(year == marked ? .white : tint)
                     }
-                    if badge.earned { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-                    else { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
-                    onTap(badge.earned)
+            }
+        }
+        .chartYAxis(.hidden)
+        // Charts counts a number axis from zero: year 0 squeezed every bar to the edge.
+        .chartXScale(domain: Double(first - 1)...Double(last + 1))
+        .chartYScale(domain: 0...sqrt(Double(max(1, counts.values.max() ?? 1))))
+        .chartXAxis {
+            AxisMarks(values: stride(from: (first + 9) / 10 * 10, through: last, by: last - first > 40 ? 20 : 10).map { Double($0) }) { value in
+                AxisValueLabel {
+                    if let y = value.as(Double.self) { Text(verbatim: String(Int(y))).font(.caption2).foregroundStyle(.white.opacity(0.55)) }
                 }
             }
+        }
+        .frame(minHeight: 110)
+        .onAppear { withAnimation(.easeOut(duration: 0.8)) { grown = true } }
+    }
+}
+
+// MARK: - Number one
+
+/// The names before the number one, one a beat, each large and gone again; then it calls
+/// `onDone` on the next downbeat.
+struct Drumroll: View {
+    let names: [String]
+    let beat: Double
+    let onDone: () -> Void
+    @State private var shown = -1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            ForEach(Array(names.enumerated()), id: \.offset) { i, name in
+                Text(verbatim: name).font(WrappedFont.title(76)).textCase(.uppercase)
+                    .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.4)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .opacity(shown == i ? 1 : 0)
+                    .scaleEffect(shown == i ? 1 : (shown > i ? 0.9 : 1.2))
+                    .blur(radius: shown == i ? 0 : 8)
+                    .animation(.easeOut(duration: min(0.35, beat * 0.7)), value: shown)
+            }
+        }
+        .task {
+            let step = reduceMotion ? 0.4 : max(0.3, beat)
+            try? await Task.sleep(for: .seconds(step * 2))
+            for i in names.indices {
+                guard !Task.isCancelled else { return }
+                shown = i
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                try? await Task.sleep(for: .seconds(step))
+            }
+            shown = names.count
+            try? await Task.sleep(for: .seconds(step * 0.5))
+            guard !Task.isCancelled else { return }
+            onDone()
         }
     }
 }
 
-private extension View {
-    func riseInBadge(_ delay: Double) -> some View { modifier(DropIn(delay: delay)) }
+/// The number one's photo over the whole screen: it opens as a circle from the middle,
+/// black and white, and the colour comes in after.
+struct ArtistSpotlight: View {
+    let image: UIImage?
+    let shown: Bool
+    @State private var color = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let diameter = hypot(geo.size.width, geo.size.height) * 1.1
+            ZStack {
+                if let image {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .saturation(color ? 1 : 0)
+                        .clipped()
+                } else {
+                    Color.white.opacity(0.06)
+                }
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.55), location: 0),
+                    .init(color: .clear, location: 0.22),
+                    .init(color: .clear, location: 0.45),
+                    .init(color: .black.opacity(0.85), location: 0.75),
+                    .init(color: Color(white: 0.07), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .mask(Circle().frame(width: shown ? diameter : 0, height: shown ? diameter : 0)
+                .position(x: geo.size.width / 2, y: geo.size.height * 0.42))
+        }
+        .allowsHitTesting(false)
+        .onChange(of: shown) { _, on in
+            withAnimation(.easeInOut(duration: on ? 2.2 : 0).delay(on ? 0.8 : 0)) { color = on }
+        }
+    }
 }
 
-private struct DropIn: ViewModifier {
-    let delay: Double
+/// The opening: the year's covers as a wall, three columns drifting opposite ways and
+/// fading into the dark where the title sits.
+struct YearCoverWall: View {
+    let covers: [UIImage]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var moving = false
     @State private var shown = false
-    func body(content: Content) -> some View {
-        content.scaleEffect(shown ? 1 : 0.6).opacity(shown ? 1 : 0)
-            .onAppear { withAnimation(.spring(response: 0.5, dampingFraction: 0.6).delay(delay)) { shown = true } }
+
+    private static let perColumn = 6
+    private static let gap: CGFloat = 10
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = geo.size.width * 0.42
+            let loop = CGFloat(Self.perColumn) * (side + Self.gap)
+            // Tilted around the middle of what shows, so its edges stay off screen.
+            let pivot = (geo.size.height * 0.35 + side) / (2 * loop)
+            HStack(alignment: .top, spacing: Self.gap) {
+                ForEach(0..<3, id: \.self) { col in
+                    let up = col != 1
+                    VStack(spacing: Self.gap) {
+                        // Twice over, so the drift wraps around without a seam.
+                        ForEach(0..<Self.perColumn * 2, id: \.self) { i in
+                            Image(uiImage: cover(col, i % Self.perColumn)).resizable().scaledToFill()
+                                .frame(width: side, height: side)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
+                    .offset(y: (moving == up) ? -loop : 0)
+                    .animation(reduceMotion ? nil : .linear(duration: 60).repeatForever(autoreverses: false), value: moving)
+                    .opacity(shown ? 1 : 0)
+                    .blur(radius: shown ? 0 : 12)
+                    .animation(.easeOut(duration: 0.9).delay(Double(col) * 0.15), value: shown)
+                }
+            }
+            .rotationEffect(.degrees(-8), anchor: UnitPoint(x: 0.5, y: pivot))
+            // A cover's height above the top, so the drift never shows an empty edge.
+            .offset(y: -side)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .clipped()
+            .mask(LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black.opacity(0.85), location: 0.35),
+                .init(color: .clear, location: 0.72)
+            ], startPoint: .top, endPoint: .bottom))
+            .overlay(alignment: .top) {
+                // The top bar stays readable over the covers.
+                LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.size.height * 0.18)
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            shown = true
+            moving = true
+        }
+    }
+
+    /// Covers spread so neighbours differ: each column steps through the list on its own.
+    private func cover(_ col: Int, _ row: Int) -> UIImage {
+        covers[(row * 3 + col) % covers.count]
     }
 }
 
@@ -682,262 +801,5 @@ struct AuraGlow: View {
     }
 }
 
-// MARK: - Typewriter
 
-/// A sentence typed out a letter at a time, its figures in the slide's colour.
-struct Typewriter: View {
-    let text: String
-    let tint: Color
-    @State private var count = 0
-
-    var body: some View {
-        Text(attributed)
-            .font(AppTypography.display(38, relativeTo: .largeTitle))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .task {
-                count = 0
-                for i in 1...max(1, text.count) {
-                    try? await Task.sleep(for: .milliseconds(32))
-                    count = i
-                    if i % 4 == 0 { UISelectionFeedbackGenerator().selectionChanged() }
-                }
-            }
-    }
-
-    /// Every letter in place from the first frame, the ones still to come clear: the
-    /// sentence never reflows as it types.
-    private var attributed: AttributedString {
-        var out = AttributedString()
-        for (i, ch) in text.enumerated() {
-            var piece = AttributedString(String(ch))
-            piece.foregroundColor = i >= count ? .clear : (ch.isNumber ? tint : .white)
-            out += piece
-        }
-        return out
-    }
-}
-
-// MARK: - Letter
-
-/// A sealed envelope; a tap breaks the seal, the flap lifts and the letter comes up out of
-/// it to be read, the envelope sinking away below.
-struct LetterReveal: View {
-    let lines: [String]
-    let greeting: String
-    /// A name in the letter, set in the slide's colour: the artist whose song comes in.
-    let highlight: String?
-    let tint: Color
-    let onOpen: () -> Void
-    /// 0 sealed, 1 seal broken and flap open, 2 the letter out.
-    @State private var phase = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let paper = Color(red: 0.95, green: 0.92, blue: 0.86)
-
-    var body: some View {
-        ZStack {
-            envelope
-                .offset(y: phase >= 2 ? 300 : 0)
-                .opacity(phase >= 2 ? 0 : 1)
-            letter
-                .scaleEffect(phase >= 2 ? 1 : 0.5, anchor: .bottom)
-                .offset(y: phase >= 2 ? 0 : 30)
-                .opacity(phase >= 2 ? 1 : 0)
-        }
-        .frame(maxWidth: .infinity, minHeight: 400)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard phase == 0 else { return }
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-            if reduceMotion {
-                withAnimation(.easeInOut(duration: 0.3)) { phase = 2 }
-                onOpen()
-                return
-            }
-            withAnimation(.easeInOut(duration: 0.55)) { phase = 1 }
-            Task {
-                try? await Task.sleep(for: .milliseconds(750))
-                withAnimation(.spring(response: 0.7, dampingFraction: 0.85)) { phase = 2 }
-                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-                onOpen()
-            }
-        }
-    }
-
-    private var letter: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(verbatim: greeting).font(AppTypography.display(28, relativeTo: .title))
-            ForEach(lines.indices, id: \.self) { i in
-                Text(styled(lines[i])).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-            }
-            Text(verbatim: "Aura").font(AppTypography.display(24, relativeTo: .title))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.top, 4)
-        }
-        .foregroundStyle(Color(white: 0.1))
-        .padding(24)
-        .frame(maxWidth: 320, alignment: .leading)
-        .background(Color(red: 0.98, green: 0.97, blue: 0.95), in: RoundedRectangle(cornerRadius: 10))
-        .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
-    }
-
-    private func styled(_ line: String) -> AttributedString {
-        var out = AttributedString(line)
-        if let highlight, let range = out.range(of: highlight) {
-            out[range].foregroundColor = tint.mix(with: .black, by: 0.2)
-            out[range].font = .body.weight(.heavy)
-        }
-        return out
-    }
-
-    private var envelope: some View {
-        let w: CGFloat = 300, h: CGFloat = 196
-        return ZStack(alignment: .top) {
-            // Back, then the letter tucked inside, then the pocket folded over it.
-            RoundedRectangle(cornerRadius: 8).fill(Self.paper.mix(with: .black, by: 0.12))
-            RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.98, green: 0.97, blue: 0.95))
-                .frame(width: w - 36, height: h - 30)
-                .offset(y: phase >= 1 ? -70 : 14)
-            Pocket().fill(Self.paper)
-                .shadow(color: .black.opacity(0.12), radius: 2, y: -1)
-            Flap().fill(Self.paper.mix(with: .black, by: 0.06))
-                .frame(height: h * 0.56)
-                .rotation3DEffect(.degrees(phase >= 1 ? 178 : 0), axis: (x: 1, y: 0, z: 0),
-                                  anchor: .top, perspective: 0.45)
-                .zIndex(phase >= 1 ? -1 : 1)
-            // The wax seal, in the slide's red; it breaks as the flap lifts.
-            Circle().fill(tint.mix(with: .black, by: 0.25))
-                .overlay(Image("LaunchGlyph").resizable().scaledToFit().frame(width: 22).opacity(0.85))
-                .frame(width: 48)
-                .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
-                .offset(y: h * 0.56 - 26)
-                .scaleEffect(phase >= 1 ? 1.4 : 1)
-                .opacity(phase >= 1 ? 0 : 1)
-                .zIndex(2)
-        }
-        .frame(width: w, height: h)
-        .shadow(color: .black.opacity(0.4), radius: 22, y: 14)
-    }
-
-    /// The front of the envelope: the two side folds and the bottom one.
-    private struct Pocket: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path { p in
-                p.move(to: CGPoint(x: 0, y: 0))
-                p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY * 0.58))
-                p.addLine(to: CGPoint(x: rect.maxX, y: 0))
-                p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-                p.addLine(to: CGPoint(x: 0, y: rect.maxY))
-                p.closeSubpath()
-            }
-        }
-    }
-
-    private struct Flap: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path { p in
-                p.move(to: .zero); p.addLine(to: CGPoint(x: rect.maxX, y: 0))
-                p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY)); p.closeSubpath()
-            }
-        }
-    }
-}
-#endif
-
-#if os(iOS)
-import Charts
-
-/// The top artists' running counts month by month, a line of points each; a finger along
-/// the chart reads any month, and a name in the key plays that artist.
-struct RaceChart: View {
-    let artists: [String]
-    let totals: [[Int]]
-    let tint: Color
-    var onArtist: (String) -> Void = { _ in }
-    @State private var month: Int?
-    @State private var drawn = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var colors: [Color] {
-        [tint.mix(with: .white, by: 0.35), Color(red: 1, green: 0.75, blue: 0.3), Color(red: 0.4, green: 0.85, blue: 0.95),
-         Color(red: 0.95, green: 0.45, blue: 0.6), Color(red: 0.6, green: 0.9, blue: 0.5)]
-    }
-
-    var body: some View {
-        let symbols = Calendar.current.shortStandaloneMonthSymbols
-        let shown = month ?? max(0, drawn - 1)
-        VStack(alignment: .leading, spacing: 18) {
-            Chart {
-                ForEach(artists.indices, id: \.self) { a in
-                    ForEach(0..<min(drawn, totals.count), id: \.self) { m in
-                        LineMark(x: .value("Month", m), y: .value("Plays", totals[m][a]))
-                            .foregroundStyle(by: .value("Artist", artists[a]))
-                            .interpolationMethod(.monotone)
-                        PointMark(x: .value("Month", m), y: .value("Plays", totals[m][a]))
-                            .foregroundStyle(by: .value("Artist", artists[a]))
-                            .symbolSize(m == shown ? 90 : 28)
-                    }
-                }
-                if month != nil {
-                    RuleMark(x: .value("Month", shown)).foregroundStyle(.white.opacity(0.4))
-                }
-            }
-            .chartForegroundStyleScale(domain: artists, range: Array(colors.prefix(artists.count)))
-            .chartLegend(.hidden)
-            .chartXScale(domain: 0...11)
-            .chartXAxis {
-                AxisMarks(values: [0, 3, 6, 9, 11]) { value in
-                    AxisValueLabel { if let m = value.as(Int.self) { Text(verbatim: symbols[m]) } }
-                        .foregroundStyle(.white.opacity(0.6))
-                }
-            }
-            .chartYAxis(.hidden)
-            .frame(height: 230)
-            .chartOverlay { proxy in
-                GeometryReader { geo in
-                    Rectangle().fill(.clear).contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                let x = value.location.x - geo[proxy.plotFrame!].origin.x
-                                if let m: Int = proxy.value(atX: x) {
-                                    let m = max(0, min(drawn - 1, m))
-                                    if m != month { UISelectionFeedbackGenerator().selectionChanged() }
-                                    month = m
-                                }
-                            }
-                            .onEnded { _ in })
-                }
-            }
-            // The key: each artist with their count at the month read, most first; a tap plays them.
-            let now = totals.indices.contains(shown) ? totals[shown] : []
-            let order = artists.indices.sorted { (now.indices.contains($0) ? now[$0] : 0) > (now.indices.contains($1) ? now[$1] : 0) }
-            VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: Calendar.current.standaloneMonthSymbols[shown].capitalized)
-                    .font(.headline).foregroundStyle(.white.opacity(0.7))
-                ForEach(order, id: \.self) { a in
-                    Button { onArtist(artists[a]) } label: {
-                        HStack(spacing: 10) {
-                            Circle().fill(colors[a % colors.count]).frame(width: 10)
-                            Text(verbatim: artists[a]).font(.headline).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(verbatim: "\(now.indices.contains(a) ? now[a] : 0)").font(.subheadline.weight(.bold))
-                                .monospacedDigit().contentTransition(.numericText())
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .animation(.snappy, value: shown)
-        }
-        .task {
-            // The lines draw themselves across the year, then the chart is the listener's.
-            if reduceMotion { drawn = totals.count; return }
-            for m in 1...max(1, totals.count) {
-                withAnimation(.easeInOut(duration: 0.55)) { drawn = m }
-                try? await Task.sleep(for: .milliseconds(650))
-                if Task.isCancelled { return }
-            }
-        }
-    }
-}
 #endif

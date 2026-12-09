@@ -45,6 +45,13 @@ struct SettingsView: View {
     @State private var lfEditing = false
     @State private var lfValidating = false
     @State private var lfResult: LastfmValidation?
+    @State private var lbCheck: ListenBrainz.Check?
+    @State private var wrappedPeriod: WrappedPeriod?
+    /// Listens on the account, or still looking: either way no import to offer yet.
+    private var lbHasListens: Bool {
+        if case .listens(let count) = lbCheck { return count > 0 }
+        return lbCheck == nil && !appSettings.listenbrainzUsername.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     enum LastfmValidation: Equatable {
         case ok(username: String, scrobbles: Int?)
@@ -410,80 +417,73 @@ struct SettingsView: View {
     }
 
 
+    /// What comes down the line, then what the player does with it. Scrobbling lives with
+    /// Listening History, the player's looks with Appearance.
     private var playbackSection: some View {
-        Section {
-            Picker("Transcode Quality", selection: $appSettings.streamingQuality) {
-                ForEach(StreamingQuality.allCases, id: \.self) { q in
-                    Text(LocalizedStringKey(q.rawValue)).tag(q)
+        Group {
+            Section {
+                Picker("Transcode Quality", selection: $appSettings.streamingQuality) {
+                    ForEach(StreamingQuality.allCases, id: \.self) { q in
+                        Text(LocalizedStringKey(q.rawValue)).tag(q)
+                    }
                 }
-            }
 
-            Picker("On Cellular", selection: $appSettings.cellularQuality) {
-                Text("Same as Wi-Fi").tag(StreamingQuality?.none)
-                ForEach(StreamingQuality.allCases, id: \.self) { q in
-                    Text(LocalizedStringKey(q.rawValue)).tag(StreamingQuality?.some(q))
+                Picker("On Cellular", selection: $appSettings.cellularQuality) {
+                    Text("Same as Wi-Fi").tag(StreamingQuality?.none)
+                    ForEach(StreamingQuality.allCases, id: \.self) { q in
+                        Text(LocalizedStringKey(q.rawValue)).tag(StreamingQuality?.some(q))
+                    }
                 }
-            }
 
-            // Lossless never converts, so the format only matters below it.
-            Picker("Transcode Format", selection: $appSettings.transcodeFormat) {
-                ForEach(TranscodeFormat.allCases, id: \.self) { f in
-                    Text(verbatim: f.label).tag(f)
+                // Lossless never converts, so the format only matters below it.
+                Picker("Transcode Format", selection: $appSettings.transcodeFormat) {
+                    ForEach(TranscodeFormat.allCases, id: \.self) { f in
+                        Text(verbatim: f.label).tag(f)
+                    }
                 }
-            }
-
-            Toggle("Scrobble", isOn: $appSettings.scrobbleEnabled)
-
-            if appSettings.scrobbleEnabled {
-                // A choice, where there used to be a line of text: the share was displayed
-                // but could not be changed, and songs were scrobbled after 30 seconds
-                // whatever it said. It is measured on the playback position now, so a
-                // pause does not count as listening.
-                Picker("Scrobble After", selection: $appSettings.scrobbleThreshold) {
-                    Text("50%").tag(0.5)
-                    Text("75%").tag(0.75)
-                    Text("90%").tag(0.9)
-                }
-            }
-
-            Toggle("ReplayGain", isOn: $appSettings.replayGain)
-
-            // No Gapless switch: with Crossfade off the player lines the next song up
-            // behind the current one.
-            Toggle("Crossfade", isOn: Binding(
-                get: { appSettings.crossfadeSeconds > 0 },
-                set: { appSettings.crossfadeSeconds = $0 ? 6 : 0 }
-            ))
-            if appSettings.crossfadeSeconds > 0 {
-                // One-second steps from 1 to 12, as the system's own music app.
-                HStack(spacing: 12) {
-                    Slider(value: $appSettings.crossfadeSeconds, in: 1...12, step: 1)
-                        .tint(accentColor)
-                    Text("\(Int(appSettings.crossfadeSeconds)) s")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 36, alignment: .trailing)
-                }
-            }
-
-            Toggle("Landscape Clock", isOn: $appSettings.landscapeClockEnabled)
-            if #available(iOS 26.1, *), !BottomChrome.isPad {
-                Toggle("Compact Player (Beta)", isOn: $appSettings.compactMiniPlayer)
-                if appSettings.compactMiniPlayer {
-                    Toggle("Classic Until Scrolling", isOn: $appSettings.compactUntilScroll)
-                    Toggle("Larger Compact Player", isOn: $appSettings.compactLarge)
-                }
-            }
-
-        } header: {
-            Text("Playback")
-        } footer: {
-            VStack(alignment: .leading, spacing: 6) {
+            } header: {
+                Text("Streaming")
+            } footer: {
                 if appSettings.streamingQuality == .lossless {
                     Text("Streams original files (FLAC/ALAC). Uses more data. Incompatible formats (OGG/Opus) are auto-transcoded.")
                 } else {
                     Text("Lossless files will be transcoded to MP3 at \(appSettings.streamingQuality.bitRate ?? 320) kbps. Incompatible formats (OGG/Opus) are auto-transcoded.")
                 }
+            }
+
+            Section {
+                Toggle("ReplayGain", isOn: $appSettings.replayGain)
+
+                // No Gapless switch: with Crossfade off the player lines the next song up
+                // behind the current one.
+                Toggle("Crossfade", isOn: Binding(
+                    get: { appSettings.crossfadeSeconds > 0 },
+                    set: { appSettings.crossfadeSeconds = $0 ? 6 : 0 }
+                ))
+                if appSettings.crossfadeSeconds > 0 {
+                    // One-second steps from 1 to 12, as the system's own music app.
+                    HStack(spacing: 12) {
+                        Slider(value: $appSettings.crossfadeSeconds, in: 1...12, step: 1)
+                            .tint(accentColor)
+                        Text("\(Int(appSettings.crossfadeSeconds)) s")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 36, alignment: .trailing)
+                    }
+                }
+
+                // Short on both sides, or the row broke onto two lines.
+                Picker("Lock Screen", selection: $appSettings.lockScreenSkip) {
+                    Text("Previous / Next").tag(false)
+                    Text(verbatim: "± 15 s").tag(true)
+                }
+                .onChange(of: appSettings.lockScreenSkip) {
+                    appSettings.save()
+                    AudioPlayer.shared.applyLockScreenButtons()
+                }
+            } header: {
+                Text("Playback")
+            } footer: {
                 if appSettings.replayGain {
                     Text("ReplayGain turns loud tracks down to a common level, using the tags on your server. Quiet tracks are not boosted.")
                 }
@@ -505,6 +505,23 @@ struct SettingsView: View {
     /// the rows of this list.
     private var listeningHistorySection: some View {
         Section {
+            Toggle("Scrobble", isOn: $appSettings.scrobbleEnabled)
+            if appSettings.scrobbleEnabled {
+                // A choice, where there used to be a line of text: the share was displayed
+                // but could not be changed, and songs were scrobbled after 30 seconds
+                // whatever it said. It is measured on the playback position now, so a
+                // pause does not count as listening.
+                Picker("Scrobble After", selection: $appSettings.scrobbleThreshold) {
+                    Text("50%").tag(0.5)
+                    Text("75%").tag(0.75)
+                    Text("90%").tag(0.9)
+                }
+            }
+            auraNavigationLink {
+                WrappedView(statsMode: true)
+            } label: {
+                Label("Listening Stats", systemImage: "chart.bar.fill")
+            }
             auraNavigationLink {
                 Form { lastfmSection }
                     .navigationTitle("Last.fm")
@@ -627,14 +644,40 @@ struct SettingsView: View {
             TextField("Username", text: $appSettings.listenbrainzUsername)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-            Link(destination: WrappedView.listenbrainzImport) {
-                Label("Import Last.fm History", systemImage: "square.and.arrow.down")
+                // Saved as typed; what the name finds shows under it.
+                .task(id: appSettings.listenbrainzUsername) {
+                    lbCheck = nil
+                    let name = appSettings.listenbrainzUsername.trimmingCharacters(in: .whitespaces)
+                    guard !name.isEmpty else { return }
+                    try? await Task.sleep(for: .milliseconds(700))
+                    guard !Task.isCancelled else { return }
+                    lbCheck = await ListenBrainz.check(name)
+                }
+            switch lbCheck {
+            case .listens(let count) where count > 0:
+                Label("\(count) listens", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+            case .listens:
+                Label("No listens on this account yet", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+            case .missing:
+                Label("No ListenBrainz account with this name", systemImage: "xmark.circle").foregroundStyle(.red)
+            case .offline, nil:
+                EmptyView()
             }
-            .foregroundStyle(accentColor)
+            // Offered only while the account is empty: once it has listens, the import is done.
+            if !lbHasListens {
+                Link(destination: WrappedView.listenbrainzImport) {
+                    Label("Import Last.fm History", systemImage: "square.and.arrow.down")
+                }
+                .foregroundStyle(accentColor)
+            }
         } header: {
             Text("ListenBrainz")
         } footer: {
-            Text("No key needed: your Wrapped reads your ListenBrainz listens when Last.fm isn't connected. Your Last.fm history can be imported on listenbrainz.org.")
+            if lbHasListens {
+                Text("No key needed: your Wrapped reads your ListenBrainz listens when Last.fm isn't connected.")
+            } else {
+                Text("No key needed: your Wrapped reads your ListenBrainz listens when Last.fm isn't connected. Your Last.fm history can be imported on listenbrainz.org.")
+            }
         }
     }
 
@@ -656,11 +699,13 @@ struct SettingsView: View {
     // at the top right through the year's season.
     private var wrappedSection: some View {
         Section {
-            auraNavigationLink {
-                WrappedView()
+            // The story straight away, over Settings: no page pushed in first.
+            Button {
+                wrappedPeriod = WrappedAvailability.defaultYear
             } label: {
                 Label("Open your Wrapped", systemImage: "sparkles")
             }
+            .wrappedStory($wrappedPeriod)
         } header: {
             Text("Wrapped")
         } footer: {
@@ -896,6 +941,15 @@ struct SettingsView: View {
 
             auraNavigationLink("Player Buttons") {
                 PlayerButtonsView()
+            }
+
+            Toggle("Landscape Clock", isOn: $appSettings.landscapeClockEnabled)
+            if #available(iOS 26.1, *), !BottomChrome.isPad {
+                Toggle("Compact Player (Beta)", isOn: $appSettings.compactMiniPlayer)
+                if appSettings.compactMiniPlayer {
+                    Toggle("Classic Until Scrolling", isOn: $appSettings.compactUntilScroll)
+                    Toggle("Larger Compact Player", isOn: $appSettings.compactLarge)
+                }
             }
 
             AccentColourPicker(accent: $appSettings.appAccentColor,

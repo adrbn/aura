@@ -2,88 +2,48 @@
 import SwiftUI
 import CoreMotion
 
-/// What the story looks up while it plays: the playlists the period's plays came from,
-/// and where the top artists come from. `nil` while looking, empty when there is nothing.
+/// What the story looks up while it plays: the least known of the artists the listener
+/// played most, by their fans on Deezer. `nil` while looking.
 @Observable @MainActor
 final class WrappedExtras {
-    struct PlaylistPlays: Identifiable { let id: String; let name: String; let plays: Int; let songId: String? }
-    struct Country: Identifiable { var id: String { code }; let code: String; let artists: [String] }
+    struct Confidential { let name: String; let fans: Int; let plays: Int; let picture: URL? }
 
-    var playlists: [PlaylistPlays]?
-    var countries: [Country]?
+    /// Looked up and none found: the slide is stepped over.
+    var confidentialDone = false
+    var confidential: Confidential?
 
     func load(stats: ListeningStats) async {
-        let plays = PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString).filter { stats.period.contains($0.playedAt) }
-        var count: [String: Int] = [:]
-        for p in plays { count[p.songId, default: 0] += 1 }
-        async let lists: Void = loadPlaylists(count: count)
-        async let places: Void = loadCountries(artists: stats.topArtists.prefix(10).map(\.name))
-        _ = await (lists, places)
-    }
-
-    /// Each playlist scored by the plays of its songs this period: the ones you lived in.
-    private func loadPlaylists(count: [String: Int]) async {
-        guard let server = ServerManager.shared.currentServer,
-              let all = try? await SubsonicClient.shared.getPlaylists(server: server) else { playlists = []; return }
-        // ponytail: 40 most recently changed, one request each; enough for a top three.
-        let recent = all.sorted { ($0.changed ?? "") > ($1.changed ?? "") }.prefix(40)
-        var scored: [PlaylistPlays] = []
-        for list in recent {
-            guard let full = try? await SubsonicClient.shared.getPlaylist(server: server, id: list.id) else { continue }
-            let songs = full.entry ?? []
-            let total = songs.reduce(0) { $0 + (count[$1.id] ?? 0) }
-            let top = songs.max { (count[$0.id] ?? 0) < (count[$1.id] ?? 0) }?.id
-            if total >= 5 { scored.append(.init(id: list.id, name: list.name, plays: total, songId: top)) }
-        }
-        playlists = Array(scored.sorted { $0.plays > $1.plays }.prefix(3))
-    }
-
-    /// MusicBrainz asks for a second between calls; the phone keeps each answer.
-    private func loadCountries(artists: [String]) async {
-        var byCode: [String: [String]] = [:]
-        for name in artists {
-            let cached = UserDefaults.standard.string(forKey: "mbCountry." + name.lowercased()) != nil
-            if let code = await MusicBrainzService.shared.artistCountry(name: name),
-               code.count == 2, !code.hasPrefix("X") {
-                byCode[code, default: []].append(name)
+        // Not the number one: this slide comes first and would give them away.
+        let candidates = stats.topArtists.prefix(15).dropFirst().filter { $0.plays >= 5 }
+        var found: [Confidential] = []
+        await withTaskGroup(of: Confidential?.self) { group in
+            for artist in candidates {
+                group.addTask { await Self.deezer(artist.name).map { Confidential(name: artist.name, fans: $0.fans, plays: artist.plays, picture: $0.picture) } }
             }
-            if !cached { try? await Task.sleep(for: .milliseconds(1100)) }
+            for await c in group { if let c { found.append(c) } }
         }
-        countries = byCode.map { Country(code: $0.key, artists: $0.value) }
-            .sorted { $0.artists.count > $1.artists.count }
+        // The least followed, and only when it is a real secret next to the rest.
+        if let least = found.min(by: { $0.fans < $1.fans }), let most = found.max(by: { $0.fans < $1.fans }),
+           found.count >= 3, least.fans * 10 <= most.fans {
+            confidential = least
+        }
+        confidentialDone = true
     }
 
-    static func flag(_ code: String) -> String {
-        String(String.UnicodeScalarView(code.uppercased().unicodeScalars.compactMap { UnicodeScalar(127397 + $0.value) }))
+    private struct DeezerSearch: Decodable {
+        struct Artist: Decodable { let name: String; let nb_fan: Int?; let picture_xl: String? }
+        let data: [Artist]?
     }
-}
 
-/// Where the top artists come from, one line per country with its flag.
-struct PassportView: View {
-    let countries: [WrappedExtras.Country]
-    var onPick: (WrappedExtras.Country) -> Void = { _ in }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(Array(countries.prefix(6).enumerated()), id: \.element.id) { i, c in
-                HStack(alignment: .top, spacing: 14) {
-                    Text(verbatim: WrappedExtras.flag(c.code)).font(.system(size: 40))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: Locale.current.localizedString(forRegionCode: c.code) ?? c.code)
-                            .font(.title3.weight(.bold))
-                        Text(verbatim: c.artists.formatted(.list(type: .and))).font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.7)).lineLimit(2)
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    onPick(c)
-                }
-                .riseIn(0.3 + Double(i) * 0.25)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    /// Fans of the artist with exactly this name on Deezer.
+    nonisolated private static func deezer(_ name: String) async -> (fans: Int, picture: URL?)? {
+        var parts = URLComponents(string: "https://api.deezer.com/search/artist")!
+        parts.queryItems = [URLQueryItem(name: "q", value: name), URLQueryItem(name: "limit", value: "5")]
+        guard let url = parts.url, let (data, _) = try? await URLSession.shared.data(from: url),
+              let hit = (try? JSONDecoder().decode(DeezerSearch.self, from: data))?.data?
+                .first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }),
+              let fans = hit.nb_fan else { return nil }
+        return (fans, hit.picture_xl.flatMap(URL.init(string:)))
     }
 }
 
@@ -117,6 +77,21 @@ private struct TiltShine: ViewModifier {
     func body(content: Content) -> some View {
         let x = reduceMotion ? 0 : tilt.x, y = reduceMotion ? 0 : tilt.y
         content
+            .overlay {
+                // A thin rainbow film, like a holographic print, sliding the other way.
+                LinearGradient(stops: [.init(color: .clear, location: 0.3),
+                                       .init(color: Color(red: 1, green: 0.44, blue: 0.85), location: 0.39),
+                                       .init(color: Color(red: 0.5, green: 0.9, blue: 1), location: 0.45),
+                                       .init(color: Color(red: 0.66, green: 1, blue: 0.54), location: 0.51),
+                                       .init(color: Color(red: 1, green: 0.88, blue: 0.48), location: 0.57),
+                                       .init(color: .clear, location: 0.66)],
+                               startPoint: UnitPoint(x: -0.8 - x * 0.9, y: -0.8 - y * 0.9),
+                               endPoint: UnitPoint(x: 1.8 - x * 0.9, y: 1.8 - y * 0.9))
+                    .blendMode(.colorDodge)
+                    .opacity(0.2)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                    .allowsHitTesting(false)
+            }
             .overlay {
                 // A soft band of light that crosses as the phone turns.
                 LinearGradient(stops: [.init(color: .clear, location: 0.3),

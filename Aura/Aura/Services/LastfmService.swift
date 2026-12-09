@@ -423,6 +423,141 @@ enum ListenBrainz {
         )
     }
 
+    // MARK: Listens
+
+    private struct Listens: Decodable {
+        struct Payload: Decodable {
+            struct Listen: Decodable {
+                struct Meta: Decodable {
+                    struct Info: Decodable { let duration_ms: Int?; let duration: Int? }
+                    let artist_name: String
+                    let track_name: String
+                    let release_name: String?
+                    let additional_info: Info?
+                }
+                let listened_at: Int
+                let track_metadata: Meta
+            }
+            let listens: [Listen]
+            let oldest_listen_ts: Int?
+        }
+        let payload: Payload
+    }
+
+    private static var user: String { AppSettings.shared.listenbrainzUsername.trimmingCharacters(in: .whitespaces) }
+
+    /// ListenBrainz, not Last.fm, is where the online Wrapped comes from.
+    static var isSource: Bool { !LastfmService.shared.usesLastfm && !user.isEmpty }
+
+    enum Check: Equatable { case listens(Int), missing, offline }
+
+    /// What an account holds, for Settings to say as the name is typed.
+    static func check(_ user: String) async -> Check {
+        struct Count: Decodable {
+            struct Payload: Decodable { let count: Int }
+            let payload: Payload
+        }
+        do {
+            return .listens(try await get(user, "listen-count", stats: false, as: Count.self)?.payload.count ?? 0)
+        } catch LastfmError.http(let code) where code == 404 {
+            return .missing
+        } catch {
+            return .offline
+        }
+    }
+
+    /// The first year with listens, kept from the last fetch: how far back a Wrapped can go.
+    static var oldestYear: Int? {
+        let year = UserDefaults.standard.integer(forKey: "lb_oldest_year")
+        return year > 0 ? year : nil
+    }
+
+    private static func cacheURL(_ period: WrappedPeriod) -> URL {
+        let name = "lb-\(user.lowercased())-\(period.title)".replacingOccurrences(of: "/", with: "-")
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(name + ".json")
+    }
+
+    /// The listens the last fetch kept for this period, to open on at once.
+    static func cachedPlays(for period: WrappedPeriod) -> [PlayHistory.PlayRecord]? {
+        guard !user.isEmpty, let data = try? Data(contentsOf: cacheURL(period)) else { return nil }
+        return try? JSONDecoder().decode([PlayHistory.PlayRecord].self, from: data)
+    }
+
+    /// Every listen from a year before the period to its end, oldest first, as this phone
+    /// logs its own: matched to the library by title and artist for the id, the length and
+    /// the release year. Fetched whole every time, since an import still running fills in
+    /// old years after the fact, and kept on disk for the next opening.
+    static func fetchPlays(for period: WrappedPeriod) async throws -> [PlayHistory.PlayRecord] {
+        let user = user
+        guard !user.isEmpty else { throw LastfmError.notConfigured }
+        let cal = Calendar.current
+        let start = period.start()
+        let from = Int((cal.date(byAdding: .year, value: -1, to: start) ?? start).timeIntervalSince1970)
+        let isYear = if case .year = period { true } else { false }
+        let end = cal.date(byAdding: isYear ? .year : .month, value: 1, to: start) ?? Date()
+        var maxTs = Int(min(end, Date().addingTimeInterval(60)).timeIntervalSince1970)
+        var listens: [Listens.Payload.Listen] = []
+        var pages = 0
+        while pages < 300 {
+            let page: Listens.Payload?
+            do {
+                page = try await get(user, "listens?count=1000&max_ts=\(maxTs)", stats: false, as: Listens.self)?.payload
+            } catch LastfmError.http(429) {
+                // Thirty calls every ten seconds: wait the window out and ask again.
+                try await Task.sleep(for: .seconds(10))
+                continue
+            }
+            pages += 1
+            guard let page else { break }
+            if let oldest = page.oldest_listen_ts, oldest > 0 {
+                UserDefaults.standard.set(cal.component(.year, from: Date(timeIntervalSince1970: TimeInterval(oldest))),
+                                          forKey: "lb_oldest_year")
+            }
+            listens += page.listens
+            guard let last = page.listens.last, last.listened_at > from else { break }
+            maxTs = last.listened_at
+        }
+        func key(_ title: String, _ artist: String) -> String {
+            "\(title.lowercased())|\(ListeningStats.lead(artist).lowercased())"
+                .replacingOccurrences(of: "’", with: "'")
+        }
+        // "Levels" scrobbled, "Levels (Radio Edit)" in the library: without the brackets
+        // and dashed tails the two meet, and the slide shows its cover and plays it.
+        func bare(_ title: String) -> String {
+            var t = title.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: "", options: .regularExpression)
+            if let dash = t.range(of: " - ") { t = String(t[..<dash.lowerBound]) }
+            return t.trimmingCharacters(in: .whitespaces)
+        }
+        let versions = ["instrumental", "remix", "live", "acoustic", "karaoke", "acapella", "a cappella", " vs"]
+        var library: [String: Song] = [:]
+        var loose: [String: Song] = [:]
+        for song in await LibraryIndex.shared.songs ?? [] {
+            let artist = song.artist ?? ""
+            if library[key(song.title, artist)] == nil { library[key(song.title, artist)] = song }
+            // The plain cut first: an instrumental or a remix only when nothing else has the name.
+            let other = versions.contains { song.title.lowercased().contains($0) }
+            let k = key(bare(song.title), artist)
+            if let held = loose[k], !versions.contains(where: { held.title.lowercased().contains($0) }) || other { continue }
+            loose[k] = song
+        }
+        let plays = listens.filter { $0.listened_at >= from }.reversed().map { listen -> PlayHistory.PlayRecord in
+            let meta = listen.track_metadata
+            let id = key(meta.track_name, meta.artist_name)
+            let song = library[id] ?? loose[key(bare(meta.track_name), meta.artist_name)]
+            // ponytail: 3½ minutes for a song neither the listen nor the library times; a
+            // MusicBrainz length lookup if the minutes ever need to be exact.
+            let seconds = meta.additional_info?.duration_ms.map { $0 / 1000 } ?? meta.additional_info?.duration
+                ?? song?.duration ?? 210
+            return PlayHistory.PlayRecord(songId: song?.id ?? "lb:" + id, title: meta.track_name, artist: meta.artist_name,
+                                          album: meta.release_name ?? song?.album, genre: song?.genre,
+                                          coverArt: song?.coverArt, durationSeconds: seconds,
+                                          playedAt: Date(timeIntervalSince1970: TimeInterval(listen.listened_at)),
+                                          serverId: nil)
+        }
+        try? JSONEncoder().encode(Array(plays)).write(to: cacheURL(period))
+        return Array(plays)
+    }
+
     private static func stats(_ user: String, _ kind: String, _ range: String) async throws -> Stats.Payload? {
         try await get(user, "\(kind)?range=\(range)&count=100", stats: true, as: Stats.self)?.payload
     }

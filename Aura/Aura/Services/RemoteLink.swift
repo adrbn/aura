@@ -201,7 +201,10 @@ final class RemoteLink: NSObject {
         if devices.contains(where: gone) { devices.removeAll(where: gone) }
         // Never under a pending invitation: the browser that sent it carries it, and
         // replacing it left a tapped device connecting for up to the 15 s timeout.
-        if ticks % 6 == 0, connected == nil, controllers.isEmpty, invited == nil, let old = browser {
+        // Only with another Aura around: a new one is found by the running browser anyway,
+        // and each swap risks CFNetwork's teardown race (crash reports from 1.10 and 1.11,
+        // _BrowserCancel and _SocketCallBack), so a lone phone never swaps at all.
+        if ticks % 10 == 0, !devices.isEmpty, connected == nil, controllers.isEmpty, invited == nil, let old = browser {
             // A fresh browser rather than the same one stopped and started: restarting one
             // crashed in CFNetwork, cancelling a search still being torn down.
             old.stopBrowsingForPeers()
@@ -216,11 +219,12 @@ final class RemoteLink: NSObject {
 
     private var lastFound: [String: Date] = [:]
 
-    /// Kept alive a few seconds after being stopped, for the network to finish with it.
+    /// Kept alive half a minute after being stopped, for the network to finish with it: freed
+    /// sooner, its cancel could still land on it.
     private var retired: [NSObject] = []
     private func retire(_ object: NSObject) {
         retired.append(object)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
             self?.retired.removeAll { $0 === object }
         }
     }

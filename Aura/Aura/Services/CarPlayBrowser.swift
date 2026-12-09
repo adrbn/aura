@@ -219,7 +219,7 @@ final class CarPlayBrowser {
             }
             fill(template, with: [CPListSection(items: rows)])
         }
-        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+        push(template)
     }
 
     /// The starred artists, then the starred albums, so a favourite is one tap away.
@@ -245,7 +245,7 @@ final class CarPlayBrowser {
         let template = CPListTemplate(title: String(localized: "Favorites"), sections: [])
         template.emptyViewTitleVariants = [String(localized: "Nothing to play")]
         fill(template, with: sections)
-        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+        push(template)
     }
 
     /// One letter's artists.
@@ -255,7 +255,7 @@ final class CarPlayBrowser {
         let rows = artists.prefix(Self.rowLimit).map { row(LibraryCatalog.item($0), placeholder: "music.mic") }
         let template = CPListTemplate(title: title, sections: [])
         fill(template, with: [CPListSection(items: rows)])
-        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+        push(template)
     }
 
     /// The letter an artist is filed under: the first of their sort name, accents dropped,
@@ -284,7 +284,7 @@ final class CarPlayBrowser {
         let template = CPListTemplate(title: String(localized: "Radio Stations"), sections: [])
         fill(template, with: [CPListSection(items: rows)])
         template.emptyViewTitleVariants = [String(localized: "No radio stations on your server")]
-        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+        push(template)
     }
 
     /// A station plays as a radar preview does, straight from its address, with the server's
@@ -518,7 +518,7 @@ final class CarPlayBrowser {
             }
             fill(template, with: sections)
         }
-        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+        push(template)
     }
 
     /// The page's head: its cover — the favourites' heart where it has none — its name, and
@@ -578,7 +578,7 @@ final class CarPlayBrowser {
         }
         fill(template, with: sections)
         template.emptyViewTitleVariants = [String(localized: "Nothing in the queue")]
-        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+        push(template)
     }
 
     private func playUpcoming(_ song: Song, slot: Int, queued: Bool) {
@@ -622,9 +622,25 @@ final class CarPlayBrowser {
         if controller.templates.contains(where: { $0 === nowPlaying }) {
             controller.pop(to: nowPlaying, animated: true, completion: nil)
         } else {
-            controller.pushTemplate(nowPlaying, animated: true, completion: nil)
+            push(nowPlaying)
         }
     }
+
+    /// CarPlay holds at most five templates, the root's included, and kills the app past
+    /// that (crash reports from 1.10 and 1.11: artist → album → artist … → Now Playing). At
+    /// the limit the new page takes the top one's place instead of going over it.
+    private func push(_ template: CPTemplate) {
+        guard let controller = interfaceController else { return }
+        guard controller.templates.count >= Self.depthLimit else {
+            controller.pushTemplate(template, animated: true, completion: nil)
+            return
+        }
+        controller.popTemplate(animated: false) { _, _ in
+            controller.pushTemplate(template, animated: true, completion: nil)
+        }
+    }
+
+    private static let depthLimit = 5
 
     // MARK: - Rows
 

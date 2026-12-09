@@ -60,7 +60,7 @@ struct TVShelf<Item: Identifiable, Card: View>: View {
     }
 }
 
-/// The links every tab's stack follows: an album, an artist, a playlist, a mix.
+/// The destinations shared by the tabs' navigation stacks.
 extension View {
     func tvDestinations() -> some View {
         navigationDestination(for: Album.self) { TVAlbumView(album: $0) }
@@ -68,6 +68,14 @@ extension View {
             .navigationDestination(for: Playlist.self) { TVPlaylistView(playlist: $0) }
             .navigationDestination(for: Mix.self) { TVMixView(mix: $0) }
             .navigationDestination(for: TVGenre.self) { TVGenreView(genre: $0) }
+            .navigationDestination(for: LibraryFolder.self) { folder in
+                ScrollView {
+                    TVFoldersView(folder: folder)
+                        .padding(.vertical, 40)
+                }
+                .scrollClipDisabled()
+                .navigationTitle(folder.name)
+            }
     }
 }
 

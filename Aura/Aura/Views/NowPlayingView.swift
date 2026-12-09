@@ -2191,6 +2191,15 @@ struct SongActionsRow: View, Equatable {
                     .disabled(player.pitchSemitones >= 6)
                 }
                 .menuActionDismissBehavior(.disabled)
+                // Speed keeps the voice's pitch, for podcasts and audiobooks.
+                Picker(selection: Binding(get: { player.playbackSpeed }, set: { player.playbackSpeed = $0 })) {
+                    ForEach(AudioPlayer.speeds, id: \.self) { speed in
+                        Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                    }
+                } label: {
+                    Label("Speed", systemImage: "gauge.with.dots.needle.67percent")
+                }
+                .pickerStyle(.menu)
                 if SharePlay.shared.isActive {
                     Button { SharePlay.shared.leave() } label: {
                         Label("Leave SharePlay", systemImage: "shareplay.slash")

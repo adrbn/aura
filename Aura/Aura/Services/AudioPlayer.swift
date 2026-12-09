@@ -152,7 +152,10 @@ final class AudioPlayer {
         // A player made again for the same song (a retry, a quality change) starts at 1×:
         // it keeps the pitch still shown instead of dropping it until the next song.
         didSet {
-            if pitchSemitones != 0 { player?.currentItem?.audioTimePitchAlgorithm = .varispeed; player?.defaultRate = pitchRate }
+            if pitchSemitones != 0 || playbackSpeed != 1 {
+                player?.currentItem?.audioTimePitchAlgorithm = pitchAlgorithm
+                player?.defaultRate = playRate
+            }
             #if os(macOS)
             // Each song gets a new player: the output picked in the player bar goes with it.
             if let chosen = oldValue?.audioOutputDeviceUniqueID { macOutputDevice = chosen }
@@ -180,18 +183,42 @@ final class AudioPlayer {
         didSet {
             guard pitchSemitones != oldValue else { return }
             // Controlling another device: the pitch is its player's, sent there.
-            if let remote, !isMirroring { remote(.pitch(pitchSemitones)) } else { applyPitch() }
+            if let remote, !isMirroring { remote(.pitch(pitchSemitones)) } else { applyPitch(reseek: true) }
         }
     }
 
     /// The speed the pitch sets, passed to the Lock Screen and the car so their bar keeps time.
     private var pitchRate: Float { Float(pow(2, Double(pitchSemitones) / 12)) }
 
-    private func applyPitch() {
+    /// Playback speed, for podcasts, audiobooks and practice: unlike the pitch, the voice
+    /// keeps its pitch, and the speed stays from song to song until it is set back to 1×.
+    var playbackSpeed: Float = UserDefaults.standard.object(forKey: "aura_playback_speed") as? Float ?? 1 {
+        didSet {
+            guard playbackSpeed != oldValue else { return }
+            UserDefaults.standard.set(playbackSpeed, forKey: "aura_playback_speed")
+            applyPitch(reseek: true)
+        }
+    }
+    static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 1.75, 2]
+
+    /// Both together: the pitch's speed times the chosen one.
+    private var playRate: Float { pitchRate * playbackSpeed }
+    /// A pitch moves the speed with it (varispeed); a speed alone keeps the voice's pitch.
+    private var pitchAlgorithm: AVAudioTimePitchAlgorithm {
+        pitchSemitones == 0 && playbackSpeed != 1 ? .timeDomain : .varispeed
+    }
+
+    private func applyPitch(reseek: Bool = false) {
         guard let player else { return }
-        if pitchSemitones != 0 { player.currentItem?.audioTimePitchAlgorithm = .varispeed }
-        player.defaultRate = pitchRate
-        if player.rate != 0 { player.rate = pitchRate }
+        let changed = player.currentItem?.audioTimePitchAlgorithm != pitchAlgorithm
+        player.currentItem?.audioTimePitchAlgorithm = pitchAlgorithm
+        player.defaultRate = playRate
+        if player.rate != 0 { player.rate = playRate }
+        // A new algorithm only takes hold once the audio is rendered again: a seek to where
+        // it is does that without a gap worth hearing.
+        if reseek && changed, let item = player.currentItem {
+            item.seek(to: item.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
+        }
         updateNowPlayingInfo()
     }
     private var timeObserver: Any?
@@ -405,6 +432,16 @@ final class AudioPlayer {
     }
     #endif
 
+    /// ⏮ / ⏭ on the Lock Screen and in Control Center, or ⏪15 / ⏩15 when Settings says so.
+    func applyLockScreenButtons() {
+        let center = MPRemoteCommandCenter.shared()
+        let skip = AppSettings.shared.lockScreenSkip
+        center.skipForwardCommand.isEnabled = skip
+        center.skipBackwardCommand.isEnabled = skip
+        center.nextTrackCommand.isEnabled = true
+        center.previousTrackCommand.isEnabled = true
+    }
+
     private func setupRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in self?.play(); return .success }
@@ -437,10 +474,21 @@ final class AudioPlayer {
         //
         // Being able to change song from the Lock Screen is worth more to a music app
         // than a spoken seek, so the skip commands stay off, explicitly.
-        center.skipForwardCommand.isEnabled = false
-        center.skipBackwardCommand.isEnabled = false
-        center.nextTrackCommand.isEnabled = true
-        center.previousTrackCommand.isEnabled = true
+        //
+        // Unless the listener asks for them in Settings (Lock Screen Buttons).
+        center.skipForwardCommand.preferredIntervals = [15]
+        center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipForwardCommand.addTarget { [weak self] _ in
+            guard let self else { return .commandFailed }
+            self.seek(to: min(self.duration, self.currentTime + 15))
+            return .success
+        }
+        center.skipBackwardCommand.addTarget { [weak self] _ in
+            guard let self else { return .commandFailed }
+            self.seek(to: max(0, self.currentTime - 15))
+            return .success
+        }
+        applyLockScreenButtons()
 
         // The Lock Screen's heart (#23). Under test: if the system trades ⏮ for a "…" menu to
         // show it, this goes.
@@ -866,7 +914,7 @@ final class AudioPlayer {
         }
         // Set before the item plays: switched on mid-song, the pitch moved only the speed.
         // At 1× varispeed changes nothing.
-        item.audioTimePitchAlgorithm = .varispeed
+        item.audioTimePitchAlgorithm = pitchAlgorithm
         return item
     }
 
@@ -2183,12 +2231,13 @@ final class AudioPlayer {
         askForReviewIfDue()
         guard AppSettings.shared.scrobbleEnabled,
               let server = ServerManager.shared.currentServer else { return }
+        let playedAt = Date()
         Task {
             do {
                 try await SubsonicClient.shared.scrobble(server: server, id: song.id)
             } catch {
-                // Offline or failed — queued, and sent once the server is back.
-                ScrobbleQueue.shared.enqueue(songId: song.id)
+                // Offline or failed — queued with its moment, and sent once the server is back.
+                ScrobbleQueue.shared.enqueue(songId: song.id, at: playedAt)
             }
         }
     }
@@ -2224,6 +2273,9 @@ final class AudioPlayer {
         guard ServerManager.shared.currentServer?.url.contains("demo.navidrome.org") == false,
               UIApplication.shared.connectedScenes.contains(where: { $0.activationState == .foregroundActive })
         else { return }
+        // A song heard through with the app open is a good moment too: most listeners
+        // never tap the heart, so waiting for it asked almost no one.
+        AudioPlayer.askForRatingAtGoodMoment()
         // The card is a sheet of the main screen, which cannot show one over Now Playing.
         guard !isShowingNowPlaying else { return }
         SupportPrompt.shared.showIfDue()
@@ -2783,8 +2835,9 @@ final class AudioPlayer {
         #if os(iOS) && APPSTORE_BUILD
         let defaults = UserDefaults.standard
         let last = defaults.double(forKey: "reviewPromptDate")
-        guard defaults.integer(forKey: "reviewPromptPlays") >= 20,
-              Date().timeIntervalSince1970 - last > 120 * 86_400,
+        // Ten songs in, then every two months at most; iOS itself shows it three times a year.
+        guard defaults.integer(forKey: "reviewPromptPlays") >= 10,
+              Date().timeIntervalSince1970 - last > 60 * 86_400,
               !SupportPrompt.shared.askedThisLaunch,
               ServerManager.shared.currentServer?.url.contains("demo.navidrome.org") == false,
               let scene = UIApplication.shared.connectedScenes
@@ -4067,10 +4120,10 @@ final class AudioPlayer {
             MPMediaItemPropertyAlbumTitle: song.album ?? String(localized: "Unknown"),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && remote == nil ? Double(pitchRate) : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && remote == nil ? Double(playRate) : 0.0,
             // What the rate returns to after a pause, so a car's progress bar keeps moving
             // on its own between updates instead of waiting for the next one.
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(pitchRate),
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(playRate),
             // Without a media type the system does not reliably classify this as music,
             // which is what decides whether it appears where music is expected. The content
             // identifier gives the item a stable name across processes, so anything that

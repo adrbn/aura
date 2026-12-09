@@ -34,7 +34,9 @@ struct ArtistDetailView: View {
 
     /// Name to display — use fetched artist name, fall back to pre-known name
     private var displayName: String {
-        artist?.name ?? artistName ?? ""
+        // A name handed in from a song can be its whole credit ("A • B"): the lead artist
+        // until the server's own name arrives.
+        artist?.name ?? artistName?.components(separatedBy: " • ").first ?? ""
     }
 
     var body: some View {
@@ -524,6 +526,7 @@ struct ArtistHero: View {
     var onTap: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var logo: UIImage?
 
     /// Whether the page the picture dissolves into is dark. Follows `Color.themeBg`,
     /// which is black under the pure-black theme whatever the system appearance.
@@ -572,12 +575,27 @@ struct ArtistHero: View {
                 .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(name)
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                // Kept from an earlier visit: there from the first frame, not after the name.
+                if let logo = logo ?? ArtistLogo.cached(for: name) {
+                    // The artist's own word mark, in the white the name would be in.
+                    Image(uiImage: logo)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: 280, maxHeight: 88, alignment: .leading)
+                        .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                        .padding(.bottom, 4)
+                        .accessibilityLabel(name)
+                        .transition(.opacity)
+                } else {
+                    Text(name)
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                }
                 // What the reader has of the artist, small under the name: their plays. The
                 // album count said what the grid below says anyway.
                 if let plays {
@@ -606,6 +624,10 @@ struct ArtistHero: View {
             .onTapGesture { onTap?() }
         }
         .frame(height: height + stretch)
+        .task(id: name) {
+            let found = await ArtistLogo.image(for: name)
+            withAnimation(.easeInOut(duration: 0.3)) { logo = found }
+        }
         // Laid out at the resting height, with the stretch growing upward into the space
         // the pull opens above the list — so pulling never pushes the page down.
         .frame(height: height, alignment: .bottom)
@@ -1042,13 +1064,19 @@ enum ArtistGallery {
         let artists: [[String: String?]]?
     }
 
-    static func images(for name: String) async -> [UIImage] {
+    /// TheAudioDB's entry for exactly this name, nil when it has none.
+    static func entry(for name: String) async -> [String: String?]? {
         var parts = URLComponents(string: "https://www.theaudiodb.com/api/v1/json/123/search.php")!
         parts.queryItems = [URLQueryItem(name: "s", value: name)]
         guard let url = parts.url,
               let (data, _) = try? await URLSession.shared.data(from: url),
               let artist = (try? JSONDecoder().decode(Search.self, from: data))?.artists?.first,
-              artist["strArtist"]??.caseInsensitiveCompare(name) == .orderedSame else { return [] }
+              artist["strArtist"]??.caseInsensitiveCompare(name) == .orderedSame else { return nil }
+        return artist
+    }
+
+    static func images(for name: String) async -> [UIImage] {
+        guard let artist = await entry(for: name) else { return [] }
         let urls = ["strArtistThumb", "strArtistFanart", "strArtistFanart2", "strArtistFanart3", "strArtistFanart4"]
             .compactMap { artist[$0] ?? nil }.compactMap(URL.init(string:))
         return await withTaskGroup(of: (Int, UIImage?).self) { group in
@@ -1066,5 +1094,90 @@ enum ArtistGallery {
             for await (i, img) in group { if let img { out.append((i, img)) } }
             return out.sorted { $0.0 < $1.0 }.map(\.1)
         }
+    }
+}
+
+/// An artist's logo — the transparent word mark TheAudioDB keeps for Kodi — shown in place
+/// of the name over their photo. Only for an exact name match, only a logo on a
+/// transparent ground: a logo printed on a box would come out as a white block.
+enum ArtistLogo {
+    /// Names already looked up without a logo this session, so a page opens without asking again.
+    private static let misses = NSCache<NSString, NSNumber>()
+    private static let memory = NSCache<NSString, UIImage>()
+    /// The logo's own PNG on disk: the artwork cache saves JPEG, which drops the
+    /// transparency, and a mark drawn as a template then came back as a white block.
+    private static var folder: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ArtistLogos", isDirectory: true)
+    }
+
+    /// "2": logos kept trimmed of their empty border; the untrimmed ones are fetched again.
+    private static func key(_ name: String) -> String {
+        "adblogo2_" + SHA256.hash(data: Data(name.lowercased().utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The logo already on this phone, without asking the network.
+    static func cached(for name: String) -> UIImage? {
+        guard !name.isEmpty else { return nil }
+        let key = key(name)
+        if let hit = memory.object(forKey: key as NSString) { return hit }
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".png")),
+              let hit = UIImage(data: data) else { return nil }
+        memory.setObject(hit, forKey: key as NSString)
+        return hit
+    }
+
+    static func image(for name: String) async -> UIImage? {
+        guard !name.isEmpty, misses.object(forKey: name as NSString) == nil else { return nil }
+        if let hit = cached(for: name) { return hit }
+        let key = key(name)
+        let file = folder.appendingPathComponent(key + ".png")
+        guard let link = await ArtistGallery.entry(for: name)?["strArtistLogo"] ?? nil,
+              let url = URL(string: link),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let raw = UIImage(data: data), isClear(raw) else {
+            misses.setObject(1, forKey: name as NSString)
+            return nil
+        }
+        let logo = trimmed(raw)
+        memory.setObject(logo, forKey: key as NSString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? (logo.pngData() ?? data).write(to: file)
+        return logo
+    }
+
+    /// The mark without the empty border TheAudioDB's 800 × 310 canvas puts around it:
+    /// centred in that canvas it stood off the left edge and came out small.
+    private static func trimmed(_ image: UIImage) -> UIImage {
+        guard let cg = image.cgImage else { return image }
+        let w = cg.width, h = cg.height
+        var alpha = [UInt8](repeating: 0, count: w * h)
+        guard let ctx = CGContext(data: &alpha, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return image }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var minX = w, minY = h, maxX = -1, maxY = -1
+        for y in 0..<h {
+            for x in 0..<w where alpha[y * w + x] > 16 {
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= minX, maxY >= minY,
+              let cut = cg.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1))
+        else { return image }
+        return UIImage(cgImage: cut, scale: image.scale, orientation: .up)
+    }
+
+    /// Whether most of the logo is see-through, as a word mark on nothing is.
+    private static func isClear(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return false }
+        let w = 48, h = 24
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let solid = stride(from: 3, to: px.count, by: 4).filter { px[$0] > 128 }.count
+        return Double(solid) / Double(w * h) < 0.6
     }
 }

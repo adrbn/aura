@@ -238,6 +238,8 @@ final class AppSettings {
     /// Opt-in: when off, rotating the device while Now Playing is open does nothing.
     /// When on, landscape reveals the full-screen clock/lyrics view.
     var landscapeClockEnabled: Bool = false
+    /// The Lock Screen's side buttons go back and forward 15 seconds instead of changing song.
+    var lockScreenSkip: Bool = false
     /// Beta: the mini player rides in the tab bar (iOS 26.1+), folding in between the
     /// first tab and Search as a list scrolls down, instead of floating above it.
     var compactMiniPlayer: Bool = false
@@ -340,6 +342,7 @@ final class AppSettings {
                 homeSectionOrder = loadedOrder
             }
             landscapeClockEnabled = decoded.landscapeClockEnabled ?? false
+            lockScreenSkip = decoded.lockScreenSkip ?? false
             compactMiniPlayer = decoded.compactMiniPlayer ?? false
             compactUntilScroll = decoded.compactUntilScroll ?? false
             compactLarge = decoded.compactLarge ?? false
@@ -398,6 +401,7 @@ final class AppSettings {
             showPlayCounts: showPlayCounts,
             homeSectionOrder: homeSectionOrder,
             landscapeClockEnabled: landscapeClockEnabled,
+            lockScreenSkip: lockScreenSkip,
             compactMiniPlayer: compactMiniPlayer,
             compactUntilScroll: compactUntilScroll,
             compactLarge: compactLarge,
@@ -495,6 +499,7 @@ struct SettingsData: Codable {
     var showPlayCounts: Bool?
     var homeSectionOrder: [HomeSection]?
     var landscapeClockEnabled: Bool?
+    var lockScreenSkip: Bool?
     var compactMiniPlayer: Bool?
     var compactUntilScroll: Bool?
     var compactLarge: Bool?
@@ -1381,6 +1386,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
     case songs = "Songs"
     case recentlyPlayed = "Recently Played"
     case albums = "Albums"
+    case folders = "Folders"
     case favourites = "Favorite Songs"
     case frequentlyPlayed = "Frequently Played"
     case random = "Random"
@@ -1390,6 +1396,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
     case downloaded = "Downloaded"
     case radar = "Radar"
     case radio = "Radio Stations"
+    case stats = "Listening Stats"
 
     var id: String { rawValue }
 
@@ -1398,6 +1405,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
         case .songs: return "music.note"
         case .recentlyPlayed: return "clock.fill"
         case .albums: return "square.stack.fill"
+        case .folders: return "folder.fill"
         case .favourites: return "heart.fill"
         case .frequentlyPlayed: return "star.fill"
         case .random: return "shuffle"
@@ -1407,6 +1415,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
         case .downloaded: return "arrow.down.circle.fill"
         case .radar: return "dot.radiowaves.left.and.right"
         case .radio: return "radio.fill"
+        case .stats: return "chart.bar.fill"
         }
     }
 

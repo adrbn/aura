@@ -70,8 +70,7 @@ struct OfflineArtist: Identifiable {
 // MARK: - Library, offline
 
 /// The Library tab as online — the big title, the reader's own categories as a list —
-/// keeping the categories that can be answered from this iPhone. Recently and Frequently
-/// Played and the Radar need the server, so they wait for it.
+/// keeping the categories that can be answered from this iPhone.
 struct OfflineLibraryView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(\.appAccentColor) private var accentColor
@@ -86,7 +85,7 @@ struct OfflineLibraryView: View {
         let enabled = appSettings.enabledLibraryCategories
         return enabled.filter { category in
             switch category {
-            case .recentlyPlayed, .frequentlyPlayed, .radar, .radio: return false
+            case .recentlyPlayed, .frequentlyPlayed, .radar, .radio, .folders, .stats: return false
             // Offline, both are the artists of the songs here: one row is enough.
             case .albumArtists: return !enabled.contains(.artists)
             default: return true
@@ -149,7 +148,7 @@ struct OfflineLibraryView: View {
         case .genres: return .genres
         case .artists, .albumArtists: return .artists
         case .downloaded: return .downloads
-        case .recentlyPlayed, .frequentlyPlayed, .radar, .radio: return nil
+        case .recentlyPlayed, .frequentlyPlayed, .radar, .radio, .folders, .stats: return nil
         }
     }
 
