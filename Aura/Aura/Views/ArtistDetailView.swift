@@ -545,6 +545,15 @@ struct ArtistHero: View {
     /// Band at the bottom where the picture fades into the page.
     private static let dissolve: CGFloat = 56
 
+    /// Every word mark gets about the same surface, so a wide block (Avicii) no longer
+    /// outweighs a square script (Martin Garrix); the caps keep the extremes in bounds.
+    private static func logoSize(_ image: UIImage) -> CGSize {
+        let aspect = max(0.2, image.size.width / max(1, image.size.height))
+        let width = (12_500 * aspect).squareRoot(), height = width / aspect
+        let fit = min(1, 260 / width, 104 / height)
+        return CGSize(width: width * fit, height: height * fit)
+    }
+
     var body: some View {
         let height = Self.height
         ZStack(alignment: .bottomLeading) {
@@ -583,7 +592,7 @@ struct ArtistHero: View {
                         .resizable()
                         .scaledToFit()
                         .foregroundStyle(.white)
-                        .frame(maxWidth: 280, maxHeight: 88, alignment: .leading)
+                        .frame(width: Self.logoSize(logo).width, height: Self.logoSize(logo).height)
                         .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
                         .padding(.bottom, 4)
                         .accessibilityLabel(name)
