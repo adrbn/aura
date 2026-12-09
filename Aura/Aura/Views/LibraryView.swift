@@ -64,6 +64,7 @@ struct LibraryView: View {
                 case .songs: SongsListView(title: "Songs", fetchType: .all)
                 case .recentlyPlayed: SongsListView(title: "Recently Played", fetchType: .recentSongs)
                 case .albums: AlbumsGridView()
+                case .folders: folderBrowser()
                 case .favourites: SongsListView(title: "Favorite Songs", fetchType: .starred)
                 case .frequentlyPlayed: SongsListView(title: "Frequently Played", fetchType: .frequentSongs)
                 case .random: SongsListView(title: "Random", fetchType: .random)
@@ -73,6 +74,9 @@ struct LibraryView: View {
                 case .downloaded: DownloadManagerView()
                 case .radar: MixDetailView(mix: RadarService.shared.current?.mix ?? Radar.emptyMix)
                 }
+            }
+            .navigationDestination(for: LibraryFolder.self) { folder in
+                folderBrowser(folder)
             }
             .navigationDestination(for: Album.self) { album in
                 AlbumDetailView(albumId: album.id)
@@ -111,6 +115,28 @@ struct LibraryView: View {
         .onChange(of: player.pendingGenreName) { _, _ in consumePendingGenre() }
         .onChange(of: player.pendingRecentlyPlayedOpen) { _, _ in consumePendingRecentlyPlayed() }
         .onChange(of: player.pendingFrequentlyPlayedOpen) { _, _ in consumePendingFrequentlyPlayed() }
+    }
+
+    private struct FolderScope: Hashable {
+        let serverId: UUID?
+        let musicFolderIds: [Int]
+    }
+
+    private func folderBrowser(_ folder: LibraryFolder? = nil) -> some View {
+        let server = serverManager.currentServer
+        let scope = FolderScope(serverId: server?.id, musicFolderIds: appSettings.selectedMusicFolderIds)
+        return LibraryFoldersView(
+            folder: folder,
+            server: server,
+            selectedMusicFolderIds: scope.musicFolderIds,
+            client: .shared,
+            player: player,
+            accentColor: accentColor
+        )
+        .id(scope)
+        .onChange(of: scope) { _, _ in
+            navPath = NavigationPath([LibraryCategory.folders])
+        }
     }
 
     // MARK: - Pending deep-link consumption

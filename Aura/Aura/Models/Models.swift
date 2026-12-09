@@ -255,6 +255,7 @@ final class AppSettings {
     var radarEnabled: Bool = true
     /// Whether the Library has been given its Radar row once. Remove it, and it stays gone.
     var radarInLibraryOffered: Bool = false
+    private var foldersInLibraryOffered: Bool = false
     /// Lyrics in another language show a translation under each line, made on the device.
     var translateLyrics: Bool = false
     /// The reader's own accent, as sRGB components, used when `appAccentColor` is `.custom`.
@@ -336,6 +337,7 @@ final class AppSettings {
             wrappedShowOnHome = decoded.wrappedShowOnHome ?? false
             radarEnabled = decoded.radarEnabled ?? true
             radarInLibraryOffered = decoded.radarInLibraryOffered ?? false
+            foldersInLibraryOffered = decoded.foldersInLibraryOffered ?? false
             translateLyrics = decoded.translateLyrics ?? false
             crossfadeSeconds = decoded.crossfadeSeconds ?? 0
             customAccentRGB = decoded.customAccentRGB.flatMap { $0.count == 3 ? $0 : nil }
@@ -345,6 +347,14 @@ final class AppSettings {
         if !radarInLibraryOffered {
             if !enabledLibraryCategories.contains(.radar) { enabledLibraryCategories.insert(.radar, at: 0) }
             radarInLibraryOffered = true
+        }
+        if !foldersInLibraryOffered {
+            if !enabledLibraryCategories.contains(.folders) {
+                let index = enabledLibraryCategories.firstIndex(of: .albums).map { $0 + 1 }
+                    ?? enabledLibraryCategories.endIndex
+                enabledLibraryCategories.insert(.folders, at: index)
+            }
+            foldersInLibraryOffered = true
         }
     }
 
@@ -388,6 +398,7 @@ final class AppSettings {
             wrappedShowOnHome: wrappedShowOnHome,
             radarEnabled: radarEnabled,
             radarInLibraryOffered: radarInLibraryOffered,
+            foldersInLibraryOffered: foldersInLibraryOffered,
             translateLyrics: translateLyrics,
             customAccentRGB: customAccentRGB,
             crossfadeSeconds: crossfadeSeconds,
@@ -481,6 +492,7 @@ struct SettingsData: Codable {
     var wrappedShowOnHome: Bool?
     var radarEnabled: Bool?
     var radarInLibraryOffered: Bool?
+    var foldersInLibraryOffered: Bool?
     var translateLyrics: Bool?
     var customAccentRGB: [Double]?
     var crossfadeSeconds: Double?
@@ -1270,6 +1282,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
     case songs = "Songs"
     case recentlyPlayed = "Recently Played"
     case albums = "Albums"
+    case folders = "Folders"
     case favourites = "Favorite Songs"
     case frequentlyPlayed = "Frequently Played"
     case random = "Random"
@@ -1286,6 +1299,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
         case .songs: return "music.note"
         case .recentlyPlayed: return "clock.fill"
         case .albums: return "square.stack.fill"
+        case .folders: return "folder.fill"
         case .favourites: return "heart.fill"
         case .frequentlyPlayed: return "star.fill"
         case .random: return "shuffle"
@@ -1298,7 +1312,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
     }
 
     static var defaultEnabled: [LibraryCategory] {
-        [.radar, .songs, .recentlyPlayed, .albums, .favourites, .frequentlyPlayed, .random]
+        [.radar, .songs, .recentlyPlayed, .albums, .folders, .favourites, .frequentlyPlayed, .random]
     }
 }
 

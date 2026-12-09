@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// The library, as on the iPhone: albums, artists, songs, genres and playlists, each with
-/// its own orders and filters in the menu beside the sections.
+/// The library, as on the iPhone, with orders and filters beside the sections that use them.
 struct TVLibraryView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case albums, artists, songs, genres, playlists
+        case albums, artists, songs, genres, playlists, folders
         var id: Self { self }
         var title: LocalizedStringKey {
             switch self {
@@ -13,6 +12,7 @@ struct TVLibraryView: View {
             case .songs: "Songs"
             case .genres: "Genres"
             case .playlists: "Playlists"
+            case .folders: "Folders"
             }
         }
     }
@@ -50,7 +50,7 @@ struct TVLibraryView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(maxWidth: 1100)
-                    if section != .playlists && section != .genres { options }
+                    if section == .albums || section == .artists || section == .songs { options }
                 }
                 content
                 if isEmpty { TVStatus(loading: loading) }
@@ -127,6 +127,8 @@ struct TVLibraryView: View {
             .padding(.horizontal, 80)
         case .playlists:
             LazyVGrid(columns: columns, spacing: 60) { ForEach(playlists) { TVPlaylistLink(playlist: $0) } }
+        case .folders:
+            TVFoldersView()
         }
     }
 
@@ -155,6 +157,7 @@ struct TVLibraryView: View {
         case .songs: songs.isEmpty
         case .genres: genres.isEmpty
         case .playlists: playlists.isEmpty
+        case .folders: false
         }
     }
 
@@ -204,6 +207,8 @@ struct TVLibraryView: View {
         case .playlists:
             guard playlists.isEmpty else { return }
             playlists = (try? await client.getPlaylists(server: server)) ?? []
+        case .folders:
+            break
         }
     }
 

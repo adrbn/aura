@@ -46,6 +46,8 @@ struct MacOfflineView: View {
             })
         case .favorites:
             MacOfflineSongs(title: section.label, songs: library.favourites, source: .favorites)
+        case .folders:
+            ContentUnavailableView("Not available offline", systemImage: "folder")
         case .home:
             MacOfflineSongs(title: section.label, songs: library.songs, source: .songs)
         default:

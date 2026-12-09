@@ -31,7 +31,8 @@ actor SubsonicClient {
         let hash = Insecure.MD5.hash(data: data)
         let token = hash.map { String(format: "%02hhx", $0) }.joined()
         let user = server.username.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? server.username
-        return "u=\(user)&t=\(token)&s=\(salt)&v=1.16.1&c=\(Self.clientName)&f=json"
+        let client = Self.clientName.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? Self.clientName
+        return "u=\(user)&t=\(token)&s=\(salt)&v=1.16.1&c=\(client)&f=json"
     }
 
     /// The name the server records each request under. The Mac's is its own, so a queue
@@ -149,7 +150,7 @@ actor SubsonicClient {
         return try decodeSubsonic(data: data, key: "playlist", as: Playlist.self)
     }
 
-    func search3(server: ServerConfig, query: String, artistCount: Int = 5, albumCount: Int = 10, songCount: Int = 20, songOffset: Int = 0) async throws -> SearchResult3 {
+    func search3(server: ServerConfig, query: String, artistCount: Int = 5, albumCount: Int = 10, songCount: Int = 20, songOffset: Int = 0, musicFolderIds: [Int]? = nil) async throws -> SearchResult3 {
         var params: [String: String] = [
             "query": query,
             "artistCount": String(artistCount),
@@ -157,7 +158,8 @@ actor SubsonicClient {
             "songCount": String(songCount)
         ]
         if songOffset > 0 { params["songOffset"] = String(songOffset) }
-        guard let url = buildURL(server: server, endpoint: "search3", params: params, musicFolderIds: AppSettings.shared.selectedMusicFolderIds) else { throw SubsonicClientError.invalidURL }
+        let folders = musicFolderIds ?? AppSettings.shared.selectedMusicFolderIds
+        guard let url = buildURL(server: server, endpoint: "search3", params: params, musicFolderIds: folders) else { throw SubsonicClientError.invalidURL }
 
         let data = try await fetchData(from: url)
         return try decodeSubsonic(data: data, key: "searchResult3", as: SearchResult3.self)
@@ -462,12 +464,117 @@ actor SubsonicClient {
     }
 
     func getMusicFolders(server: ServerConfig) async throws -> [MusicFolder] {
+        let data = try await fetchMusicFolders(server: server)
+        let wrapper = try decodeSubsonic(data: data, key: "musicFolders", as: MusicFoldersContainer.self)
+        return wrapper.musicFolder ?? []
+    }
+
+    private func fetchMusicFolders(server: ServerConfig) async throws -> Data {
         guard let url = buildURL(server: server, endpoint: "getMusicFolders") else {
             throw SubsonicClientError.invalidURL
         }
-        let data = try await fetchData(from: url)
+        return try await fetchData(from: url)
+    }
+
+    func getLibraryFolderContents(server: ServerConfig, folder: LibraryFolder? = nil,
+                                  selectedMusicFolderIds: [Int]) async throws -> LibraryFolderContents {
+        guard let folder else {
+            return try await getLibraryFolderRoots(server: server, selectedIDs: selectedMusicFolderIds)
+        }
+        switch folder.id {
+        case .source(let id, usesSongPaths: true):
+            return try await getLibraryFolderTree(server: server, sourceID: id)
+        case .source(let id, usesSongPaths: false):
+            guard let url = buildURL(server: server, endpoint: "getIndexes", musicFolderIds: [id]) else {
+                throw SubsonicClientError.invalidURL
+            }
+            let data = try await fetchData(from: url)
+            let indexes = try decodeSubsonic(data: data, key: "indexes", as: FolderIndexes.self)
+            let directories = (indexes.shortcut ?? []) + (indexes.index?.flatMap(\.artist) ?? [])
+            return folderContents(directories: directories, children: indexes.child ?? [])
+        case .directory(let id):
+            guard let url = buildURL(server: server, endpoint: "getMusicDirectory", params: ["id": id]) else {
+                throw SubsonicClientError.invalidURL
+            }
+            let data = try await fetchData(from: url)
+            let directory = try decodeSubsonic(data: data, key: "directory", as: FolderDirectory.self)
+            return folderContents(children: directory.child ?? [])
+        case .path:
+            guard let contents = folder.cachedContents else { throw SubsonicClientError.decodingError }
+            return contents
+        }
+    }
+
+    private func getLibraryFolderRoots(server: ServerConfig, selectedIDs: [Int]) async throws -> LibraryFolderContents {
+        let data = try await fetchMusicFolders(server: server)
         let wrapper = try decodeSubsonic(data: data, key: "musicFolders", as: MusicFoldersContainer.self)
-        return wrapper.musicFolder ?? []
+        let envelope = try? JSONDecoder().decode(SubsonicResponse<EmptyContent>.self, from: data)
+        let usesSongPaths = envelope?.subsonicResponse.type?.lowercased() == "navidrome"
+        let selected = Set(selectedIDs)
+        let folders = (wrapper.musicFolder ?? [])
+            .filter { selected.isEmpty || selected.contains($0.id) }
+            .map { LibraryFolder(id: .source($0.id, usesSongPaths: usesSongPaths),
+                                 name: $0.name ?? String(localized: "Music Folder")) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return LibraryFolderContents(folders: folders, songs: [])
+    }
+
+    private func getLibraryFolderTree(server: ServerConfig, sourceID: Int) async throws -> LibraryFolderContents {
+        let pageSize = 500
+        var offset = 0
+        var tree = LibraryFolderTree()
+        var seen = Set<String>()
+        while true {
+            try Task.checkCancellation()
+            let result = try await search3(server: server, query: "", artistCount: 0, albumCount: 0,
+                                           songCount: pageSize, songOffset: offset, musicFolderIds: [sourceID])
+            let songs = result.song ?? []
+            let unique = songs.filter { seen.insert($0.id).inserted }
+            for song in unique { try tree.insert(song) }
+            if songs.count < pageSize { break }
+            guard !unique.isEmpty else { throw SubsonicClientError.serverError }
+            offset += songs.count
+        }
+        return tree.contents(sourceID: sourceID)
+    }
+
+    private func folderContents(directories: [IndexedFolder] = [], children: [Song]) -> LibraryFolderContents {
+        let entries = directories + children.filter { $0.isDir == true }.map { IndexedFolder(id: $0.id, name: $0.title) }
+        var seen = Set<String>()
+        let folders = entries.filter { seen.insert($0.id).inserted }
+            .map { LibraryFolder(id: .directory($0.id), name: $0.name) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let songs = children.filter { $0.isDir != true && seen.insert($0.id).inserted }
+        return LibraryFolderContents(folders: folders, songs: songs)
+    }
+
+    private struct IndexedFolder: Decodable {
+        let id: String
+        let name: String
+    }
+
+    private struct FolderIndexes: Decodable {
+        struct Index: Decodable {
+            let artist: [IndexedFolder]
+
+            private enum CodingKeys: CodingKey { case artist }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                do {
+                    artist = try container.decodeIfPresent([IndexedFolder].self, forKey: .artist) ?? []
+                } catch DecodingError.typeMismatch {
+                    artist = [try container.decode(IndexedFolder.self, forKey: .artist)]
+                }
+            }
+        }
+        let shortcut: [IndexedFolder]?
+        let index: [Index]?
+        let child: [Song]?
+    }
+
+    private struct FolderDirectory: Decodable {
+        let child: [Song]?
     }
 
     func updatePlaylist(server: ServerConfig, id: String, name: String? = nil, comment: String? = nil, isPublic: Bool? = nil) async throws {
