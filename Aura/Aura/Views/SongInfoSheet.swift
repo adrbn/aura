@@ -64,8 +64,11 @@ struct SongFileSections: View {
         let format: String
         if suffix == "ogg" || suffix == "opus" || suffix == "wma" {
             format = String(localized: "MP3 (Auto-transcoded from \(suffix.uppercased()))")
+                .replacingOccurrences(of: "MP3", with: TranscodeFormat.current.label)
         } else if let br = settings.effectiveStreamingQuality.bitRate, suffix == "flac" || suffix == "alac" {
+            // The catalogue's sentences name MP3; the server converts to the chosen format.
             format = String(localized: "MP3 \(br) kbps (Transcoded from \(suffix.uppercased()))")
+                .replacingOccurrences(of: "MP3", with: TranscodeFormat.current.label)
         } else {
             format = String(localized: "\(suffix.uppercased()) (Original)")
         }

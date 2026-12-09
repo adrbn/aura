@@ -201,13 +201,10 @@ final class ServerManager {
                         // the task id, never changes). Ask those views to try once more.
                         ArtworkRetry.shared.requestRetry()
                     }
-                    if self.wasAutoOffline && AppSettings.shared.offlineMode {
-                        // Offline mode was enabled automatically — leave it automatically
-                        // too. Manual offline (user toggle) is never overridden.
-                        self.goBackOnline(manual: false)
-                        ToastManager.shared.show(String(localized: "Back online"), icon: "wifi")
-                        AppLogger.shared.log("🟢 Server back online — auto-resumed online mode")
-                    }
+                    // An offline mode the app chose no longer lifts while the app is in use: the
+                    // switch rebuilds every tab, and it threw the reader out of the playlist they
+                    // were scrolling, back to the top. The offline bar offers Go Online at once,
+                    // and the next opening of the app goes back online by itself.
                     ScrobbleQueue.shared.flush()
                     StarQueue.shared.flush()
                     PlaylistEditQueue.shared.flush()
@@ -216,6 +213,7 @@ final class ServerManager {
                     // Server reachable again — restart downloads that were parked
                     // for lack of network (never user-paused ones).
                     if !AppSettings.shared.offlineMode {
+                        DownloadManager.shared.repairCutDownloads()
                         DownloadManager.shared.resumeNetworkPausedDownloads()
                     }
                 } else {

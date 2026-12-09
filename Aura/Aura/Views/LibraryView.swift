@@ -40,10 +40,12 @@ struct LibraryView: View {
                     .contextMenu {
                         Button("Hide", systemImage: "eye.slash") { hiddenWrappedSeason = season.title }
                     }
+                    // Before the row's own settings, as the rows below have it: after them,
+                    // the clear background no longer reached the List, which painted it black.
+                    .scrollEnter()
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 12, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .scrollEnter()
                 }
 
                 // A menu of destinations, so it reads as one card rather than a run of
@@ -86,7 +88,7 @@ struct LibraryView: View {
                 case .recentlyPlayed: SongsListView(title: "Recently Played", fetchType: .recentSongs)
                 case .albums: AlbumsGridView()
                 case .favourites: SongsListView(title: "Favorite Songs", fetchType: .starred)
-                case .frequentlyPlayed: SongsListView(title: "Frequently Played", fetchType: .frequentSongs)
+                case .frequentlyPlayed: FrequentlyPlayedView()
                 case .random: SongsListView(title: "Random", fetchType: .random)
                 case .genres: GenresListView()
                 case .artists: ArtistsFullListView()
@@ -677,7 +679,12 @@ struct ArtistsFullListView: View {
                 List(filteredArtists) { artist in
                     NavigationLink(value: artist) {
                         HStack(spacing: 12) {
-                            CoverArtImage(coverArt: artist.coverArt, size: 44 * Pad.scale, cornerRadius: 22 * Pad.scale)
+                            // As the artist page: the server's picture, else the artist's own
+                            // image address. The cover id alone left many rows on a placeholder.
+                            ArtistImageView(coverArt: artist.coverArt,
+                                            artistImageURL: artist.artistImageUrl.flatMap(URL.init(string:)),
+                                            size: 44 * Pad.scale)
+                                .allowsHitTesting(false)  // the row opens the artist, not the picture
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(artist.name).font(.subheadline.weight(.medium))
                                 HStack(spacing: 4) {
@@ -850,5 +857,29 @@ private struct WrappedLibraryRow: View {
                 }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Frequently Played as albums by default, so one album heard through is one cover rather
+/// than a screen of its songs (issue 46); the songs stay a tap away in the toolbar.
+private struct FrequentlyPlayedView: View {
+    @AppStorage("aura_frequent_as_albums") private var asAlbums = true
+
+    var body: some View {
+        Group {
+            if asAlbums {
+                AlbumsFullListView(title: "Frequently Played", listType: "frequent")
+            } else {
+                SongsListView(title: "Frequently Played", fetchType: .frequentSongs)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { asAlbums.toggle() } label: {
+                    Image(systemName: asAlbums ? "music.note.list" : "square.grid.2x2")
+                }
+                .accessibilityLabel(Text(LocalizedStringKey(asAlbums ? "Songs" : "Albums")))
+            }
+        }
     }
 }

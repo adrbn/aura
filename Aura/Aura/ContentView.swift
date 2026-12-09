@@ -58,6 +58,23 @@ struct ContentView: View {
     /// value read once then kept the phone's gap until something else redrew the bars.
     @State private var tabBarBeside = false
 
+    /// Compact Player (beta): the mini player rides in the tab bar instead of floating
+    /// over the tabs, and what floats clears it as well as the bar.
+    private var compactMini: Bool {
+        if #available(iOS 26.1, *) { return appSettings.compactMiniPlayer && !BottomChrome.isPad }
+        return false
+    }
+    private var hasMini: Bool { audioPlayer.hasQueue || RemoteLink.shared.connected != nil }
+    private var floatingMini: Bool { hasMini && !compactMini }
+    /// Something sits at the foot for the rest to stack on: the floating mini player, or
+    /// the room the tab bar's compact player takes.
+    private var stacked: Bool { hasMini }
+    /// From the foot of the safe area to the compact player's top above the bar, so what
+    /// floats stays ten points above it.
+    private var compactRoom: CGFloat {
+        tabBarGap + (appSettings.compactUntilScroll ? 68 : 48)
+    }
+
     /// A tap on the tab already open sets it again: on Search that empties the field, as
     /// the other tabs go back to their first page.
     private var tabSelection: Binding<Int> {
@@ -82,6 +99,8 @@ struct ContentView: View {
                 }
             }
             .tint(appSettings.activeTheme.accentColor)
+            .compactMiniPlayer(hasMini && compactMini)
+            .onChange(of: hasMini && compactMini, initial: true) { _, on in BottomChrome.shared.compact = on }
             // Eased, with a little give, so lists ride up and down with the cards instead of jumping.
             .onChange(of: fetchCardInset, initial: true) { _, inset in
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { BottomChrome.shared.cardInset = inset }
@@ -105,26 +124,36 @@ struct ContentView: View {
                 if DownloadManager.shared.isDownloading {
                     DownloadIndicatorView()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { downloadIndicatorHeight = $0 }
-                        .padding(.bottom, audioPlayer.hasQueue ? 10 : tabBarGap - 8)
+                        .padding(.bottom, stacked ? 10 : tabBarGap - 8)
                         .onTapGesture { showDownloadManager = true }
+                        .hidesWhenFolded(hasMini && compactMini)
                 }
                 #else
-                FetchProgressBanner(bottomGap: audioPlayer.hasQueue ? 10 : tabBarGap, height: $fetchCardHeight,
+                FetchProgressBanner(bottomGap: stacked ? 10 : tabBarGap, height: $fetchCardHeight,
                                     openDownloads: { showDownloadManager = true })
                     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: ReleaseFetcher.shared.fetches.map(\.id))
+                    .hidesWhenFolded(hasMini && compactMini)
                 #endif
 
                 // Measured in a stack, which is zero tall once the row has gone.
                 VStack(spacing: 0) { PlayingElsewhereRow() }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { elsewhereHeight = $0 }
-                    .padding(.bottom, audioPlayer.hasQueue || RemoteLink.shared.connected != nil ? 0 : tabBarGap)
+                    .padding(.bottom, stacked ? 0 : tabBarGap)
                     .animation(.smooth(duration: 0.35), value: RemoteLink.shared.playingElsewhere?.playing)
+                    .hidesWhenFolded(hasMini && compactMini)
 
                 // Above the fetch card, which a stack otherwise draws on top while it leaves.
-                if audioPlayer.hasQueue || RemoteLink.shared.connected != nil {
+                if floatingMini {
                     MiniPlayerView()
                         .padding(.bottom, tabBarGap)
                         .zIndex(1)
+                } else if hasMini {
+                    Color.clear.frame(height: compactRoom)
+                        // Classic Until Scrolling: the classic one over the open bar. It reads the
+                        // fold on its own, so the bar folding never redraws this view and the tabs.
+                        .overlay(alignment: .bottom) {
+                            if appSettings.compactUntilScroll { ClassicOverOpenBar().padding(.bottom, tabBarGap) }
+                        }
                 }
             }
             // The keyboard doesn't carry them up over what's being typed for: they stay put
@@ -227,6 +256,8 @@ struct ContentView: View {
                 }
             }
             .tint(appSettings.activeTheme.accentColor)
+            .compactMiniPlayer(hasMini && compactMini)
+            .onChange(of: hasMini && compactMini, initial: true) { _, on in BottomChrome.shared.compact = on }
 
             VStack(spacing: 0) {
                 Spacer()
@@ -237,9 +268,16 @@ struct ContentView: View {
                         .padding(.bottom, 10)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                if audioPlayer.hasQueue || RemoteLink.shared.connected != nil {
+                if floatingMini {
                     MiniPlayerView()
                         .padding(.bottom, tabBarGap)
+                } else if hasMini {
+                    Color.clear.frame(height: compactRoom)
+                        // Classic Until Scrolling: the classic one over the open bar. It reads the
+                        // fold on its own, so the bar folding never redraws this view and the tabs.
+                        .overlay(alignment: .bottom) {
+                            if appSettings.compactUntilScroll { ClassicOverOpenBar().padding(.bottom, tabBarGap) }
+                        }
                 }
             }
             .ignoresSafeArea(.keyboard)
@@ -503,9 +541,9 @@ struct DownloadIndicatorView: View {
             .padding(.vertical, 12)
             .contentShape(Rectangle())
             .foregroundStyle(.primary)
-            .auraGlass(in: RoundedRectangle(cornerRadius: 22))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .padding(.horizontal, 16)
+            .auraGlass(in: RoundedRectangle(cornerRadius: BottomChrome.shared.pillRadius))
+            .clipShape(RoundedRectangle(cornerRadius: BottomChrome.shared.pillRadius))
+            .padding(.horizontal, BottomChrome.shared.pillSide)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(.easeInOut, value: dm.isDownloading)
         }

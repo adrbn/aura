@@ -48,7 +48,9 @@ struct MacHomeView: View {
     // MARK: Greeting
 
     private var greeting: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        // Room for the display face's descenders (the p of "après-midi"), which the
+        // baseline nudge pushes down onto the stats line.
+        VStack(alignment: .leading, spacing: 10) {
             // The phone's title setting: a custom title replaces the greeting, None drops it,
             // and only Server names the server beneath.
             switch settings.homeTitleStyle {

@@ -563,11 +563,14 @@ private struct OfflineSongRows: View {
     var showArt = true
     var showTrackNumber = false
     var source: PlaybackSource = .unknown
+    /// A playlist's rows: a song can be taken out of it offline too.
+    var onRemove: ((Song) -> Void)? = nil
     @Environment(AudioPlayer.self) private var player
 
     var body: some View {
         ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
-            SongRowView(song: song, showArt: showArt, showTrackNumber: showTrackNumber) {
+            SongRowView(song: song, showArt: showArt, showTrackNumber: showTrackNumber,
+                        onRemove: onRemove.map { remove in { remove(song) } }) {
                 player.playSong(song, fromQueue: songs, startIndex: index, source: source)
             }
             .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
@@ -619,7 +622,21 @@ struct OfflineAlbumDetailView: View {
 /// The locally-playable subset of a snapshotted playlist.
 struct OfflinePlaylistDetailView: View {
     let snapshot: OfflinePlaylistSnapshot
-    let availableSongs: [Song]
+    let allSongs: [Song]
+    /// Taken out here: the edit waits for the server, and the saved copy drops them at once.
+    @State private var removed: Set<String> = []
+
+    init(snapshot: OfflinePlaylistSnapshot, availableSongs: [Song]) {
+        self.snapshot = snapshot
+        self.allSongs = availableSongs
+    }
+
+    private var availableSongs: [Song] { allSongs.filter { !removed.contains($0.id) } }
+
+    private func remove(_ song: Song) {
+        removed.insert(song.id)
+        Task { _ = try? await PlaylistEditQueue.shared.remove([song.id], from: snapshot.id) }
+    }
 
     var body: some View {
         List {
@@ -633,7 +650,8 @@ struct OfflinePlaylistDetailView: View {
                 }
             }
             .clearRow()
-            OfflineSongRows(songs: availableSongs, source: .playlist(id: snapshot.id, name: snapshot.name))
+            OfflineSongRows(songs: availableSongs, source: .playlist(id: snapshot.id, name: snapshot.name),
+                            onRemove: remove)
             ListSummaryRow(text: ListSummaryRow.text(songs: availableSongs))
             ListEndSpacer().clearRow()
         }

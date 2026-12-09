@@ -101,8 +101,18 @@ struct AuraApp: App {
                         if newPhase == .background {
                             wasInBackground = true
                             audioPlayer.saveQueueOnServer()
+                            RemoteLink.shared.pauseDiscovery()
+                            #if os(iOS)
+                            CastLink.shared.pauseDiscovery()
+                            #endif
                         } else if newPhase == .active && wasInBackground {
                             wasInBackground = false
+                            if !isFirstLaunchFlow, serverManager.currentServer != nil {
+                                RemoteLink.shared.start()
+                                #if os(iOS)
+                                CastLink.shared.start()
+                                #endif
+                            }
                             Task {
                                 await serverManager.settleModeOnOpen()
                                 audioPlayer.resumeQueueFromServer()

@@ -69,6 +69,7 @@ struct MacServerSetupView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var headers = ""
+    @State private var useAPIKey = false
     @State private var isTesting = false
     @State private var diagnosis: SetupDiagnosis?
     @FocusState private var focus: Field?
@@ -134,9 +135,12 @@ struct MacServerSetupView: View {
             VStack(alignment: .leading, spacing: 13) {
                 field("Server address", $url, prompt: "music.example.com", field: .url)
                 HStack(spacing: 12) {
-                    field("Username", $username, prompt: "", field: .username)
-                    field("Password", $password, prompt: "", field: .password, secure: true)
+                    if !useAPIKey {
+                        field("Username", $username, prompt: "", field: .username)
+                    }
+                    field(useAPIKey ? "API Key" : "Password", $password, prompt: "", field: .password, secure: true)
                 }
+                Toggle("Use API Key", isOn: $useAPIKey)
                 // For a server behind a proxy or a sign-in gateway that wants its own headers.
                 field("Custom headers (optional)", $headers, prompt: String(localized: "Name: value, one per line"),
                       field: .headers, multiline: true)
@@ -235,12 +239,12 @@ struct MacServerSetupView: View {
     }
 
     private var canConnect: Bool {
-        !trimmed.isEmpty && !username.isEmpty && !password.isEmpty
+        !trimmed.isEmpty && (useAPIKey || !username.isEmpty) && !password.isEmpty
     }
 
     private func advance() {
         switch focus {
-        case .url: focus = .username
+        case .url: focus = useAPIKey ? .password : .username
         case .username: focus = .password
         case .password: if canConnect { Task { await connect() } }
         default: focus = nil
@@ -260,11 +264,12 @@ struct MacServerSetupView: View {
 
         var candidate = ServerConfig(
             url: normalisedURL,
-            username: username,
+            username: useAPIKey ? "" : username,
             password: password,
             friendlyName: "Home"
         )
         candidate.headers = ServerHeaders.parse(headers)
+        candidate.useAPIKey = useAPIKey
 
         // Probed BEFORE it is registered. Registering first flips the root view over to the
         // library, which tears this screen down — taking the typed fields and the error
@@ -282,6 +287,7 @@ struct MacServerSetupView: View {
             return
         }
 
+        candidate = await SubsonicClient.shared.withKeyOwner(candidate)
         serverManager.addServer(candidate)
         // Adding never switches to it on its own — a second server should not interrupt
         // whatever is playing from the first.

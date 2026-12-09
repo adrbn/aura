@@ -26,6 +26,10 @@ actor SubsonicClient {
     /// Shared Subsonic auth query string (salt + token). Nonisolated so URL
     /// helpers in ImageLoader can call it from nonisolated contexts.
     static func authQuery(for server: ServerConfig) -> String {
+        if server.useAPIKey {
+            let key = server.password.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? server.password
+            return "apiKey=\(key)&v=1.16.1&c=\(Self.clientName)&f=json"
+        }
         let salt = UUID().uuidString.prefix(8).lowercased()
         let data = Data("\(server.password)\(salt)".utf8)
         let hash = Insecure.MD5.hash(data: data)
@@ -61,6 +65,24 @@ actor SubsonicClient {
         let (data, _) = try await session.data(for: request)
         let response = try JSONDecoder().decode(SubsonicResponse<EmptyContent>.self, from: data)
         return response.subsonicResponse.status == "ok"
+    }
+
+    /// The account an API key belongs to (OpenSubsonic `tokenInfo`).
+    func tokenUsername(server: ServerConfig) async throws -> String {
+        struct TokenInfo: Decodable { let username: String }
+        guard let url = buildURL(server: server, endpoint: "tokenInfo") else {
+            throw SubsonicClientError.invalidURL
+        }
+        let data = try await fetchData(from: url)
+        return try decodeSubsonic(data: data, key: "tokenInfo", as: TokenInfo.self).username
+    }
+
+    /// The server with its account name taken from its API key, once the key is known good.
+    func withKeyOwner(_ server: ServerConfig) async -> ServerConfig {
+        guard server.useAPIKey, let name = try? await tokenUsername(server: server) else { return server }
+        var named = server
+        named.username = name
+        return named
     }
 
     func getAlbumList2(server: ServerConfig, type: String, size: Int = 20, offset: Int = 0, musicFolderId: Int? = nil) async throws -> [Album] {
@@ -108,7 +130,9 @@ actor SubsonicClient {
         }
         let data = try await fetchData(from: url)
         let wrapper = try decodeSubsonic(data: data, key: "playlists", as: PlaylistsContainer.self)
-        return wrapper.playlist ?? []
+        let playlists = wrapper.playlist ?? []
+        PlaylistOwners.remember(playlists.map { ($0.id, $0.owner) })
+        return playlists
     }
 
     func getInternetRadioStations(server: ServerConfig) async throws -> [InternetRadioStation] {
@@ -125,7 +149,9 @@ actor SubsonicClient {
             throw SubsonicClientError.invalidURL
         }
         let data = try await fetchData(from: url)
-        return try decodeSubsonic(data: data, key: "playlist", as: PlaylistWithSongs.self)
+        let playlist = try decodeSubsonic(data: data, key: "playlist", as: PlaylistWithSongs.self)
+        PlaylistOwners.remember([(playlist.id, playlist.owner)])
+        return playlist
     }
 
     @discardableResult
@@ -644,5 +670,22 @@ extension SubsonicClient {
     nonisolated func downloadURL(server: ServerConfig, id: String) -> URL? {
         let urlString = "\(server.baseURL)/rest/download?\(SubsonicClient.authQuery(for: server))&id=\(id)"
         return URL(string: urlString)
+    }
+}
+
+/// Each playlist's author as last heard from the server, kept on the phone: a playlist page
+/// opens from a saved copy that has none, and the name came in seconds later.
+enum PlaylistOwners {
+    private static let key = "aura_playlist_owners"
+
+    static func owner(of id: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: key) as? [String: String])?[id]
+    }
+
+    static func remember(_ owners: [(String, String?)]) {
+        var all = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
+        let before = all
+        for case let (id, owner?) in owners { all[id] = owner }
+        if all != before { UserDefaults.standard.set(all, forKey: key) }
     }
 }

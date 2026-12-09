@@ -748,7 +748,14 @@ struct CoverArtImage: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // A hairline edge, so a dark cover keeps its shape on the black background.
+        .overlay {
+            if radius > 0 {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(.white.opacity(0.08), lineWidth: 0.5)
+            }
+        }
         .onAppear {
             if image == nil, let key = cacheKey, let cached = ArtworkCache.shared.image(for: key) {
                 image = cached
@@ -793,9 +800,16 @@ struct CoverArtImage: View {
         }
     }
 
+    /// The corner in proportion to the cover, about 8% of its side as Apple Music does: a
+    /// fixed 10 pt on a 60 pt thumbnail ate the corners of the art. Circles stay circles.
+    private var radius: CGFloat {
+        guard cornerRadius > 0, cornerRadius * 2 < size else { return cornerRadius }
+        return min(cornerRadius, max(3, size * 0.08))
+    }
+
     private var placeholderView: some View {
         PlaceholderCoverView(seed: placeholderName ?? coverArt ?? "music",
-                             kind: placeholderKind, size: size, cornerRadius: cornerRadius)
+                             kind: placeholderKind, size: size, cornerRadius: radius)
     }
 }
 

@@ -156,6 +156,9 @@ struct WatchScreen<Page: View>: View {
     var dimmed = false
     /// The library button in the top leading corner, as Now Playing shows it.
     var library = false
+    /// A page that takes the whole display itself, as Now Playing does: the clock's band
+    /// is not taken off it.
+    var edgeToEdge = false
     @ViewBuilder let content: Page
 
     var body: some View {
@@ -176,7 +179,7 @@ struct WatchScreen<Page: View>: View {
                 Backdrop()
                 content
                     // The clock's band; the foot has none, content runs to the edge.
-                    .safeAreaPadding(.top, pushed ? 44 : 40)
+                    .safeAreaPadding(.top, edgeToEdge ? 0 : pushed ? 44 : 40)
                     .frame(width: screen.width, height: screen.height)
                 Text("10:09")
                     .font(compact(16, .semibold))
@@ -256,8 +259,8 @@ MainActor.assumeIsolated {
     for (i, mix) in (scene?.mixes ?? []).enumerated() { live.covers["rm\(i)"] = NSImage(contentsOfFile: sceneFile(mix.cover)) }
     if output.hasSuffix("/") {
         // 416 × 496: what App Store Connect takes for a 46 mm watch.
-        writePNG(WatchScreen(label: "", model: live, clock: .center, library: true) { NowPlayingPage() }.face, to: output + "1-now-playing.png")
-        writePNG(WatchScreen(label: "", model: live) { NowPlayingPage(showsLyrics: true) }.face, to: output + "2-lyrics.png")
+        writePNG(WatchScreen(label: "", model: live, clock: .center, library: true, edgeToEdge: true) { NowPlayingPage() }.face, to: output + "1-now-playing.png")
+        writePNG(WatchScreen(label: "", model: live, edgeToEdge: true) { NowPlayingPage(showsLyrics: true) }.face, to: output + "2-lyrics.png")
         writePNG(WatchScreen(label: "", model: live, pushed: true) { UpNextPage() }.face, to: output + "3-up-next.png")
         writePNG(WatchScreen(label: "", model: live, pushed: true) { LibraryPage() }.face, to: output + "4-library.png")
         writePNG(WatchScreen(label: "", model: live, pushed: true) { ItemPage(item: lateNight) }.face, to: output + "5-mix.png")
@@ -265,13 +268,13 @@ MainActor.assumeIsolated {
     }
     let sheet = VStack(alignment: .leading, spacing: 28) {
         HStack(alignment: .top, spacing: 28) {
-            WatchScreen(label: "Now Playing", model: live, clock: .center, library: true) { NowPlayingPage() }
-            WatchScreen(label: "Lyrics (karaoke)", model: live) { NowPlayingPage(showsLyrics: true) }
+            WatchScreen(label: "Now Playing", model: live, clock: .center, library: true, edgeToEdge: true) { NowPlayingPage() }
+            WatchScreen(label: "Lyrics (karaoke)", model: live, edgeToEdge: true) { NowPlayingPage(showsLyrics: true) }
             WatchScreen(label: "Up Next (pushed)", model: live, pushed: true) { UpNextPage() }
         }
         HStack(alignment: .top, spacing: 28) {
-            WatchScreen(label: "Paused", model: paused, clock: .center, library: true) { NowPlayingPage() }
-            WatchScreen(label: "Always On", model: live, clock: .center, dimmed: true, library: true) { NowPlayingPage() }
+            WatchScreen(label: "Paused", model: paused, clock: .center, library: true, edgeToEdge: true) { NowPlayingPage() }
+            WatchScreen(label: "Always On", model: live, clock: .center, dimmed: true, library: true, edgeToEdge: true) { NowPlayingPage() }
             WatchScreen(label: "Nothing playing", model: idle, library: true) { NowPlayingPage() }
         }
         HStack(alignment: .top, spacing: 28) {

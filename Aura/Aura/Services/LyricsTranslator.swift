@@ -55,8 +55,11 @@ final class LyricsTranslator {
 
     /// Whether Gemini can be asked at all. Offline, only the songs translated before can show
     /// a translation — and only they show the button.
+    /// Gemini needs the internet, not the music server: an offline mode the app chose because
+    /// the server went quiet still translates. One picked by hand (a plane, saving data) doesn't.
     private static var canAsk: Bool {
-        !AppSettings.shared.offlineMode && ServerManager.shared.hasNetwork
+        ServerManager.shared.hasNetwork
+            && (!AppSettings.shared.offlineMode || ServerManager.shared.wasAutoOffline)
     }
 
     // MARK: The sheet on screen

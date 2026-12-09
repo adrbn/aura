@@ -152,6 +152,7 @@ private struct FetchCard: View {
     @Environment(\.openURL) private var openURL
     @State private var isOpening = false
     @State private var dragY: CGFloat = 0
+    @State private var showsList = false
 
     private var fetcher: ReleaseFetcher { .shared }
 
@@ -215,7 +216,13 @@ private struct FetchCard: View {
         .padding(.trailing, 10)
         .padding(.vertical, 8)
         .contentShape(Rectangle())
-        .onTapGesture { if fetch.stage == .ready { Task { await play() } } }
+        // Ready plays it; on its way, every Get It opens, as the Mac's panel lists them.
+        .onTapGesture {
+            if fetch.stage == .ready { Task { await play() } } else { showsList = true }
+        }
+        #if os(iOS)
+        .sheet(isPresented: $showsList) { FetchListSheet() }
+        #endif
         .contextMenu {
             if let link = fetch.release.link.flatMap(URL.init(string:)) {
                 Button { openURL(link) } label: { Label("Open in Deezer", systemImage: "arrow.up.right") }
@@ -227,7 +234,11 @@ private struct FetchCard: View {
         .foregroundStyle(.primary)
         .auraGlass(in: Capsule())
         .clipShape(Capsule())
+        #if os(iOS)
+        .padding(.horizontal, BottomChrome.shared.pillSide)
+        #else
         .padding(.horizontal, 16)
+        #endif
         .offset(y: max(dragY, 0))
         .opacity(1 - min(max(dragY, 0) / 80, 0.7))
         .simultaneousGesture(swipeDown)
@@ -381,5 +392,104 @@ enum FetchSteps {
         return min(Date().timeIntervalSince(start) / ImportPace.estimate, 0.95)
     }
 }
+
+#if os(iOS)
+/// Every Get It at once, hidden cards included: each release with its step, and what can be
+/// done about it. The iPhone's side of the Mac's fetch panel.
+struct FetchListSheet: View {
+    @State private var fetcher = ReleaseFetcher.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.appAccentColor) private var accentColor
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if fetcher.visible.isEmpty {
+                    ContentUnavailableView("Nothing on its way", systemImage: "arrow.down.circle")
+                } else {
+                    List(fetcher.visible) { fetch in
+                        FetchListRow(fetch: fetch, tint: accentColor)
+                            .swipeActions {
+                                Button(fetch.isActive ? "Hide" : "Dismiss", role: fetch.isActive ? nil : .destructive) {
+                                    fetch.isActive ? fetcher.hide(fetch.id) : fetcher.dismiss(fetch.id)
+                                }
+                            }
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("Get It")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if fetcher.visible.contains(where: { !$0.isActive }) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Clear Finished") {
+                            for fetch in fetcher.visible where !fetch.isActive { fetcher.dismiss(fetch.id) }
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .animation(.smooth(duration: 0.3), value: fetcher.visible.map(\.id))
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+private struct FetchListRow: View {
+    let fetch: ReleaseFetch
+    let tint: Color
+    private var fetcher: ReleaseFetcher { .shared }
+
+    private var kind: String {
+        if fetch.missing != nil { return String(localized: "Missing") }
+        return fetch.track != nil ? String(localized: "Song") : fetch.release.typeLabel
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: fetch.release.cover.flatMap(URL.init(string:))) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Color.primary.opacity(0.08)
+            }
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fetch.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                // What it is — a song, a whole release, or an album's missing songs — so
+                // a single and its album don't read as the same line.
+                (Text(kind).foregroundStyle(tint).fontWeight(.semibold)
+                    + Text(" · \(fetch.missing != nil ? (fetch.album ?? fetch.release.title) : fetch.release.byline)"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                TimelineView(.periodic(from: .now, by: 20)) { _ in
+                    Text(fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline) · \(fetch.detail)")
+                        .font(.caption)
+                        .foregroundStyle(fetch.stage == .failed ? .orange : .secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            switch fetch.stage {
+            case .ready:
+                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(tint)
+            case .failed:
+                Button { fetcher.retry(fetch.id) } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 30, height: 30)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Retry")
+            default:
+                FetchStepsRing(fetch: fetch, tint: tint).frame(width: 30, height: 30)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+#endif
 
 #endif

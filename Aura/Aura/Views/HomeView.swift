@@ -61,6 +61,9 @@ struct HomeView: View {
     @State private var radarService = RadarService.shared
     @State private var discoverDailyService = DiscoverDailyService.shared
     @State private var navPath = NavigationPath()
+    /// The season whose Wrapped has been announced, once, on the first launch it is out.
+    @AppStorage("wrappedAnnouncedSeason") private var announcedSeason = ""
+    @State private var announcing: WrappedPeriod?
     @State private var songCount: Int = 0
     @State private var albumCount: Int = 0
     @State private var playlistCount: Int = 0
@@ -137,6 +140,20 @@ struct HomeView: View {
             .auraSettledNavigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id) }
             .auraSettledNavigationDestination(for: Mix.self) { MixDetailView(mix: $0) }
             .opensLinks($navPath)
+            .fullScreenCover(item: $announcing) { season in
+                WrappedAnnouncement(period: season) { open in
+                    announcing = nil
+                    if open { navPath.append(HomeRoute.wrapped(season)) }
+                }
+            }
+            .task {
+                guard let season = WrappedAvailability.season(), announcedSeason != season.title,
+                      UserDefaults.standard.string(forKey: WrappedAvailability.openedSeasonKey) != season.title else { return }
+                try? await Task.sleep(for: .seconds(1.2))
+                guard !Task.isCancelled else { return }
+                announcedSeason = season.title
+                announcing = season
+            }
             .auraSettledNavigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .albumList(let title, let listType):
@@ -1068,6 +1085,9 @@ private struct WrappedGiftButton: View {
     @Environment(\.appAccentColor) private var accentColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(WrappedAvailability.openedSeasonKey) private var openedSeason = ""
+    @State private var breathing = false
+
+    private var unopened: Bool { openedSeason != period.title }
 
     var body: some View {
         Button {
@@ -1078,11 +1098,104 @@ private struct WrappedGiftButton: View {
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(accentColor)
                 .symbolEffect(.wiggle, options: .repeat(.periodic(delay: 2.5)),
-                              isActive: openedSeason != period.title && !reduceMotion)
+                              isActive: unopened && !reduceMotion)
                 .frame(width: 44, height: 44)
+                // Until it is opened: a halo of its colour breathing behind it, and a dot.
+                .background {
+                    if unopened {
+                        Circle().fill(accentColor.opacity(breathing ? 0.28 : 0.12))
+                            .frame(width: 40, height: 40)
+                            .scaleEffect(breathing ? 1.12 : 0.9)
+                            .blur(radius: 4)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if unopened {
+                        Circle().fill(.red).frame(width: 9, height: 9)
+                            .overlay(Circle().stroke(.background, lineWidth: 1.5))
+                            .offset(x: -6, y: 7)
+                    }
+                }
                 .contentShape(Rectangle())
+        }
+        .onAppear {
+            guard unopened, !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { breathing = true }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Your \(period.title) Wrapped"))
     }
+}
+
+/// Once, on the first launch of the season: the year's Wrapped is out. The light of the
+/// story, the year counting up to itself, and the way in.
+private struct WrappedAnnouncement: View {
+    let period: WrappedPeriod
+    let done: (_ open: Bool) -> Void
+    @State private var shown = 0
+    @State private var popped = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var year: Int { if case .year(let y) = period { y } else { 0 } }
+
+    var body: some View {
+        ZStack {
+            AuraMeshView(left: [0.08, 0.95, 0.62], right: [0.83, 0.55, 0.02]).ignoresSafeArea()
+            LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                Spacer()
+                Image("LaunchGlyph").resizable().scaledToFit().frame(width: 64, height: 64)
+                    .scaleEffect(popped ? 1 : 0.2)
+                    .rotationEffect(.degrees(popped ? 0 : -30))
+                    .opacity(popped ? 1 : 0)
+                Text(verbatim: "\(shown)")
+                    .font(AppTypography.display(120, relativeTo: .largeTitle))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(shown)))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .padding(.top, 20)
+                Text("Wrapped").font(AppTypography.display(44, relativeTo: .largeTitle))
+                    .riseIn(1.3)
+                Text("Your year in music is ready: a story to tap through, games to play, and your aura to share.")
+                    .font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 16)
+                    .riseIn(1.6)
+                Spacer()
+                VStack(spacing: 14) {
+                    Button { done(true) } label: {
+                        Label("Open My Wrapped", systemImage: "play.fill")
+                            .font(.headline).foregroundStyle(.black)
+                            .frame(maxWidth: .infinity).padding(.vertical, 16)
+                            .background(.white, in: Capsule())
+                    }
+                    Button("Later") { done(false) }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
+                        .frame(height: 44)
+                }
+                .riseIn(2)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 32).padding(.bottom, 8)
+        }
+        .preferredColorScheme(.dark)
+        .task {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.6)) { popped = true }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            guard !reduceMotion else { shown = year; return }
+            // The year counts up the last few years to itself, slowing as it lands.
+            let from = year - 12
+            for (i, y) in (from...year).enumerated() {
+                try? await Task.sleep(for: .milliseconds(60 + i * i * 4))
+                withAnimation(.snappy(duration: 0.25)) { shown = y }
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+    }
+}
+
+extension WrappedPeriod: Identifiable {
+    var id: String { title }
 }

@@ -249,9 +249,19 @@ struct DeezerTrack: Decodable, Hashable, Identifiable {
     /// An MP3 of thirty seconds on Deezer's CDN; empty when the rights holder allows none.
     let preview: String?
     let track_position: Int?
+    /// Set on an album's track list; nil from search and top-track results.
+    var disk_number: Int? = nil
     /// Deezer's popularity score, for the tracks a release leads with.
     let rank: Int?
     let artist: Credit?
+
+    /// The disc to head this track with: on the first track of each disc of a release
+    /// that has more than one, nil otherwise.
+    static func discHeading(_ tracks: [DeezerTrack], at index: Int) -> Int? {
+        guard Set(tracks.compactMap(\.disk_number)).count > 1, let disc = tracks[index].disk_number,
+              index == 0 || tracks[index - 1].disk_number != disc else { return nil }
+        return disc
+    }
 
     var previewURL: URL? {
         guard let preview, !preview.isEmpty, let url = URL(string: preview), url.scheme == "https" else { return nil }

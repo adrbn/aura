@@ -183,7 +183,7 @@ enum LyricsOnServer {
         let server = ServerManager.shared.currentServer
         let typedUser = defaults.string(forKey: userKey) ?? ""
         let user = typedUser.isEmpty ? (server?.username ?? "") : typedUser
-        let password = typedUser.isEmpty ? server?.password : KeychainHelper.loadPassword(for: passwordAccount)
+        let password = typedUser.isEmpty ? (server?.useAPIKey == true ? nil : server?.password) : KeychainHelper.loadPassword(for: passwordAccount)
         guard !user.isEmpty, let password, !password.isEmpty,
               let base = URL(string: address.contains("://") ? address : "http://\(address)")
         else { throw Failure.notSignedIn }

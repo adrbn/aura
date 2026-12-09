@@ -18,8 +18,12 @@ struct MacNowPlayingView: View {
             // The cover grows with the window, as the lyrics do: fixed sizes left both small
             // in a full-screen window.
             GeometryReader { geo in
+                let cover = min(geo.size.width * 0.36, geo.size.height * 0.52)
+                // One margin on each side of the cover, and the words start that same margin
+                // past it: the gap to the lyrics reads as the gap to the window's edge.
+                let side = max(48, (geo.size.width * 0.45 - cover) / 2)
                 HStack(spacing: 0) {
-                    artworkPane(cover: min(geo.size.width * 0.36, geo.size.height * 0.52))
+                    artworkPane(cover: cover, width: cover + side * 2)
                     lyricsPane
                 }
             }
@@ -61,7 +65,7 @@ struct MacNowPlayingView: View {
         .clipped()
     }
 
-    private func artworkPane(cover: CGFloat) -> some View {
+    private func artworkPane(cover: CGFloat, width: CGFloat) -> some View {
         VStack(spacing: 26) {
             Spacer()
             CoverArtImage(coverArt: player.currentSong?.coverArt, size: cover, cornerRadius: 16)
@@ -81,7 +85,7 @@ struct MacNowPlayingView: View {
             .overlay { MacRightClick { player.currentSong.map(MacCurrentSongMenu.make) } }
             Spacer()
         }
-        .frame(width: cover + 120)
+        .frame(width: width)
         .frame(maxHeight: .infinity)
     }
 
@@ -145,7 +149,11 @@ struct MacNowPlayingView: View {
             } else {
                 MacLyricsSheet()
                     .frame(maxWidth: 860)
-                    .frame(maxWidth: .infinity)
+                    // The sheet pads its lines by 52 for the blur around them; taken back here,
+                    // and 4 more for the side bearing of a big bold first letter, so the words
+                    // start where the eye measures the gap from.
+                    .padding(.leading, -56)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     // Matching is a guess when the server has no sheet of its own, and a
                     // guess needs a way out. Discards what was found and asks again.
                     .overlay(alignment: .bottomTrailing) {

@@ -64,6 +64,9 @@ private struct SettingsSaveModifier4: ViewModifier {
         content
             .onChange(of: s.appearanceMode) { _, _ in s.save() }
             .onChange(of: s.landscapeClockEnabled) { _, _ in s.save() }
+            .onChange(of: s.compactMiniPlayer) { _, _ in s.save() }
+            .onChange(of: s.compactUntilScroll) { _, _ in s.save() }
+            .onChange(of: s.compactLarge) { _, _ in s.save() }
             .onChange(of: s.displayFont) { _, _ in s.save() }
             .onChange(of: s.betaKaraokeLyrics) { _, _ in s.save() }
             .onChange(of: s.lyricsOffset) { _, _ in s.save() }

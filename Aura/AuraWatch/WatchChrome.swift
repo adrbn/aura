@@ -132,17 +132,33 @@ struct SearchField: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.6))
-            TextField("Search", text: $text, prompt: Text("Search"))
-                .textFieldStyle(.plain)
+            Text("Search")
                 .font(.system(size: 15))
+                .foregroundStyle(.white.opacity(0.6))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // What is drawn lets every touch through to the field over it: the icon and the
+        // word answered their own spots and nothing opened.
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        // The field's own platter shows as a box inside the glass and can't be styled away,
+        // only made near-clear. So what is drawn is ours and the field lies over all of it,
+        // as large as the capsule, taking the tap and the input. A field answers a touch
+        // except over its own placeholder, so that is a single space, not a word.
+        .overlay {
+            TextField("Search", text: $text, prompt: Text(" "))
+                .textFieldStyle(.plain)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .opacity(0.02)
                 .onSubmit {
                     let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     text = ""
                     if !query.isEmpty { submit(query) }
                 }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 40)
         .watchGlass(in: .capsule)
     }
 }

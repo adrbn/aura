@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 /// Aura's screen on the wrist, and the only one at the root: the song playing, as large as
 /// the watch can make it.
@@ -46,13 +47,6 @@ struct NowPlayingPage: View {
         // that has them, as the phone's does.
         let lyrics = showsLyrics && !state.lyrics.isEmpty
         return ZStack {
-            if !lyrics {
-                // A tap on the cover's field turns to the words, as a tap on the phone's cover does.
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: toggleLyrics)
-                    .accessibilityHidden(true)
-            }
             Hero(isLyrics: lyrics, toggle: toggleLyrics)
             if lyrics {
                 LyricsMode(state: state)
@@ -65,6 +59,11 @@ struct NowPlayingPage: View {
             }
             footer(state, lyrics: lyrics)
         }
+        // The page is offered less than the display on a small watch (184 of 224 points on
+        // the 44mm Series 6: the top bar's room, taken off the foot), which left the
+        // corner buttons floating above the bottom edge. It takes the whole display.
+        .frame(width: WKInterfaceDevice.current().screenBounds.width,
+               height: WKInterfaceDevice.current().screenBounds.height)
         .ignoresSafeArea()
         .animation(Self.modeChange, value: lyrics)
         .volumeCorner(!lyrics, tint: model.accent, local: model.isLocal)

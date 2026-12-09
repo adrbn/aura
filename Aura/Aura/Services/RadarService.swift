@@ -155,11 +155,22 @@ final class RadarService {
             trackLists[release.id].map { now.timeIntervalSince($0.fetched) > Self.previewAge } ?? true
         }
         guard !due.isEmpty else { return }
+        // Eight at a time: one after the other, a radar of forty releases kept Play waiting
+        // some ten seconds. Deezer allows fifty requests in five seconds.
         let task = Task {
-            for release in due {
-                // Deezer out of reach: the release is left out rather than the whole run.
-                guard let tracks = await RadarCatalog.tracks(albumId: release.id) else { continue }
-                trackLists[release.id] = TrackList(tracks: tracks, fetched: Date())
+            await withTaskGroup(of: (String, [DeezerTrack]?).self) { group in
+                var pending = due.makeIterator()
+                for _ in 0..<8 {
+                    guard let release = pending.next() else { break }
+                    group.addTask { (release.id, await RadarCatalog.tracks(albumId: release.id)) }
+                }
+                for await (id, tracks) in group {
+                    // Deezer out of reach: the release is left out rather than the whole run.
+                    if let tracks { trackLists[id] = TrackList(tracks: tracks, fetched: Date()) }
+                    if let release = pending.next() {
+                        group.addTask { (release.id, await RadarCatalog.tracks(albumId: release.id)) }
+                    }
+                }
             }
             trackListTask = nil
         }

@@ -67,6 +67,8 @@ final class AudioPlayer {
     @ObservationIgnored var isMirroring = false
     /// The other device's moment and when it was reported, for `liveTime` while mirroring.
     @ObservationIgnored var remoteAnchor: (time: TimeInterval, at: Date)?
+    /// The lyrics correction of the device played on, while this one is its remote.
+    @ObservationIgnored var remoteLyricsOffset: Double?
     @ObservationIgnored private var queueSyncPending = false
 
     /// A queue edited here while playing on another device goes there, once per change
@@ -270,10 +272,14 @@ final class AudioPlayer {
     }
 
     /// `lyricsTime`, at whatever resolution the caller asks for it.
-    var liveLyricsTime: TimeInterval { max(0, liveTime + AppSettings.shared.lyricsOffset) }
+    var liveLyricsTime: TimeInterval { max(0, liveTime + lyricsOffset) }
 
     var lyricsTime: TimeInterval {
-        max(0, currentTime + AppSettings.shared.lyricsOffset)
+        max(0, currentTime + lyricsOffset)
+    }
+
+    private var lyricsOffset: Double {
+        remote != nil ? remoteLyricsOffset ?? AppSettings.shared.lyricsOffset : AppSettings.shared.lyricsOffset
     }
 
     /// Id of the most recent seek request.
@@ -1008,11 +1014,9 @@ final class AudioPlayer {
         // The Apple TV keeps no songs on the device, so it has no offline pool.
         #if !os(tvOS)
         if isEffectivelyOffline {
-            let pool = await MainActor.run { OfflineLibrary.shared.songs }.filter { $0.id != song.id }
-            let sameArtist = pool.filter { $0.artist == song.artist }.shuffled().prefix(10)
-            let taken = Set(sameArtist.map(\.id))
-            let rest = pool.filter { !taken.contains($0.id) }.shuffled()
-            _ = await applyAutoplay(Array((Array(sameArtist) + rest).prefix(50)), around: song, generation: generation)
+            let pool = await MainActor.run { OfflineLibrary.shared.songs }
+            _ = await applyAutoplay(Self.offlineTail(around: song, from: pool, excluding: [song.id], limit: 50),
+                                    around: song, generation: generation)
             return
         }
         #endif
@@ -1219,9 +1223,11 @@ final class AudioPlayer {
             let taken = Set(sameArtist.map(\.id))
             let tail = Array((Array(sameArtist) + pool.filter { !taken.contains($0.id) }.shuffled()).prefix(50))
             if !tail.isEmpty {
-                queue = Array(queue.prefix(queueIndex + 1)) + tail
-                originalQueue = queue
-                autoplayFromIndex = queueIndex + 1
+                // Appended, not swapped in: what was queued online stays, for when the
+                // connection comes back; offline playback skips over it.
+                if autoplayFromIndex == nil { autoplayFromIndex = queue.count }
+                queue += tail
+                originalQueue += tail
                 AppLogger.shared.log("🎵 Offline autoplay: \(tail.count) downloaded songs behind \(current.title)")
             }
         }
@@ -1230,17 +1236,17 @@ final class AudioPlayer {
 
     private func skipToNextPlayableOffline() {
         // User queue first — mirrors next()'s priority.
-        while !userQueue.isEmpty {
-            let song = userQueue.removeFirst()
-            if isPlayableOffline(song) {
-                if savedPlaybackSource == nil { savedPlaybackSource = playbackSource }
-                playbackSource = .queue
-                songChangeDirection = 1
-                currentSong = song
-                startPlayback(song)
-                saveLastPlayback()
-                return
-            }
+        // Songs queued that aren't on the device stay queued for when the connection is back:
+        // only the first playable one is taken out to play.
+        if let index = userQueue.firstIndex(where: isPlayableOffline) {
+            let song = userQueue.remove(at: index)
+            if savedPlaybackSource == nil { savedPlaybackSource = playbackSource }
+            playbackSource = .queue
+            songChangeDirection = 1
+            currentSong = song
+            startPlayback(song)
+            saveLastPlayback()
+            return
         }
         // Forward only: wrapping round to the start replayed songs already heard (an
         // autoplay tail fetched online, none of it on the device, sent Next back to the
@@ -1316,12 +1322,38 @@ final class AudioPlayer {
     /// Line autoplay up behind the source as soon as it plays, as Apple Music does, so the
     /// queue shows what follows the album or playlist instead of stopping at its last song.
     /// Seeded from that last song, which is what the autoplay has to follow on from.
-    private func lineUpAutoplay(_ song: Song) {
+    /// Songs on the device to follow `seed`: its artist's first, then the rest at random.
+    nonisolated static func offlineTail(around seed: Song, from pool: [Song], excluding: Set<String>, limit: Int) -> [Song] {
+        let pool = pool.filter { !excluding.contains($0.id) && $0.id != seed.id }
+        let sameArtist = pool.filter { $0.artist == seed.artist }.shuffled().prefix(10)
+        let taken = Set(sameArtist.map(\.id))
+        let rest = pool.filter { !taken.contains($0.id) }.shuffled()
+        return Array((Array(sameArtist) + rest).prefix(limit))
+    }
+
+    /// Next was pressed at the end of the queue while autoplay was still being fetched.
+    @ObservationIgnored private var advanceWhenLinedUp = false
+
+    private func lineUpAutoplay(_ song: Song, afterClear: Bool = false) {
         guard autoplayFromIndex == nil, repeatMode == .off, !isRadioMode, !song.isPreview,
-              !isEffectivelyOffline, queue.count > 1, let seed = queue.last,
-              let server = ServerManager.shared.currentServer else { return }
+              queue.count > 1 || afterClear, let seed = queue.last else { return }
         if case .radio = playbackSource { return }
         let source = queue.map(\.id)
+        // Offline the tail comes from the songs on this device: a playlist played offline
+        // used to end on "Nothing in the queue".
+        #if !os(tvOS)
+        if isEffectivelyOffline {
+            let fresh = Self.offlineTail(around: seed, from: MainActor.assumeIsolated { OfflineLibrary.shared.songs }, excluding: Set(source), limit: 30)
+            guard !fresh.isEmpty else { return }
+            autoplayFromIndex = queue.count
+            queue += fresh
+            originalQueue += fresh
+            saveLastPlayback()
+            AppLogger.shared.log("🎵 Autoplay: lined up \(fresh.count) downloaded songs after the source")
+            return
+        }
+        #endif
+        guard let server = ServerManager.shared.currentServer else { return }
         Task {
             let tail = await buildSimilarTail(for: seed, server: server, limit: 30)
             await MainActor.run {
@@ -1336,6 +1368,7 @@ final class AudioPlayer {
                 self.prefetchNeighbourCovers()
                 self.saveLastPlayback()
                 AppLogger.shared.log("🎵 Autoplay: lined up \(fresh.count) songs after the source")
+                if self.advanceWhenLinedUp { self.advanceWhenLinedUp = false; self.next() }
             }
         }
     }
@@ -1438,6 +1471,7 @@ final class AudioPlayer {
 
     /// The clock, the prefetch at 80%, the scrobble, and the end or failure of the item.
     private func watchPlayback(of playerItem: AVPlayerItem) {
+        startStuckWatch()
         timeObserver = player?.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.1, preferredTimescale: 600),
             queue: .main
@@ -1455,8 +1489,9 @@ final class AudioPlayer {
             }
             self.updateNowPlayingInfo()
 
-            // Prefetch next track at ~80% progress
-            if !self.hasPrefetchedNext, self.duration > 0, self.currentTime / self.duration >= 0.8 {
+            // The next songs are fetched a quarter in, not at 80%: the connection lost a few
+            // minutes later left the next queued song unplayable.
+            if !self.hasPrefetchedNext, self.duration > 0, self.currentTime / self.duration >= 0.25 {
                 self.hasPrefetchedNext = true
                 self.prefetchNextTrack()
             }
@@ -1522,8 +1557,19 @@ final class AudioPlayer {
     /// Whether the end of the current song overlaps `next`: always, with Crossfade on, as in
     /// the system's music app. Sparing songs of the same album made it seem broken to anyone
     /// listening to an album through (issue 31); with Crossfade off, songs run gapless.
+    /// Not over AirPlay: a HomePod plays one player at a time, so the next song's player
+    /// would cut the end of this one off (issue 43). There, songs run gapless instead.
     private func crossfades(into next: Song) -> Bool {
         AppSettings.shared.crossfadeSeconds > 0 && remote == nil && currentSong != nil && !isCasting
+            && !onAirPlay
+    }
+
+    private var onAirPlay: Bool {
+        #if os(iOS) || os(tvOS)
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+        #else
+        false
+        #endif
     }
 
     /// In the last seconds of a song with a crossfade due, the song moves to a player of its
@@ -1895,6 +1941,11 @@ final class AudioPlayer {
         if let song = currentSong, duration > 0, duration - currentTime > 10,
            resumedAfterBreak[song.id, default: 0] < 2 {
             resumedAfterBreak[song.id, default: 0] += 1
+            // A converted stream cut near its end is cut at Navidrome's estimate: asked again
+            // from the top it stops at the same byte, and the player waited for ever for a
+            // moment that never came. The rest is asked for from that moment instead.
+            if playsLiveConversion, duration - currentTime < max(30, duration * 0.12),
+               playRest(of: song, from: currentTime) { return }
             resumeAfterBreak(song, at: currentTime)
             return
         }
@@ -1902,6 +1953,119 @@ final class AudioPlayer {
         playbackErrorHandled = true
         AppLogger.shared.log("⚠️ Stream ended early at \(Int(currentTime))s/\(Int(duration))s — treating as end of track")
         if repeatMode == .one { next() } else { handlePlayerDidFinish() }
+    }
+
+    @objc private func playerItemStalled() {
+        DispatchQueue.main.async { [weak self] in self?.handleStall() }
+    }
+
+    /// A converted stream that ran dry before the song's end.
+    ///
+    /// Navidrome before 0.65 cuts a converted stream off at the length it estimates, and an
+    /// AAC runs some 5% past that estimate: the player had all the server would send, seconds
+    /// short of the end, and sat there still "playing", with nothing more coming. The song is
+    /// whole in the cache by then (its download skips the estimate), so it goes on from there.
+    private func handleStall() {
+        let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
+        guard playsLiveConversion, let song = currentSong,
+              AudioCacheManager.shared.hasCachedAudio(for: song, bitRate: bitRate),
+              resumedAfterBreak[song.id, default: 0] < 2 else { return }
+        resumedAfterBreak[song.id, default: 0] += 1
+        resumeAfterBreak(song, at: currentTime)
+    }
+
+    /// Once a second: a converted stream frozen while it should play. AVPlayer doesn't always
+    /// say it stalled when Navidrome's stream ends at its estimate (the bug above), and the
+    /// song sat seconds from its end with the pause button showing. Frozen 3 s with the song
+    /// whole in the cache, it goes on from there; frozen 8 s in its last 30 s without one,
+    /// the song is treated as over, so the queue moves on instead of hanging.
+    @ObservationIgnored private var stuckWatch: Timer?
+    @ObservationIgnored private var stuckSince: Date?
+    @ObservationIgnored private var stuckAt: TimeInterval = -1
+
+    private func startStuckWatch() {
+        guard stuckWatch == nil else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkStuck() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        stuckWatch = timer
+    }
+
+    private func checkStuck() {
+        // Paused, the watch stops ticking; the next song or play starts it again.
+        guard isPlaying else { stuckWatch?.invalidate(); stuckWatch = nil; stuckSince = nil; return }
+        guard let status = player?.timeControlStatus, status != .playing,
+              let song = currentSong, !song.isPreview, !song.isStation, duration > 0 else { stuckSince = nil; return }
+        guard let since = stuckSince, abs(currentTime - stuckAt) < 0.5 else {
+            stuckSince = Date(); stuckAt = currentTime; return
+        }
+        let waited = Date().timeIntervalSince(since)
+        guard playsLiveConversion else {
+            // A copy on the phone that stops short: a 1.11 download or cache entry, cut at
+            // Navidrome's estimate. It goes, and the rest of the song comes from the server.
+            guard waited >= 3, duration - currentTime < max(30, duration * 0.12), !playbackErrorHandled else { return }
+            stuckSince = nil
+            AppLogger.shared.log("✂️ Local copy of \(song.title) stops at \(Int(currentTime))s/\(Int(duration))s")
+            AudioCacheManager.shared.discardCached(songId: song.id)
+            #if os(iOS)
+            if DownloadManager.shared.isDownloaded(song.id), !isEffectivelyOffline {
+                DownloadManager.shared.deleteSong(song.id)
+                Task { await DownloadManager.shared.downloadSong(song) }
+            }
+            #endif
+            if !isEffectivelyOffline, playRest(of: song, from: currentTime) { return }
+            playbackErrorHandled = true
+            if repeatMode == .one { next() } else { handlePlayerDidFinish() }
+            return
+        }
+        // A seek held until the item is ready gets longer: a slow network is not a cut stream.
+        if isSeeking && waited < 8 { return }
+        let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
+        if waited >= 3, duration - currentTime < max(30, duration * 0.12), !isEffectivelyOffline,
+           resumedAfterBreak[song.id, default: 0] < 3 {
+            stuckSince = nil
+            resumedAfterBreak[song.id, default: 0] += 1
+            if playRest(of: song, from: currentTime) { return }
+        }
+        if waited >= 3, AudioCacheManager.shared.hasCachedAudio(for: song, bitRate: bitRate),
+           resumedAfterBreak[song.id, default: 0] < 2 {
+            stuckSince = nil
+            resumedAfterBreak[song.id, default: 0] += 1
+            resumeAfterBreak(song, at: currentTime)
+        } else if waited >= 8, duration - currentTime < 30, !playbackErrorHandled {
+            stuckSince = nil
+            playbackErrorHandled = true
+            AppLogger.shared.log("⚠️ Stream frozen at \(Int(currentTime))s/\(Int(duration))s — treating as end of track")
+            if repeatMode == .one { next() } else { handlePlayerDidFinish() }
+        }
+    }
+
+    /// The song from `time` on, converted by the server from there.
+    private func playRest(of song: Song, from time: TimeInterval) -> Bool {
+        // Without the estimated length: held to it, this stream too would stop short.
+        guard let server = ServerManager.shared.currentServer,
+              let url = SubsonicClient.shared.streamURL(
+                server: server, id: song.id, maxBitRate: AppSettings.shared.effectiveStreamingQuality.bitRate,
+                songSuffix: song.suffix, songContentType: song.contentType),
+              url.query?.contains("format=") == true, url.query?.contains("format=raw") == false,
+              let rest = URL(string: AudioCacheManager.wholeFile(url).absoluteString + "&timeOffset=\(Int(time))")
+        else { return false }
+        AppLogger.shared.log("⏩ \(song.title): the rest from \(Int(time))s")
+        let item = AudioCacheManager.streamItem(rest)
+        streamOffset = TimeInterval(Int(time))
+        streamClockUnchecked = true
+        isSeeking = false
+        pendingSeekTime = nil
+        currentTime = time
+        observePlayerItem(item, song: song)
+        observeBuffer(item, songId: song.id)
+        EqualizerManager.shared.attachToPlayerItem(item)
+        watchEnd(of: item)
+        player?.replaceCurrentItem(with: item)
+        applyPitch()
+        player?.play()
+        return true
     }
 
     /// How many times a song's broken stream was picked up again, so a song that keeps
@@ -2072,6 +2236,7 @@ final class AudioPlayer {
         castCommand { $0.setPlaying(true) }
         #endif
         AppLogger.shared.log("▶️ play()")
+        startStuckWatch()
         // If the session refuses us, say so instead of flipping the button to "playing"
         // over silence. A play that cannot happen is not a play.
         guard activateAudioSession() else {
@@ -2208,23 +2373,17 @@ final class AudioPlayer {
     /// Begin caching the next track in queue when the current song is near completion
     private func prefetchNextTrack() {
 
-        // Determine next song: user queue first, then main queue
-        let nextSong: Song?
-        if !userQueue.isEmpty {
-            nextSong = userQueue.first
-        } else if queueIndex + 1 < queue.count {
-            nextSong = queue[queueIndex + 1]
-        } else if repeatMode == .all, !queue.isEmpty {
-            nextSong = queue[0]
-        } else {
-            nextSong = nil
-        }
-
-        guard let song = nextSong, !song.isPreview else { return }
+        // The next two songs: the user queue first, then the main queue.
+        var ahead = userQueue + queue.dropFirst(queueIndex + 1)
+        if ahead.isEmpty, repeatMode == .all, let first = queue.first { ahead = [first] }
+        let songs = ahead.filter { !$0.isPreview }.prefix(2)
+        guard let song = songs.first else { return }
         fetchLyricsAhead(for: song)
         guard let server = ServerManager.shared.currentServer else { return }
         let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
-        AudioCacheManager.shared.prefetch(songId: song.id, server: server, bitRate: bitRate, songSuffix: song.suffix, songContentType: song.contentType)
+        for song in songs {
+            AudioCacheManager.shared.prefetch(songId: song.id, server: server, bitRate: bitRate, songSuffix: song.suffix, songContentType: song.contentType)
+        }
     }
 
     /// A song that isn't on the album Now Playing names was added after it — by autoplay,
@@ -2287,6 +2446,14 @@ final class AudioPlayer {
             return
         }
 
+        // At the end only repeat-all goes round: after a cleared queue, wrapping replayed the
+        // songs already heard, from nowhere the queue showed. Autoplay is lined up instead.
+        if queueIndex >= queue.count - 1, repeatMode != .all, !isRadioMode, let current = currentSong {
+            AppLogger.shared.log("⏭ next() at the end of the queue: lining up autoplay")
+            lineUpAutoplay(current, afterClear: true)
+            // Online the songs come a moment later: Next plays the first of them then.
+            if queueIndex >= queue.count - 1 { advanceWhenLinedUp = true; return }
+        }
         queueIndex = (queueIndex + 1) % queue.count
         songChangeDirection = 1
 
@@ -2437,6 +2604,9 @@ final class AudioPlayer {
         center.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
         center.removeObserver(self, name: .AVPlayerItemFailedToPlayToEndTime, object: nil)
         center.removeObserver(self, name: .AVPlayerItemNewErrorLogEntry, object: nil)
+        center.removeObserver(self, name: .AVPlayerItemPlaybackStalled, object: nil)
+        center.addObserver(self, selector: #selector(playerItemStalled),
+                           name: .AVPlayerItemPlaybackStalled, object: item)
         center.addObserver(self, selector: #selector(playerDidFinish),
                            name: .AVPlayerItemDidPlayToEndTime, object: item)
         center.addObserver(self, selector: #selector(playerItemFailedToPlayToEnd(_:)),
@@ -2577,7 +2747,10 @@ final class AudioPlayer {
         AppLogger.shared.log("🗑 clearUpNext: removing \(userQueue.count) user-queued + \(queue.count - queueIndex - 1) auto songs")
         userQueue = []
         queue = Array(queue.prefix(queueIndex + 1))
+        autoplayFromIndex = nil
         saveLastPlayback()
+        // As in the system's music app, autoplay goes on behind a cleared queue.
+        if let song = currentSong { lineUpAutoplay(song, afterClear: true) }
     }
 
     /// Shuffle the upcoming songs in the queue, returning the old queue for undo
@@ -2947,7 +3120,7 @@ final class AudioPlayer {
         var pool: [Song] = []
         // Offline, or the server out of reach (a network switch, a VPN reconnecting): the
         // radio is made from the library this phone keeps instead of waiting on each request.
-        var serverDown = await MainActor.run { !ServerManager.shared.isConnected }
+        var serverDown = await MainActor.run { !ServerManager.shared.isConnected || isEffectivelyOffline }
 
         // Strategy 1: getSimilarSongs2 from current seed (evolving)
         if !serverDown {

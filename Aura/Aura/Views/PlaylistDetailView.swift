@@ -74,8 +74,11 @@ struct PlaylistDetailView: View {
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(wide ? .leading : .center)
                                     .padding(.horizontal, wide ? 0 : 24)
-                            } else if let owner = playlist.owner {
-                                Text(owner).font(.subheadline).foregroundStyle(.secondary)
+                            } else {
+                                // The line is held even before the server names the author: the
+                                // saved copy shown first has none, and the name arriving a moment
+                                // later pushed the title and everything below it up.
+                                Text(playlist.owner ?? PlaylistOwners.owner(of: playlistId) ?? " ").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
 
@@ -353,12 +356,14 @@ struct PlaylistDetailView: View {
                 await commitRemoval(removal.song, at: removal.index)
             }
             let copies = duplicateIndexes
-            guard !copies.isEmpty, let songs = playlist?.entry, let name = playlist?.name else { return }
+            guard !copies.isEmpty, let songs = playlist?.entry else { return }
             let removed = Set(copies)
             let kept = songs.indices.filter { !removed.contains($0) }.map { songs[$0] }
             do {
-                // The whole list as it should end, so a removal kept for later can't drop the wrong copy.
-                try await PlaylistEditQueue.shared.replace(playlistId, name: name, with: kept)
+                // Only the copies, by position. Sent as the whole list, a long playlist went
+                // over Navidrome's cap on a request's parameters: refused, and the copies
+                // came back on the next open.
+                try await PlaylistEditQueue.shared.remove(copies.map { songs[$0].id }, at: copies, from: playlistId)
                 playlist?.entry = kept
                 if let count = playlist?.songCount { playlist?.songCount = count - copies.count }
                 ToastManager.shared.show(String(localized: "Copies removed: \(copies.count)"), icon: "checkmark")

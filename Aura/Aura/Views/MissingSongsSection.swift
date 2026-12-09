@@ -26,7 +26,15 @@ struct MissingSongsSection: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 4, trailing: 16))
 
-            ForEach(missing) { track in
+            ForEach(Array(missing.enumerated()), id: \.element.id) { index, track in
+                if let disc = DeezerTrack.discHeading(missing, at: index) {
+                    Text("Disc \(disc)")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, index == 0 ? 0 : 12)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
                 MissingSongRow(track: track, release: release) { play(track) }
                     .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding, leading: 16,
                                               bottom: AppSettings.shared.listDensity.verticalPadding, trailing: 16))

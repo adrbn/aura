@@ -462,20 +462,16 @@ final class DownloadManager: NSObject {
     /// download came back as the original file — a FLAC library downloaded as FLAC no
     /// matter which of the four qualities was chosen. Only `stream` transcodes.
     private func buildTransferURL(server: ServerConfig, id: String, capBitRate: Int?) -> URL? {
-        let salt = UUID().uuidString.prefix(8).lowercased()
-        let data = Data("\(server.password)\(salt)".utf8)
-        let hash = Insecure.MD5.hash(data: data)
-        let token = hash.map { String(format: "%02hhx", $0) }.joined()
         let endpoint = capBitRate == nil ? "download" : "stream"
-        var urlString = "\(server.baseURL)/rest/\(endpoint)?u=\(server.username)&t=\(token)&s=\(salt)&v=1.16.1&c=Aura&f=json&id=\(id)"
+        var urlString = "\(server.baseURL)/rest/\(endpoint)?\(SubsonicClient.authQuery(for: server))&id=\(id)"
         if let capBitRate {
             // `format` as well as `maxBitRate`: without it the server is free to answer in
             // the source container, and a 320 kbps stream still wrapped as FLAC saves none
             // of the space the setting was chosen for.
             urlString += "&maxBitRate=\(capBitRate)&format=\(TranscodeFormat.current.rawValue)"
-            // A transcoded stream has no Content-Length, so every row's progress ring sat at
-            // its floor; the estimate gives the ring a size to fill against.
-            urlString += "&estimateContentLength=true"
+            // No estimateContentLength: a converted AAC runs some 8% past the estimate, and a
+            // download held to it lost the song's last seconds (issue 41). The progress ring
+            // makes the same estimate itself instead.
         }
         return URL(string: urlString)
     }
@@ -994,6 +990,27 @@ final class DownloadManager: NSObject {
         return downloadsDirectory.appendingPathComponent(downloaded.localPath)
     }
 
+    /// Downloads made by 1.11 converted to AAC stop seconds short (the request carried
+    /// estimateContentLength, and Navidrome cut the file at its estimate). Each one found is
+    /// downloaded again, whole. Once, when the server is reachable.
+    @MainActor
+    func repairCutDownloads() {
+        let key = "aura_cut_aac_downloads_repaired"
+        guard !UserDefaults.standard.bool(forKey: key), !AppSettings.shared.offlineMode else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        let candidates = downloadedSongs.filter { $0.localPath.lowercased().hasSuffix(".aac") }
+        let dir = downloadsDirectory
+        Task.detached(priority: .utility) {
+            let cut = candidates.filter { ADTS.isCut(dir.appendingPathComponent($0.localPath), for: $0.song) }
+            guard !cut.isEmpty else { return }
+            await MainActor.run {
+                AppLogger.shared.log("✂️ \(cut.count) cut AAC downloads: downloading them again")
+                for item in cut { self.deleteSong(item.id) }
+                Task { for item in cut { await self.downloadSong(item.song) } }
+            }
+        }
+    }
+
     func deleteSong(_ songId: String) {
         guard let idx = downloadedSongs.firstIndex(where: { $0.id == songId }) else { return }
         let song = downloadedSongs[idx]
@@ -1249,9 +1266,16 @@ final class DownloadManager: NSObject {
 extension DownloadManager: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard let songId = downloadTask.taskDescription, totalBytesExpectedToWrite > 0 else { return }
-        let value = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        guard let songId = downloadTask.taskDescription else { return }
         Task { @MainActor in
+            var expected = Double(totalBytesExpectedToWrite)
+            // A converted song comes with no length: its duration at the asked bit rate stands in.
+            if expected <= 0, let song = self.queueItems.first(where: { $0.id == songId })?.song,
+               let seconds = song.duration, let kbps = self.downloadBitRate(for: songId) {
+                expected = Double(seconds) * Double(kbps) * 125
+            }
+            guard expected > 0 else { return }
+            let value = min(Double(totalBytesWritten) / expected, 0.99)
             self.downloadProgress[songId] = value
             if let idx = self.queueItems.firstIndex(where: { $0.id == songId }) {
                 self.queueItems[idx].progress = value

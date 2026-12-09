@@ -126,3 +126,178 @@ struct MiniPlayerView: View {
         }
     }
 }
+
+/// Compact Player (beta): the mini player as the tab bar's own accessory — above the bar
+/// with the artist and a skip, folded in beside the first tab and Search with just the
+/// title and play once a list scrolls down.
+@available(iOS 26.1, *)
+private struct CompactMiniPlayer: View {
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.appAccentColor) private var accentColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    /// How far the cover and title follow a sideways swipe before the song changes.
+    @State private var dragX: CGFloat = 0
+
+    var body: some View {
+        if let song = player.currentSong {
+            let inline = placement == .inline
+            let large = AppSettings.shared.compactLarge && !inline
+            // The cover sits as far in from the pill's end as from its top and bottom.
+            let cover: CGFloat = inline ? 26 : large ? 36 : 32
+            HStack(spacing: inline ? 8 : 10) {
+                HStack(spacing: inline ? 8 : 10) {
+                    CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: cover, cornerRadius: inline ? 6 : large ? 8 : 7,
+                                  fallbackCoverArt: song.albumId,
+                                  placeholderName: song.title, placeholderKind: song.isStation ? .station : .song)
+                        .id("compact-\(song.id)-\(song.coverArt ?? "")")
+                    VStack(alignment: .leading, spacing: 1) {
+                        // Scrolls rather than cut with "…", held at its start under Now Playing.
+                        MarqueeText(text: song.title,
+                                    font: inline ? .footnote.weight(.semibold) : large ? .body.weight(.semibold) : .subheadline.weight(.semibold),
+                                    color: .primary, alignment: .leading,
+                                    isActive: !player.isShowingNowPlaying)
+                        if !inline {
+                            if let band = RemoteLink.shared.bandText {
+                                Label(band.text, systemImage: band.symbol)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(RemoteLink.shared.accent ?? accentColor)
+                                    .lineLimit(1)
+                            } else {
+                                Text(song.artist ?? String(localized: "Unknown Artist"))
+                                    .font(large ? .subheadline : .caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                .offset(x: dragX)
+                .opacity(1 - min(abs(dragX) / 120, 0.8))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.togglePlayPause()
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(inline ? .body : large ? .title2 : .title3)
+                        .frame(width: inline ? 34 : large ? 44 : 40, height: inline ? 34 : large ? 44 : 40)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                if !inline {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.next()
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(large ? .title3 : .body)
+                            .foregroundStyle(player.stationPlaysAlone ? .tertiary : .primary)
+                            .frame(width: large ? 44 : 40, height: large ? 44 : 40)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(player.stationPlaysAlone)
+                    .accessibilityLabel("Next track")
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            // The cover stands off the pill's round end: hugging it, its tighter corner
+            // clashed with the curve beside it.
+            .padding(.leading, inline ? 10 : 12)
+            .padding(.trailing, inline ? 4 : 6)
+            .contentShape(Rectangle())
+            .onTapGesture { player.isShowingNowPlaying = true }
+            .highPriorityGesture(swipe)
+            // Classic Until Scrolling: over the open bar the classic player shows instead.
+            .opacity(AppSettings.shared.compactUntilScroll && !inline ? 0 : 1)
+            .allowsHitTesting(!(AppSettings.shared.compactUntilScroll && !inline))
+            // Only ClassicOverOpenBar reads the fold. Anything the tab view's parent reads
+            // back loops: the bar folding re-lays the tabs, which re-report the fold, and
+            // that froze the app at launch.
+            .onChange(of: inline, initial: true) { _, folded in
+                if CompactFold.shared.folded != folded { CompactFold.shared.folded = folded }
+            }
+        }
+    }
+
+    /// The floating mini player's swipe: sideways skips, the cover and title following the
+    /// finger out one side and the next song in from the other.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onChanged { value in
+                guard !reduceMotion, abs(value.translation.width) > abs(value.translation.height) else { return }
+                if (abs(dragX) < 50) != (abs(value.translation.width) < 50) {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+                dragX = value.translation.width
+            }
+            .onEnded { value in
+                let forward = value.translation.width < -50 || value.predictedEndTranslation.width < -100
+                let back = value.translation.width > 50 || value.predictedEndTranslation.width > 100
+                guard (forward || back), !player.stationPlaysAlone else {
+                    withAnimation(.spring(duration: 0.3, bounce: 0)) { dragX = 0 }
+                    return
+                }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                let skip = { forward ? player.next() : player.previous(restartsFirst: false) }
+                guard !reduceMotion else { skip(); return }
+                let out: CGFloat = forward ? -160 : 160
+                withAnimation(.easeIn(duration: 0.15)) { dragX = out } completion: {
+                    skip()
+                    dragX = -out
+                    withAnimation(.spring(duration: 0.35, bounce: 0)) { dragX = 0 }
+                }
+            }
+    }
+}
+
+/// Whether the tab bar has folded the compact player in. Read by ClassicOverOpenBar only.
+@Observable final class CompactFold {
+    static let shared = CompactFold()
+    var folded = false
+}
+
+/// Classic Until Scrolling: the classic mini player over the open bar, gone once it folds.
+struct ClassicOverOpenBar: View {
+    var body: some View {
+        ZStack {
+            if !CompactFold.shared.folded {
+                MiniPlayerView().transition(.opacity.combined(with: .scale(0.9, anchor: .bottom)))
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: CompactFold.shared.folded)
+    }
+}
+
+/// Compact player: the pills above it fade with the classic player as the bar folds, so
+/// nothing is left hanging over a bar that has shrunk. Reads the fold itself, like
+/// ClassicOverOpenBar, so ContentView never does.
+private struct HidesWhenFolded: ViewModifier {
+    let active: Bool
+    func body(content: Content) -> some View {
+        let hidden = active && CompactFold.shared.folded
+        content
+            .opacity(hidden ? 0 : 1)
+            .scaleEffect(hidden ? 0.9 : 1, anchor: .bottom)
+            .allowsHitTesting(!hidden)
+            .animation(.smooth(duration: 0.3), value: hidden)
+    }
+}
+
+extension View {
+    func hidesWhenFolded(_ active: Bool) -> some View { modifier(HidesWhenFolded(active: active)) }
+}
+
+extension View {
+    /// Puts the compact player in the tab bar, which then folds as a list scrolls down.
+    @ViewBuilder
+    func compactMiniPlayer(_ on: Bool) -> some View {
+        if #available(iOS 26.1, *) {
+            tabViewBottomAccessory(isEnabled: on) { CompactMiniPlayer() }
+                .tabBarMinimizeBehavior(on ? .onScrollDown : .never)
+        } else {
+            self
+        }
+    }
+}

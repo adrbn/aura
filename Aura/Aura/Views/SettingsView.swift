@@ -467,6 +467,13 @@ struct SettingsView: View {
             }
 
             Toggle("Landscape Clock", isOn: $appSettings.landscapeClockEnabled)
+            if #available(iOS 26.1, *), !BottomChrome.isPad {
+                Toggle("Compact Player (Beta)", isOn: $appSettings.compactMiniPlayer)
+                if appSettings.compactMiniPlayer {
+                    Toggle("Classic Until Scrolling", isOn: $appSettings.compactUntilScroll)
+                    Toggle("Larger Compact Player", isOn: $appSettings.compactLarge)
+                }
+            }
 
         } header: {
             Text("Playback")

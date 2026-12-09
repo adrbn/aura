@@ -9,11 +9,12 @@ struct AddServerView: View {
     @State private var password = ""
     @State private var friendlyName = ""
     @State private var headers = ""
+    @State private var useAPIKey = false
     @State private var isTesting = false
     @State private var error: String?
 
     private var formValid: Bool {
-        !url.isEmpty && !username.isEmpty && !password.isEmpty && !friendlyName.isEmpty
+        !url.isEmpty && (useAPIKey || !username.isEmpty) && !password.isEmpty && !friendlyName.isEmpty
     }
 
     private var isInsecureURL: Bool {
@@ -28,12 +29,19 @@ struct AddServerView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                    TextField("Username", text: $username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("Password", text: $password)
+                    Toggle("Use API Key", isOn: $useAPIKey)
+                    if !useAPIKey {
+                        TextField("Username", text: $username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    SecureField(LocalizedStringKey(useAPIKey ? "API Key" : "Password"), text: $password)
                     TextField("Server Name (required)", text: $friendlyName)
                         .autocorrectionDisabled()
+                } footer: {
+                    if useAPIKey {
+                        Text("For servers that hand out OpenSubsonic API keys, such as Navidrome 0.65 or later.")
+                    }
                 }
 
                 Section {
@@ -115,8 +123,9 @@ struct AddServerView: View {
             return
         }
         let name = friendlyName.trimmingCharacters(in: .whitespacesAndNewlines)
-        var server = ServerConfig(url: serverURL, username: username, password: password, friendlyName: name)
+        var server = ServerConfig(url: serverURL, username: useAPIKey ? "" : username, password: password, friendlyName: name)
         server.headers = ServerHeaders.parse(headers)
+        server.useAPIKey = useAPIKey
 
         do {
             let ok = try await withThrowingTaskGroup(of: Bool.self) { group in
@@ -132,6 +141,7 @@ struct AddServerView: View {
                 return result
             }
             if ok {
+                let server = await SubsonicClient.shared.withKeyOwner(server)
                 await MainActor.run { serverManager.addServer(server); dismiss() }
             } else {
                 await MainActor.run {

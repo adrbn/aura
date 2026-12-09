@@ -105,11 +105,6 @@ struct NowPlayingView: View {
 
     private var accentColor: Color { appSettings.activeTheme.accentColor }
 
-    /// Radio needs the server — greyed out in offline mode or without any network.
-    private var isEffectivelyOffline: Bool {
-        appSettings.offlineMode || !serverManager.hasNetwork
-    }
-
     /// The sides' safe insets: the folded Duo keeps its status bar in a column on one side.
     private var safeSides: UIEdgeInsets {
         UIApplication.shared.connectedScenes
@@ -809,9 +804,9 @@ struct NowPlayingView: View {
         }
     }
 
-    /// A radio grows from the server's knowledge of the song: none offline, none for a preview.
+    /// Offline the radio is made from the songs on the phone; none for a preview.
     private var radioUnavailable: Bool {
-        isEffectivelyOffline || player.currentSong?.isPreview == true
+        player.currentSong?.isPreview == true
     }
 
     /// Lyrics, radio, queue, sleep timer, output and sharing, each a tap away, in the

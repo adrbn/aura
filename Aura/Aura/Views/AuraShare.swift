@@ -250,6 +250,9 @@ struct AuraShareSheet: View {
             VStack(spacing: 24) {
                 Text("Your Aura").font(AppTypography.display(34, relativeTo: .largeTitle))
                     .padding(.top, 36)
+                Text("Send the link: a friend opens it and sees how your auras match")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
                 GeometryReader { geo in
                     let scale = min(geo.size.width / AuraShareCard.size.width, geo.size.height / AuraShareCard.size.height)
                     AuraShareCard(print: print)
@@ -274,8 +277,8 @@ struct AuraShareSheet: View {
                         }
                     }
                     .foregroundStyle(.black)
-                    ShareLink(item: print.link) {
-                        Label("Link", systemImage: "link")
+                    ShareLink(item: print.link, message: Text("Compare your music with mine")) {
+                        Label("Compare", systemImage: "person.2.fill")
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 15)
                             .background(.white.opacity(0.18), in: Capsule())

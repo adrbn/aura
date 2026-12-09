@@ -4,8 +4,8 @@ import SwiftUI
 /// sung large and sharp in the middle, its neighbours small, faint and out of focus, the rest
 /// gone — and word by word, when the phone has karaoke on.
 ///
-/// The Crown walks the lines, each one sharpening as it passes the middle; a tap on one jumps
-/// the song to it. Left alone for a moment, the sheet returns to the song.
+/// The Crown walks the lines, each one sharpening as it passes the middle; a tap on the one
+/// in the middle jumps the song to it. Left alone for a moment, the sheet returns to the song.
 struct LyricsMode: View {
     let state: WatchNowPlaying
     @Environment(\.isLuminanceReduced) private var isDimmed
@@ -97,7 +97,11 @@ private struct LyricSheet: View {
         .scaleEffect(isSynced && distance > 0 ? 0.84 : 1, anchor: .leading)
         .blur(radius: blur(distance))
         .opacity(opacity(distance))
+        // Only the line the Crown has brought to the middle is a place to go, and it is
+        // nowhere near a button: a tap that missed one must never land on another line and
+        // move the song.
         .contentShape(Rectangle())
+        .allowsHitTesting(isBrowsing && distance == 0)
         .onTapGesture {
             if let time = lyric.time { model.send(.seek(time)) }
         }

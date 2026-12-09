@@ -73,6 +73,8 @@ enum PlaylistCovers {
 
     /// A native-API token; the lyrics written to the server look songs up with it too.
     static func token(server: ServerConfig) async -> String? {
+        // An API key opens the Subsonic API only; the native one wants a password.
+        guard !server.useAPIKey else { return nil }
         guard let url = URL(string: "\(server.baseURL)/auth/login") else {
             AppLogger.shared.log("❌ Navidrome auth: invalid login URL")
             return nil

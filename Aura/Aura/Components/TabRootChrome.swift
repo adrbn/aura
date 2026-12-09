@@ -45,7 +45,9 @@ enum TabChrome {
     }
 
     /// Height to reserve for the floating ConnectionBanner (0 when it's hidden).
-    static var bannerInset: CGFloat { ConnectionBanner.isVisible ? 44 : 0 }
+    /// None: the banner floats over the top of the page. Reserved, its coming and going
+    /// pushed the whole page down and back up.
+    static var bannerInset: CGFloat { 0 }
 
     /// What a tab root should pass to `contentMargins(.top:)`.
     static var contentTop: CGFloat { windowSafeTop + bannerInset }
@@ -74,6 +76,13 @@ final class BottomChrome {
     }
     /// An iPad keeps its tabs at the top: the bottom holds only the mini player, drawn larger.
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    /// Compact Player on: the cards floating over the tabs stack on it and take its sides
+    /// and its round ends.
+    var compact = false
+    /// A floating card's distance from the screen's sides — the tab bar's own, with the
+    /// compact player — and its corner.
+    var pillSide: CGFloat { compact ? 20 : 16 }
+    var pillRadius: CGFloat { compact ? 100 : 22 }
 }
 
 /// Covers, circles and grid cells on an iPad: the phone's sizes, a third larger.
@@ -197,7 +206,10 @@ struct ListEndSpacer: View {
     var height: CGFloat = 80
 
     var body: some View {
-        Color.clear.frame(height: height + BottomChrome.shared.cardInset + (BottomChrome.isPad ? 16 : 0))
+        // The compact player is in the tab bar, whose room the page already leaves: only
+        // the floating mini player's own height (about 64 points) comes off.
+        let room = BottomChrome.shared.compact ? max(height - 64, 16) : height
+        Color.clear.frame(height: room + BottomChrome.shared.cardInset + (BottomChrome.isPad ? 16 : 0))
     }
 }
 

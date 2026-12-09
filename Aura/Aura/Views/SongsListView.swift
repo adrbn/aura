@@ -589,7 +589,7 @@ struct SongsListView: View {
         }
         let narrowed: [Song]
         if type == "frequent" {
-            narrowed = all.filter { ($0.playCount ?? 0) > 0 }.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
+            narrowed = Song.mostPlayedSpread(all)
         } else {
             narrowed = all.filter { $0.played != nil }.sorted { ($0.played ?? "") > ($1.played ?? "") }
         }

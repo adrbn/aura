@@ -25,6 +25,7 @@ struct OnboardingView: View {
     @State private var demoError: String?
     @State private var showNoServer = false
     @State private var showPassword = false
+    @State private var useAPIKey = false
 #if APPSTORE_BUILD || DEBUG
     @State private var siriStatus = INPreferences.siriAuthorizationStatus()
 #else
@@ -43,7 +44,7 @@ struct OnboardingView: View {
     private var connectPage: Int { totalPages - 1 }
 
     private var formValid: Bool {
-        !serverURL.isEmpty && !username.isEmpty && !password.isEmpty
+        !serverURL.isEmpty && (useAPIKey || !username.isEmpty) && !password.isEmpty
     }
 
     var body: some View {
@@ -323,17 +324,30 @@ struct OnboardingView: View {
                             .textContentType(.URL)
                     }
                     divider
-                    formRow(icon: "person", field: .username) {
-                        TextField("Username", text: $username)
-                            .textContentType(.username)
+                    HStack(spacing: 0) {
+                        Image(systemName: "key")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.5))
+                            .frame(width: 52)
+                        Toggle("Use API Key", isOn: $useAPIKey.animation(.smooth(duration: 0.25)))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(minHeight: 52)
+                    .padding(.trailing, 16)
+                    if !useAPIKey {
+                        divider
+                        formRow(icon: "person", field: .username) {
+                            TextField("Username", text: $username)
+                                .textContentType(.username)
+                        }
                     }
                     divider
                     formRow(icon: "lock", field: .password) {
                         Group {
                             if showPassword {
-                                TextField("Password", text: $password)
+                                TextField(LocalizedStringKey(useAPIKey ? "API Key" : "Password"), text: $password)
                             } else {
-                                SecureField("Password", text: $password)
+                                SecureField(LocalizedStringKey(useAPIKey ? "API Key" : "Password"), text: $password)
                             }
                         }
                         .textContentType(.password)
@@ -417,7 +431,7 @@ struct OnboardingView: View {
 
     private func submit(from field: Field) {
         switch field {
-        case .url: focused = .username
+        case .url: focused = useAPIKey ? .password : .username
         case .username: focused = .password
         case .password: focused = .name
         case .name:
@@ -586,7 +600,8 @@ struct OnboardingView: View {
         let typedName = friendlyName.trimmingCharacters(in: .whitespacesAndNewlines)
         // Unnamed, a server is "Home", not an IP address nobody wants to read in the header.
         let name = typedName.isEmpty ? "Home" : typedName
-        let server = ServerConfig(url: url, username: username, password: password, friendlyName: name)
+        var server = ServerConfig(url: url, username: useAPIKey ? "" : username, password: password, friendlyName: name)
+        server.useAPIKey = useAPIKey
 
         do {
             let ok = try await withThrowingTaskGroup(of: Bool.self) { group in
@@ -602,6 +617,7 @@ struct OnboardingView: View {
                 return result
             }
             if ok {
+                let server = await SubsonicClient.shared.withKeyOwner(server)
                 await MainActor.run {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     connected = server

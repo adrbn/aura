@@ -263,7 +263,12 @@ private struct MacMissingSongs: View {
                     getAll(missing)
                 }
                 .padding(.bottom, 8)
-                ForEach(missing, id: \.id) { track in
+                ForEach(Array(missing.enumerated()), id: \.element.id) { index, track in
+                    if let disc = DeezerTrack.discHeading(missing, at: index) {
+                        Text("Disc \(disc)")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                            .padding(.top, index == 0 ? 0 : 12).padding(.bottom, 4)
+                    }
                     HStack(spacing: 12) {
                         HStack(spacing: 12) {
                             Text(track.track_position.map(String.init) ?? "")

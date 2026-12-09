@@ -32,6 +32,25 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
             cachedMetadata = dict
         }
         migrateCacheIfNeeded()
+        DispatchQueue.global(qos: .utility).async { [weak self] in self?.dropCutCopies() }
+    }
+
+    /// Cached AACs from 1.11 stop short: the cache then asked with estimateContentLength, and
+    /// Navidrome cut the file at its estimate, some 5% under the real size, so a song played
+    /// from the cache stopped seconds from its end. Any copy shorter than its song goes, and
+    /// is fetched whole the next time it plays.
+    private func dropCutCopies() {
+        lock.lock(); let songs = cachedMetadata; lock.unlock()
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(atPath: cacheDirectory.path)) ?? []
+        var dropped = 0
+        for name in files where name.hasSuffix("_aac.audio") {
+            let id = String(name.prefix { $0 != "_" })
+            guard let song = songs[id] else { continue }
+            let url = cacheDirectory.appendingPathComponent(name)
+            if ADTS.isCut(url, for: song) { try? fm.removeItem(at: url); dropped += 1 }
+        }
+        if dropped > 0 { AppLogger.shared.log("✂️ Dropped \(dropped) cut AAC copies from the cache") }
     }
 
     /// One-time migration: clear cache that may contain OGG files (iOS can't play OGG).
@@ -167,8 +186,21 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     }
 
     /// A stream from the server, with the server's custom headers when it has some.
+    /// A converted AAC is a raw ADTS stream, but Navidrome before 0.65 labels it audio/mp4,
+    /// which the player then fails to open: the type is told to it instead.
     static func streamItem(_ url: URL) -> AVPlayerItem {
-        AVPlayerItem(asset: AVURLAsset(url: url, options: ServerHeaders.assetOptions(for: url)))
+        var options = ServerHeaders.assetOptions(for: url) ?? [:]
+        if url.query?.contains("format=aac") == true { options[AVURLAssetOverrideMIMETypeKey] = "audio/aac" }
+        return AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+    }
+
+    /// The stream as a download asks for it: without the estimated length. A converted AAC
+    /// runs some 8% past Navidrome's estimate, so a download held to it hung up early, the
+    /// server's conversion never finished, and the player's late request for the song's end
+    /// got a fresh conversion from the top: the song restarted near its end (issue 41).
+    /// Read to its real end, the conversion completes and later requests seek within it.
+    static func wholeFile(_ url: URL) -> URL {
+        URL(string: url.absoluteString.replacingOccurrences(of: "&estimateContentLength=true", with: "")) ?? url
     }
 
     private func backgroundCache(songId: String, realURL: URL, bitRate: Int?, transcoded: Bool) {
@@ -177,7 +209,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         lock.unlock()
         if alreadyActive { return }
 
-        let task = URLSession.shared.dataTask(with: ServerHeaders.request(realURL)) { [weak self] data, response, error in
+        let task = URLSession.shared.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
             guard let self = self, let data = data, error == nil,
                   let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 self?.lock.lock()
@@ -271,7 +303,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         guard let realURL = SubsonicClient.shared.streamURL(server: server, id: songId, maxBitRate: bitRate, songSuffix: songSuffix, songContentType: songContentType) else { return }
 
         AppLogger.shared.log("🔮 Prefetching: \(songId)")
-        let task = URLSession.shared.dataTask(with: ServerHeaders.request(realURL)) { [weak self] data, response, error in
+        let task = URLSession.shared.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
             guard let self = self, let data = data, error == nil else {
                 if let error = error, (error as NSError).code != NSURLErrorCancelled {
                     AppLogger.shared.log("❌ Prefetch failed: \(songId) — \(error.localizedDescription)")
@@ -502,7 +534,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         }
 
         // Download, cache, then serve
-        let task = URLSession.shared.dataTask(with: ServerHeaders.request(realURL)) { [weak self] data, response, error in
+        let task = URLSession.shared.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
             guard let self = self else {
                 loadingRequest.finishLoading(with: URLError(.cancelled))
                 return
@@ -669,5 +701,39 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         }
         // Default to MP3 (most common transcoded format)
         return UTType.mp3.identifier
+    }
+}
+
+/// A raw AAC stream (ADTS), as Navidrome converts to: its true length, counted frame by frame.
+enum ADTS {
+    private static let rates: [Double] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050,
+                                          16000, 12000, 11025, 8000, 7350]
+
+    /// Seconds of audio in the file, or nil when it isn't ADTS.
+    static func duration(of url: URL) -> Double? {
+        guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
+        return data.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> Double? in
+            var i = 0, frames = 0
+            var rate: Double?
+            while i + 7 <= b.count, b[i] == 0xFF, b[i + 1] & 0xF6 == 0xF0 {
+                let length = Int(b[i + 3] & 0x03) << 11 | Int(b[i + 4]) << 3 | Int(b[i + 5]) >> 5
+                guard length >= 7 else { break }
+                if rate == nil {
+                    let index = Int(b[i + 2] >> 2) & 0x0F
+                    guard index < rates.count else { return nil }
+                    rate = rates[index]
+                }
+                frames += 1
+                i += length
+            }
+            guard let rate, frames > 0 else { return nil }
+            return Double(frames) * 1024 / rate
+        }
+    }
+
+    /// An ADTS file more than three seconds shorter than its song.
+    static func isCut(_ url: URL, for song: Song) -> Bool {
+        guard let expected = song.duration, expected > 10, let real = duration(of: url) else { return false }
+        return real < Double(expected) - 3
     }
 }

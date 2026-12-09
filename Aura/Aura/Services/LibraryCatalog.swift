@@ -179,7 +179,8 @@ enum LibraryCatalog {
             case .album:
                 songs = try await SubsonicClient.shared.getAlbum(server: server, id: item.id).song ?? []
             case .artist:
-                songs = try await SubsonicClient.shared.getTopSongs(server: server, artistName: item.title, count: 50)
+                let top = try await SubsonicClient.shared.getTopSongs(server: server, artistName: item.title, count: 50)
+                songs = top.isEmpty ? await albumSongs(ofArtist: item.id, server: server) : top
             case .song:
                 songs = await song(item.id).map { [$0] } ?? []
             }
@@ -189,6 +190,20 @@ enum LibraryCatalog {
         }
         remember(songs)
         return songs
+    }
+
+    /// A server with no top-song source (no Last.fm agent) returns none: the artist's own
+    /// albums stand in, most played first, so a favourite artist is never "Nothing to play".
+    private static func albumSongs(ofArtist id: String, server: ServerConfig) async -> [Song] {
+        let albums = (try? await SubsonicClient.shared.getArtist(server: server, id: id).album) ?? []
+        var songs: [Song] = []
+        for album in albums.prefix(8) {
+            songs += (try? await SubsonicClient.shared.getAlbum(server: server, id: album.id).song) ?? []
+        }
+        return songs.enumerated().sorted { a, b in
+            let pa = a.element.playCount ?? 0, pb = b.element.playCount ?? 0
+            return pa == pb ? a.offset < b.offset : pa > pb
+        }.map(\.element).prefix(50).map { $0 }
     }
 
     private static func song(_ id: String) async -> Song? {

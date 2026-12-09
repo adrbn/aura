@@ -1069,7 +1069,7 @@ struct WrappedStoryView: View {
         let tint = shareTint ?? auraColor ?? accent
         let card = WrappedSummaryCard(stats: stats, images: images, format: format, tint: tint)
         // The card shrinks to leave room for the buttons under it, down to an SE.
-        let room = (UIScreen.main.bounds.height - 330) / format.size.height
+        let room = (UIScreen.main.bounds.height - 410) / format.size.height
         return VStack(spacing: 14) {
             Spacer(minLength: 0)
             let scale = min(format == .square ? 0.9 : 0.8, room)
@@ -1095,6 +1095,25 @@ struct WrappedStoryView: View {
             Text("Tap the card for another colour, swipe it for another size")
                 .font(.footnote).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center)
             Spacer(minLength: 0)
+            // Sharing to compare is the point of the year's end, so it gets its own row.
+            ShareLink(item: AuraPrint(stats: stats).link,
+                      message: Text("Compare your music with mine")) {
+                HStack(spacing: 14) {
+                    Image(systemName: "person.2.fill").font(.title3)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Compare With a Friend").font(.headline)
+                        Text("They open your link and see how your music matches")
+                            .font(.footnote).foregroundStyle(.white.opacity(0.7))
+                    }
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right").font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18).padding(.vertical, 14)
+                .background(tint.opacity(0.45), in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.25)))
+            }
             HStack(spacing: 12) {
                 if let shareImage {
                     ShareLink(item: shareImage, preview: SharePreview(stats.period.title, image: shareImage)) {

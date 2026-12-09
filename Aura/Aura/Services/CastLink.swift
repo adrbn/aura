@@ -58,6 +58,13 @@ final class CastLink {
 
     // MARK: - Discovery
 
+    /// In the background with nothing cast: the speakers stop being looked for.
+    func pauseDiscovery() {
+        guard connection == nil else { return }
+        browser?.cancel()
+        browser = nil
+    }
+
     func start() {
         guard browser == nil else { return }
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_googlecast._tcp", domain: nil), using: .tcp)

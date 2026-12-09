@@ -272,6 +272,11 @@ struct OfflineSearchView: View {
             .opensLinks($navPath, offline: true)
         }
         .onAppear { library.refresh() }
+        // A tap on the Search tab already open empties the field, as online.
+        .onReceive(NotificationCenter.default.publisher(for: .searchTabReselected)) { _ in
+            query = ""
+            navPath = NavigationPath()
+        }
     }
 
     /// With nothing typed: the genres on this iPhone, as a way in.
@@ -310,6 +315,16 @@ struct OfflineSearchView: View {
                 .padding(.top, 60)
                 .clearRow()
         }
+        // Songs first, as online; a tap plays the song with autoplay behind it, as online.
+        if !songs.isEmpty {
+            sectionTitle("Songs")
+            ForEach(songs.prefix(50)) { song in
+                SongRowView(song: song) {
+                    player.playSong(song, source: .search(query: query))
+                }
+                .offlineRowStyle()
+            }
+        }
         if !artists.isEmpty {
             sectionTitle("Artists")
             ForEach(artists.prefix(Self.sectionLimit)) { artist in
@@ -330,15 +345,6 @@ struct OfflineSearchView: View {
                         CoverArtImage(coverArt: album.coverArt, size: 56, cornerRadius: 8,
                                       placeholderName: album.name, placeholderKind: .album)
                     }
-                }
-                .offlineRowStyle()
-            }
-        }
-        if !songs.isEmpty {
-            sectionTitle("Songs")
-            ForEach(Array(songs.prefix(50).enumerated()), id: \.element.id) { index, song in
-                SongRowView(song: song) {
-                    player.playSong(song, fromQueue: songs, startIndex: index, source: .search(query: query))
                 }
                 .offlineRowStyle()
             }

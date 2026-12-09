@@ -51,6 +51,9 @@ final class RemoteLink: NSObject {
         var queue: Queue?
         /// Sent by an Apple TV only: whether its lyrics show.
         var lyrics: Bool?
+        /// The playing device's lyrics correction: it is tuned for that device's own output
+        /// (AirPods on the iPhone), which is what the controller hears. Optional for older devices.
+        var lyricsOffset: Double?
     }
 
     struct Queue: Codable {
@@ -166,6 +169,23 @@ final class RemoteLink: NSObject {
 
     private var ticks = 0
 
+    /// In the background, unlinked: no more advertising and looking for other Auras. Kept up,
+    /// the radio search (a fresh browser every six seconds, a tick every second) ran all
+    /// night behind the music and emptied the battery. Back in front, `start()` resumes.
+    func pauseDiscovery() {
+        guard advertiser != nil, connected == nil, controllers.isEmpty else { return }
+        ticker?.invalidate()
+        ticker = nil
+        advertiser?.stopAdvertisingPeer()
+        advertiser?.delegate = nil
+        advertiser = nil
+        announced = nil
+        browser?.stopBrowsingForPeers()
+        browser?.delegate = nil
+        if let browser { retire(browser) }
+        browser = nil
+    }
+
     private func tick() {
         broadcast()
         announce()
@@ -179,7 +199,9 @@ final class RemoteLink: NSObject {
             device != connected && Date().timeIntervalSince(lastFound[device.name] ?? .distantPast) > 20
         }
         if devices.contains(where: gone) { devices.removeAll(where: gone) }
-        if ticks % 6 == 0, connected == nil, controllers.isEmpty, let old = browser {
+        // Never under a pending invitation: the browser that sent it carries it, and
+        // replacing it left a tapped device connecting for up to the 15 s timeout.
+        if ticks % 6 == 0, connected == nil, controllers.isEmpty, invited == nil, let old = browser {
             // A fresh browser rather than the same one stopped and started: restarting one
             // crashed in CFNetwork, cancelling a search still being torn down.
             old.stopBrowsingForPeers()
@@ -242,9 +264,11 @@ final class RemoteLink: NSObject {
         guard !incoming.connectedPeers.isEmpty else { return }
         let player = AudioPlayer.shared
         var now = State(song: player.currentSong, isPlaying: player.isPlaying,
-                        currentTime: player.currentTime, duration: player.duration,
+                        // The player's exact position, not its last 100 ms report.
+                        currentTime: player.liveTime, duration: player.duration,
                         isShuffled: player.isShuffled, repeatMode: player.repeatMode, volume: player.volume,
                         pitch: player.pitchSemitones, source: player.playbackSource)
+        now.lyricsOffset = AppSettings.shared.lyricsOffset
         if Self.kind == "tv" { now.lyrics = UserDefaults.standard.object(forKey: Self.tvLyricsKey) as? Bool ?? true }
         #if os(iOS)
         now.volume = Double(AVAudioSession.sharedInstance().outputVolume)
@@ -388,6 +412,7 @@ final class RemoteLink: NSObject {
         let player = AudioPlayer.shared
         player.remote = nil
         player.remoteAnchor = nil
+        player.remoteLyricsOffset = nil
         player.isMirroring = true
         player.isPlaying = false
         player.currentSong = local.song
@@ -412,10 +437,12 @@ final class RemoteLink: NSObject {
             player.currentSong = song
             player.loadLyrics(for: song)
         }
-        // Re-anchored only when the reports drift from the running clock, so the word
-        // highlight never steps back by the network's delay.
+        // A report arrives a little late, so the clock it sets runs behind: moved forward as
+        // soon as a report is ahead of it, back only when it has clearly run past one, so the
+        // word highlight never steps back by the network's delay.
         let running = player.remoteAnchor.map { $0.time + (player.isPlaying ? Date().timeIntervalSince($0.at) : 0) }
-        if running == nil || abs(running! - state.currentTime) > 0.4 || state.isPlaying != player.isPlaying || state.song?.id != player.currentSong?.id {
+        let drift = running.map { state.currentTime - $0 } ?? 0
+        if running == nil || drift > 0.05 || drift < -0.4 || state.isPlaying != player.isPlaying || state.song?.id != player.currentSong?.id {
             player.remoteAnchor = (state.currentTime, Date())
         }
         player.isPlaying = state.isPlaying
@@ -425,6 +452,7 @@ final class RemoteLink: NSObject {
         player.repeatMode = state.repeatMode
         player.volume = state.volume
         if let pitch = state.pitch { player.pitchSemitones = pitch }
+        player.remoteLyricsOffset = state.lyricsOffset
         tvLyrics = state.lyrics
         if let source = state.source {
             player.playbackSource = source
@@ -590,8 +618,10 @@ struct PlayingElsewhereRow: View {
     /// On an iPad, the size of the mini player it sits over.
     #if os(iOS)
     private let pad = BottomChrome.isPad
+    private var corner: CGFloat { pad ? 28 : BottomChrome.shared.pillRadius }
     #else
     private let pad = false
+    private let corner: CGFloat = 22
     #endif
 
     var body: some View {
@@ -638,9 +668,9 @@ struct PlayingElsewhereRow: View {
             .padding(.vertical, pad ? 14 : 12)
             .contentShape(Rectangle())
             .onTapGesture { link.connect(to: device, bringing: false) }
-            .auraGlass(in: RoundedRectangle(cornerRadius: pad ? 28 : 22))
+            .auraGlass(in: RoundedRectangle(cornerRadius: corner))
             #if os(iOS)
-            .padding(.horizontal, pad ? 24 : 16)
+            .padding(.horizontal, pad ? 24 : BottomChrome.shared.pillSide)
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             #else

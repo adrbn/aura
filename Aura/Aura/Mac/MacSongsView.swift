@@ -208,7 +208,7 @@ struct MacSongsView: View {
         for album in albums {
             all += try await SubsonicClient.shared.getAlbum(server: server, id: album.id).song ?? []
         }
-        let played = all.filter { ($0.playCount ?? 0) > 0 }.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
+        let played = Song.mostPlayedSpread(all)
         return played.isEmpty ? all : Array(played.prefix(100))
     }
 

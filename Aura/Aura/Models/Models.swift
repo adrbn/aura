@@ -30,6 +30,9 @@ struct ServerConfig: Codable, Identifiable, Hashable {
     /// gateway in front of it. Kept in the Keychain beside the password: they often carry
     /// a token. See `ServerHeaders`.
     var headers: [String: String] = [:]
+    /// Signs in with an OpenSubsonic API key (Navidrome 0.65+) instead of a password: the
+    /// key is kept where the password would be, and `username` comes from `tokenInfo`.
+    var useAPIKey = false
 
     var baseURL: String {
         let chosen = localURL.flatMap { !$0.isEmpty && ServerAddress.isLocal(id) ? $0 : nil } ?? url
@@ -37,7 +40,7 @@ struct ServerConfig: Codable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, url, username, friendlyName, localURL
+        case id, url, username, friendlyName, localURL, useAPIKey
     }
 
     private enum LegacyCodingKeys: String, CodingKey {
@@ -59,6 +62,7 @@ struct ServerConfig: Codable, Identifiable, Hashable {
         username = try c.decode(String.self, forKey: .username)
         friendlyName = try c.decode(String.self, forKey: .friendlyName)
         localURL = try c.decodeIfPresent(String.self, forKey: .localURL)
+        useAPIKey = try c.decodeIfPresent(Bool.self, forKey: .useAPIKey) ?? false
         // Load from Keychain; fall back to legacy JSON field for migration
         let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
         if let keychainPw = KeychainHelper.loadPassword(for: id.uuidString), !keychainPw.isEmpty {
@@ -81,6 +85,7 @@ struct ServerConfig: Codable, Identifiable, Hashable {
         try c.encode(username, forKey: .username)
         try c.encode(friendlyName, forKey: .friendlyName)
         try c.encodeIfPresent(localURL, forKey: .localURL)
+        if useAPIKey { try c.encode(true, forKey: .useAPIKey) }
         // Don't encode password to JSON — it's in Keychain
         KeychainHelper.save(password: password, for: id.uuidString)
         if let data = try? JSONEncoder().encode(headers), !headers.isEmpty {
@@ -233,6 +238,14 @@ final class AppSettings {
     /// Opt-in: when off, rotating the device while Now Playing is open does nothing.
     /// When on, landscape reveals the full-screen clock/lyrics view.
     var landscapeClockEnabled: Bool = false
+    /// Beta: the mini player rides in the tab bar (iOS 26.1+), folding in between the
+    /// first tab and Search as a list scrolls down, instead of floating above it.
+    var compactMiniPlayer: Bool = false
+    /// Compact Player variant: the classic mini player floats over the open bar and gives
+    /// way to the compact one once the bar folds.
+    var compactUntilScroll: Bool = false
+    /// Compact Player variant: larger cover, title and buttons above the bar.
+    var compactLarge: Bool = false
 
     /// Last.fm — powers the "Wrapped" retrospective from real long-term scrobble
     /// history. Username is public; the API key lives in the Keychain.
@@ -327,6 +340,9 @@ final class AppSettings {
                 homeSectionOrder = loadedOrder
             }
             landscapeClockEnabled = decoded.landscapeClockEnabled ?? false
+            compactMiniPlayer = decoded.compactMiniPlayer ?? false
+            compactUntilScroll = decoded.compactUntilScroll ?? false
+            compactLarge = decoded.compactLarge ?? false
             cellularQuality = decoded.cellularQuality
             transcodeFormat = decoded.transcodeFormat ?? .mp3
             displayFont = decoded.displayFont ?? .vavinCondensed
@@ -382,6 +398,9 @@ final class AppSettings {
             showPlayCounts: showPlayCounts,
             homeSectionOrder: homeSectionOrder,
             landscapeClockEnabled: landscapeClockEnabled,
+            compactMiniPlayer: compactMiniPlayer,
+            compactUntilScroll: compactUntilScroll,
+            compactLarge: compactLarge,
             cellularQuality: cellularQuality,
             displayFont: displayFont,
             betaKaraokeLyrics: betaKaraokeLyrics,
@@ -476,6 +495,9 @@ struct SettingsData: Codable {
     var showPlayCounts: Bool?
     var homeSectionOrder: [HomeSection]?
     var landscapeClockEnabled: Bool?
+    var compactMiniPlayer: Bool?
+    var compactUntilScroll: Bool?
+    var compactLarge: Bool?
     var cellularQuality: StreamingQuality?
     var displayFont: DisplayFont?
     var betaKaraokeLyrics: Bool?
@@ -502,6 +524,8 @@ enum AppAccentColor: String, Codable, CaseIterable {
     case blue = "Blue"
     case indigo = "Indigo"
     case purple = "Purple"
+    /// The system grey: neutral, like Apple's own graphite.
+    case graphite = "Graphite"
     /// Any colour, picked with the system colour picker.
     case custom = "Custom"
 
@@ -525,6 +549,7 @@ enum AppAccentColor: String, Codable, CaseIterable {
         case .blue: return .blue
         case .indigo: return .indigo
         case .purple: return .purple
+        case .graphite: return .gray
         }
     }
 }
@@ -745,7 +770,9 @@ enum TabItem: String, Codable, Identifiable, CaseIterable {
     /// On an iPad, Search leaves the row of named tabs for the magnifier at its end.
     #if os(iOS)
     var role: TabRole? {
-        self == .search && UIDevice.current.userInterfaceIdiom == .pad ? .search : nil
+        // The compact player folds the bar to the first tab, itself and Search: Search
+        // stands apart for it, as an iPad's does.
+        self == .search && (UIDevice.current.userInterfaceIdiom == .pad || AppSettings.shared.compactMiniPlayer) ? .search : nil
     }
     #endif
 
@@ -1152,6 +1179,21 @@ extension InternetRadioStation {
 }
 
 extension Song {
+    /// The played songs, most played first, each album leading with its two most played and
+    /// the rest of it after the others: one album heard through no longer fills the top of
+    /// Frequently Played with its songs alone (issue 46).
+    static func mostPlayedSpread(_ songs: [Song]) -> [Song] {
+        let ranked = songs.filter { ($0.playCount ?? 0) > 0 }.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
+        var perAlbum: [String: Int] = [:]
+        var leads: [Song] = [], rest: [Song] = []
+        for song in ranked {
+            let key = song.albumId ?? song.id
+            perAlbum[key, default: 0] += 1
+            if perAlbum[key]! <= 2 { leads.append(song) } else { rest.append(song) }
+        }
+        return leads + rest
+    }
+
     /// A live internet radio station rather than a song: a preview to the player, but with no
     /// release behind it to fetch and no thirty seconds to count down.
     var isStation: Bool { isPreview && id.hasPrefix("radio-") }
