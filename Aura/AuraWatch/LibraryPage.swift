@@ -149,10 +149,16 @@ struct ItemPage: View {
         .task { await load() }
     }
 
+    /// The item with its picture, which one opened from a song gets with the listing.
+    private var pictured: WatchItem {
+        guard item.coverArt == nil, let cover = model.listings[item]?.coverArt else { return item }
+        return WatchItem(kind: item.kind, id: item.id, title: item.title, subtitle: item.subtitle, coverArt: cover)
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                CoverThumb(item: item, side: 56)
+                CoverThumb(item: pictured, side: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
                         .font(.system(size: 17, weight: .bold))
@@ -455,7 +461,7 @@ private struct CoverThumb: View {
         .clipShape(RoundedRectangle(cornerRadius: item.kind == .artist ? side / 2 : side * 0.17,
                                     style: .continuous))
         .animation(.easeOut(duration: 0.25), value: image == nil)
-        .onAppear { if let id = item.coverArt { model.wantCover(id) } }
+        .task(id: item.coverArt) { if let id = item.coverArt { model.wantCover(id) } }
     }
 }
 

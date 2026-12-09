@@ -199,15 +199,21 @@ private struct Controls: View {
 private struct SongTitle: View {
     let state: WatchNowPlaying
     let direction: Int
+    @Environment(WatchModel.self) private var model
 
     private static let change = Animation.spring(response: 0.45, dampingFraction: 0.85)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MarqueeText(text: state.title, font: .system(size: 17, weight: .bold), color: .white,
-                        alignment: .leading)
-            MarqueeText(text: state.artist, font: .system(size: 14), color: .white.opacity(0.72),
-                        alignment: .leading)
+            // The title leads to the song's album, the artist to the artist, as on the phone.
+            link(album) {
+                MarqueeText(text: state.title, font: .system(size: 17, weight: .bold), color: .white,
+                            alignment: .leading)
+            }
+            link(artist) {
+                MarqueeText(text: state.artist, font: .system(size: 14), color: .white.opacity(0.72),
+                            alignment: .leading)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .id(state.songId)
@@ -215,6 +221,29 @@ private struct SongTitle: View {
             insertion: .offset(x: CGFloat(direction) * 60).combined(with: .opacity),
             removal: .opacity))
         .animation(Self.change, value: state.songId)
+    }
+
+    private var album: WatchItem? {
+        guard let id = state.albumId else { return nil }
+        return WatchItem(kind: .album, id: id, title: state.albumTitle ?? state.title,
+                         subtitle: state.artist, coverArt: state.artworkId)
+    }
+
+    private var artist: WatchItem? {
+        guard let id = state.artistId else { return nil }
+        return WatchItem(kind: .artist, id: id, title: state.artist,
+                         subtitle: String(localized: "Artist"), coverArt: nil)
+    }
+
+    /// A button when there is somewhere to go; plain text when there isn't.
+    @ViewBuilder
+    private func link<Label: View>(_ item: WatchItem?, @ViewBuilder label: () -> Label) -> some View {
+        if let item {
+            Button { model.path.append(.item(item)) } label: { label() }
+                .buttonStyle(Pressable(scale: 0.97))
+        } else {
+            label()
+        }
     }
 }
 
