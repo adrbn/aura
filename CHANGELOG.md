@@ -12,7 +12,7 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Frequently Played in Library shows albums, with songs one tap away. Thanks to riemannsum41.
 - Offline: songs come first in search, autoplay keeps going when a playlist ends, and removing a song from a playlist works.
 - Apple Watch: buttons that answer on smaller watches, a search field that opens with one tap, and lyrics that no longer jump on a stray tap. Thanks to robertoroig.
-- Fixes: transcoded songs no longer stop or restart before their end, crossfade gives way to gapless playback over AirPlay, favourite artists in CarPlay always have something to play, duplicates removed from a playlist stay removed, the queue survives a lost connection, and less battery use in the background.
+- Fixes: downloads set to Original keep the original file (FLAC stays FLAC) even when the server transcodes downloads, transcoded songs no longer stop or restart before their end, crossfade gives way to gapless playback over AirPlay, favourite artists in CarPlay always have something to play, duplicates removed from a playlist stay removed, the queue survives a lost connection, and less battery use in the background.
 
 ## [1.11.0] — 2026-12-03
 

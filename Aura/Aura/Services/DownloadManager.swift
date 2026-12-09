@@ -472,6 +472,10 @@ final class DownloadManager: NSObject {
             // No estimateContentLength: a converted AAC runs some 8% past the estimate, and a
             // download held to it lost the song's last seconds (issue 41). The progress ring
             // makes the same estimate itself instead.
+        } else {
+            // `raw` said out loud: a server with AutoTranscodeDownload on converts a download
+            // with no format to the player's transcoding, and the original came down as AAC.
+            urlString += "&format=raw"
         }
         return URL(string: urlString)
     }

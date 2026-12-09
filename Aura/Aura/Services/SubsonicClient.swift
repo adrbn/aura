@@ -668,7 +668,7 @@ extension SubsonicClient {
     }
 
     nonisolated func downloadURL(server: ServerConfig, id: String) -> URL? {
-        let urlString = "\(server.baseURL)/rest/download?\(SubsonicClient.authQuery(for: server))&id=\(id)"
+        let urlString = "\(server.baseURL)/rest/download?\(SubsonicClient.authQuery(for: server))&id=\(id)&format=raw"
         return URL(string: urlString)
     }
 }
