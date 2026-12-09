@@ -54,7 +54,7 @@ artistas, e tudo o que você baixa continua lá mesmo sem sinal.
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="A curva de um equalizador de cinco bandas passando de um preset a outro" width="100%"><br><b>Sem perdas, com um equalizador de verdade</b><br><sub>FLAC e ALAC continuam sem perdas, ou 128, 192 ou 320 kbps numa conexão lenta. Cinco bandas de 60 Hz a 14 kHz, uma única curva para arrastar, 15 presets, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="A tela de letras, capturada do app" width="100%"><br><b>Letras no tempo certo</b><br><sub>Palavra por palavra quando seu servidor tem o tempo de cada palavra, linha por linha caso contrário. Primeiro do seu servidor, depois do <a href="https://lrclib.net">LRCLIB</a>. Toque numa linha para pular até ela.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Capas de Made For You do app passando" width="100%"><br><b>Made For You</b><br><sub>Mixes por hora do dia, humor e gênero, cada um com sua capa, e o Nonstop, um mix sem fim de músicas que você curtiu, próximas de você e ainda não ouvidas. O Mix instantâneo começa uma rádio a partir de qualquer música ou artista. O Wrapped conta o seu ano como uma história, com um resumo para compartilhar.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Capas de Made For You do app passando" width="100%"><br><b>Made For You</b><br><sub>Mixes por hora do dia, humor e gênero, cada um com sua capa, e o Nonstop, um mix sem fim de músicas que você curtiu, próximas de você e ainda não ouvidas. O Mix instantâneo começa uma rádio a partir de qualquer música ou artista. O Wrapped conta o seu ano em dezoito slides, a partir do ListenBrainz, do Last.fm ou deste iPhone, com um cartão para compartilhar e um link para comparar com um amigo.</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="O Radar listando lançamentos dos seus artistas, capturado do app" width="100%"><br><b>Radar</b><br><sub>Os lançamentos do mês dos artistas que você mais ouve. O que seu servidor tem toca inteiro; o resto toca como prévias de 30 segundos.</sub></td>
@@ -69,7 +69,7 @@ artistas, e tudo o que você baixa continua lá mesmo sem sinal.
 - **Reprodução sem pausas** ou um crossfade de 1 a 12 segundos, aleatório, repetir uma ou todas, e um timer de repouso que para depois de um tempo definido ou no fim da música.
 - **Qualquer formato do seu servidor**: WMA, APE, WavPack, DSD e outros são convertidos em MP3 pelo seu servidor. Uma qualidade separada para dados celulares, e um cache de streaming do tamanho que você definir.
 - **Made For You, do seu jeito**: cada mix ligado ou desligado, os gêneros usados pelos mixes por gênero, e 25, 50 ou 100 músicas por mix.
-- **Tom**, um semitom por vez, como num toca-discos. **SharePlay** pelo FaceTime, todos ouvindo do mesmo servidor.
+- **Velocidade** de 0,75× a 2×, e **tom** um semitom por vez, como num toca-discos. **SharePlay** pelo FaceTime, todos ouvindo do mesmo servidor.
 
 **Letras**
 
@@ -82,13 +82,14 @@ artistas, e tudo o que você baixa continua lá mesmo sem sinal.
 - **Uma só busca** em músicas, álbuns, artistas e playlists que perdoa erros de digitação, feita no iPhone sobre toda a sua biblioteca, com `artist:`, `album:`, `genre:` e `year:` a um toque. Cole o link de uma música de outro serviço para encontrá-la aqui, e filtre as listas de músicas pelo idioma da música. Uma linha da letra também encontra a sua música.
 - **Playlists do seu jeito**: em grade ou em lista, filtros, capas com suas fotos, pastas com nomes como `Pasta/Nome`, uma seção Sugestões e Adicionar músicas, Desfazer e Remover duplicatas, que mantém a primeira cópia de cada música. Salve qualquer rádio como playlist; as mudanças vão para o seu servidor.
 - **Avaliações, scrobbling e edições de playlists** vão para o seu servidor, e esperam no iPhone enquanto você está offline, as favoritas também. Mantenha uma playlist baixada: as músicas novas dela são baixadas sozinhas.
+- **Pastas e playlists inteligentes**: navegue e toque sua música como ela está guardada no servidor, e escreva playlists como regras (gênero, artista, anos, avaliação, reproduções, favoritas, adicionadas recentemente) que o Aura preenche. **Estatísticas de audição** de qualquer mês ou ano.
 - **Vários servidores**, cada um com um endereço opcional para a rede de casa e cabeçalhos personalizados, e várias pastas de música ao mesmo tempo. Login com senha ou com uma chave de API do OpenSubsonic.
-- **Páginas na cor da capa**, capas animadas, álbuns com vários discos, tags de ordenação, e ordenações que ficam.
+- **Páginas na cor da capa**, logos de artistas sobre as fotos de artistas, capas animadas, álbuns com vários discos, tags de ordenação, e ordenações que ficam.
 
 **Em volta do iPhone**
 
 - **iPad**: pensado para a tela maior, com a letra ou a fila ao lado da capa na horizontal, e o widget também.
-- **Tela Bloqueada, Central de Controle, Dynamic Island, AirPlay e Google Cast**, e widgets Tocando agora e de playlist para a Tela de Início.
+- **Tela Bloqueada, Central de Controle, Dynamic Island, AirPlay e Google Cast**, com saltos de 15 segundos na Tela Bloqueada se você preferir, e widgets Tocando agora e de playlist para a Tela de Início.
 - **Siri e Atalhos**: toque um artista, álbum, música, playlist ou gênero pelo nome, adicione à fila, curta, pule. **Links `aura://`** para Atalhos.
 - **iPhone, Mac e Apple TV tocam uns nos outros** na mesma Wi-Fi: envie a música de um para o outro, controle-a a partir de qualquer um (controles, fila, volume) e veja o que o outro está tocando num segundo miniplayer. Seus AirPods ficam com o aparelho que está tocando.
 - **Links de compartilhamento** que abrem uma música em outros serviços.
@@ -270,7 +271,8 @@ Uma estrela no repositório também ajuda outras pessoas a encontrá-lo.
 - [rcky844](https://github.com/rcky844): o suporte ao iOS 18 e watchOS 11, a barra do player em telas pequenas e as ações da biblioteca no modo de edição
 - [AYDJI](https://github.com/AYDJI): as Descobertas do dia, e o widget de playlist
 - [joetul](https://github.com/joetul): as rádios de internet na Biblioteca e no CarPlay
-- [robertoroig](https://github.com/robertoroig): as correções do Apple Watch para relógios menores
+- [santiagocento](https://github.com/santiagocento): as pastas de música
+- [robertoroig](https://github.com/robertoroig): as correções do Apple Watch para relógios menores, e um Tocando agora cuja música abre o álbum e o artista dela
 - [nClarke0101](https://github.com/nClarke0101): os cabeçalhos HTTP personalizados, os downloads no Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): várias pastas de música ao mesmo tempo
 - [Dedeham](https://github.com/Dedeham): filtros de músicas que continuam quando você volta

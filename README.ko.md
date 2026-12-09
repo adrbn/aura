@@ -53,7 +53,7 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="프리셋 사이를 오가는 5밴드 이퀄라이저 곡선" width="100%"><br><b>무손실, 제대로 된 이퀄라이저까지</b><br><sub>FLAC과 ALAC은 무손실 그대로, 느린 회선에서는 128, 192, 320kbps. 60Hz부터 14kHz까지 5개 밴드, 드래그하는 곡선 하나, 프리셋 15개, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="앱에서 캡처한 가사 화면" width="100%"><br><b>곡에 맞춘 가사</b><br><sub>서버에 단어별 타이밍이 있으면 단어 단위로, 없으면 줄 단위로. 먼저 내 서버에서, 그다음 <a href="https://lrclib.net">LRCLIB</a>에서 가져와요. 줄을 탭하면 그 부분으로 이동해요.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="앱의 Made For You 커버가 지나가는 모습" width="100%"><br><b>Made For You</b><br><sub>시간대, 분위기, 장르별 믹스마다 고유한 커버가 있고, 좋아요한 곡, 가까이에서 들은 곡, 아직 안 들은 곡을 끝없이 이어 주는 믹스 Nonstop도 있어요. 인스턴트 믹스는 어떤 곡이나 아티스트에서든 라디오를 시작해요. Wrapped는 나의 한 해를 스토리로 보여 주고, 공유할 요약도 만들어요.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="앱의 Made For You 커버가 지나가는 모습" width="100%"><br><b>Made For You</b><br><sub>시간대, 분위기, 장르별 믹스마다 고유한 커버가 있고, 좋아요한 곡, 가까이에서 들은 곡, 아직 안 들은 곡을 끝없이 이어 주는 믹스 Nonstop도 있어요. 인스턴트 믹스는 어떤 곡이나 아티스트에서든 라디오를 시작해요. Wrapped는 나의 한 해를 18장의 슬라이드로 보여 주고, ListenBrainz, Last.fm 또는 이 iPhone의 기록으로 만들어요. 공유할 카드와 친구와 비교하는 링크도 있어요.</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="내 아티스트의 신보를 보여 주는 Radar, 앱에서 캡처" width="100%"><br><b>Radar</b><br><sub>가장 많이 듣는 아티스트의 이번 달 신보. 서버에 있는 곡은 전체를, 나머지는 30초 미리 듣기로 재생해요.</sub></td>
@@ -68,7 +68,7 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 - **끊김 없는 재생** 또는 1초에서 12초의 크로스페이드, 셔플, 한 곡 반복과 전체 반복, 정한 시간이 지나거나 곡이 끝나면 멈추는 취침 타이머.
 - **서버에 있는 모든 형식**: WMA, APE, WavPack, DSD 등은 서버가 MP3로 변환해요. 셀룰러용 음질을 따로 정할 수 있고, 스트림 캐시는 정한 크기까지 사용해요.
 - **Made For You를 내 방식대로**: 믹스별 켜기·끄기, 장르 믹스에 쓸 장르, 믹스당 25, 50, 100곡.
-- **음높이**를 턴테이블처럼 반음씩. FaceTime으로 **SharePlay**를 하면 모두가 같은 서버에서 스트리밍해요.
+- **속도**는 0.75×에서 2×까지, **음높이**는 턴테이블처럼 반음씩. FaceTime으로 **SharePlay**를 하면 모두가 같은 서버에서 스트리밍해요.
 
 **가사**
 
@@ -81,13 +81,14 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 - **하나의 검색**으로 곡, 앨범, 아티스트, 재생목록을 오타까지 감안해 찾아요. 검색은 iPhone에서 보관함 전체를 대상으로 실행되고, `artist:`, `album:`, `genre:`, `year:`를 한 번의 탭으로 쓸 수 있어요. 다른 서비스의 곡 링크를 붙여 넣으면 여기서 찾아 주고, 곡 목록을 음악의 언어로 필터링할 수 있어요. 가사 한 줄로도 곡을 찾아요.
 - **내 방식대로 재생목록**: 그리드 또는 목록, 필터, 내 사진으로 만든 커버, `폴더/이름` 형식의 폴더, 추천 섹션과 곡 추가, 실행 취소, 그리고 곡마다 첫 번째 사본만 남기는 중복 항목 제거. 어떤 라디오든 재생목록으로 저장할 수 있고, 변경 사항은 서버로 가요.
 - **평점, 스크로블, 재생목록 편집**은 서버로 전송되고, 오프라인일 때는 iPhone에서 기다려요. 즐겨찾기도 마찬가지예요. 재생목록을 다운로드된 상태로 두면 새로 추가된 곡도 알아서 다운로드돼요.
+- **폴더와 스마트 재생목록**: 서버에 저장된 그대로 음악을 둘러보고 재생하고, 규칙(장르, 아티스트, 연도, 평점, 재생 횟수, 즐겨찾기, 최근 추가)으로 재생목록을 쓰면 Aura가 채워요. **감상 통계**는 어떤 달이나 해든 볼 수 있어요.
 - **여러 서버**를 각각 선택적인 홈 네트워크 주소와 사용자 지정 헤더로 쓸 수 있고, 여러 음악 폴더를 동시에 사용할 수 있어요. 비밀번호나 OpenSubsonic API 키로 로그인할 수 있어요.
-- **아트워크 색으로 물드는 페이지**, 움직이는 커버, 여러 디스크 앨범, 정렬 태그, 그리고 그대로 유지되는 정렬.
+- **아트워크 색으로 물드는 페이지**, 아티스트 사진 위의 아티스트 로고, 움직이는 커버, 여러 디스크 앨범, 정렬 태그, 그리고 그대로 유지되는 정렬.
 
 **iPhone 주변**
 
 - **iPad**: 큰 화면에 맞춘 레이아웃으로, 가로 모드에서는 가사나 대기열을 아트워크 옆에 보여 주고, 위젯도 지원해요.
-- **잠금 화면, 제어 센터, Dynamic Island, AirPlay, Google Cast**, 그리고 홈 화면용 지금 재생 중 위젯과 재생목록 위젯.
+- **잠금 화면, 제어 센터, Dynamic Island, AirPlay, Google Cast**, 원하면 잠금 화면에서 15초 건너뛰기, 그리고 홈 화면용 지금 재생 중 위젯과 재생목록 위젯.
 - **Siri와 단축어**: 아티스트, 앨범, 곡, 재생목록, 장르를 이름으로 재생하고, 대기열에 추가하고, 좋아요를 누르고, 건너뛰어요. 단축어용 **`aura://` 링크**도 있어요.
 - **iPhone, Mac, Apple TV는 서로에게 재생해요.** 같은 Wi-Fi에서 한 기기의 음악을 다른 기기로 보내고, 어느 기기에서든 제어하고(재생 제어, 대기열, 음량), 다른 기기에서 재생 중인 곡을 두 번째 미니 플레이어에서 확인하세요. AirPods는 재생 중인 기기에 그대로 연결돼 있어요.
 - **공유 링크**로 다른 서비스에서 곡을 열 수 있어요.
@@ -265,7 +266,8 @@ Aura는 한 사람이 만드는 프로젝트로, Anthropic의 코딩 어시스�
 - [rcky844](https://github.com/rcky844): iOS 18 및 watchOS 11 지원, 작은 화면의 플레이어 막대, 편집 모드의 보관함 동작
 - [AYDJI](https://github.com/AYDJI): 오늘의 발견, 재생목록 위젯
 - [joetul](https://github.com/joetul): 보관함과 CarPlay의 인터넷 라디오
-- [robertoroig](https://github.com/robertoroig): 작은 Apple Watch를 위한 수정
+- [santiagocento](https://github.com/santiagocento): 음악 폴더
+- [robertoroig](https://github.com/robertoroig): 작은 Apple Watch를 위한 수정, 그리고 곡을 누르면 앨범과 아티스트가 열리는 지금 재생 중
 - [nClarke0101](https://github.com/nClarke0101): 사용자 지정 HTTP 헤더, Apple Watch로 다운로드
 - [DMcWetty](https://github.com/DMcWetty): 여러 음악 폴더 동시 사용
 - [Dedeham](https://github.com/Dedeham): 돌아와도 유지되는 곡 필터

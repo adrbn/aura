@@ -55,7 +55,7 @@ vos artistes, et tout ce que vous avez téléchargé toujours là quand le rése
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="La courbe d'un égaliseur cinq bandes qui passe d'un préréglage à l'autre" width="100%"><br><b>Sans perte, avec un vrai égaliseur</b><br><sub>Le FLAC et l'ALAC restent sans perte, ou en 128, 192 ou 320 kbit/s sur une connexion lente. Cinq bandes de 60 Hz à 14 kHz, une seule courbe à tirer, 15 préréglages, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="L'écran des paroles, capturé dans l'app" width="100%"><br><b>Les paroles en rythme</b><br><sub>Mot à mot quand votre serveur a le minutage de chaque mot, ligne par ligne sinon. D'abord votre serveur, puis <a href="https://lrclib.net">LRCLIB</a>. Touchez une ligne pour y sauter.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Des pochettes Pour vous de l'app qui défilent" width="100%"><br><b>Pour vous</b><br><sub>Des mix selon l'heure, l'humeur et le genre, chacun avec sa pochette, et Nonstop, un mix sans fin de titres aimés, proches et jamais entendus. Le Mix instantané lance une radio depuis n'importe quel morceau ou artiste. Le Wrapped raconte votre année comme une story, avec un résumé à partager.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Des pochettes Pour vous de l'app qui défilent" width="100%"><br><b>Pour vous</b><br><sub>Des mix selon l'heure, l'humeur et le genre, chacun avec sa pochette, et Nonstop, un mix sans fin de titres aimés, proches et jamais entendus. Le Mix instantané lance une radio depuis n'importe quel morceau ou artiste. Le Wrapped raconte votre année en dix-huit slides, à partir de ListenBrainz, de Last.fm ou de cet iPhone, avec une carte à partager et un lien pour comparer avec un ami.</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="Le Radar qui liste les nouveautés de vos artistes, capturé dans l'app" width="100%"><br><b>Radar</b><br><sub>Les sorties du mois des artistes que vous écoutez le plus. Ce que votre serveur a se lit en entier ; le reste, en extraits de 30 secondes.</sub></td>
@@ -70,7 +70,7 @@ vos artistes, et tout ce que vous avez téléchargé toujours là quand le rése
 - **Lecture sans blanc** ou un fondu enchaîné de 1 à 12 secondes, aléatoire, répétition d'un morceau ou de tout, et un minuteur de veille qui coupe après un temps donné ou à la fin du morceau.
 - **Tous les formats de votre serveur** : WMA, APE, WavPack, DSD et les autres sont convertis en MP3 par votre serveur. Une qualité à part pour le réseau cellulaire, et un cache de streaming jusqu'à la taille que vous fixez.
 - **Pour vous, à votre goût** : chaque mix activé ou non, les genres des mix par genre, et 25, 50 ou 100 morceaux par mix.
-- **La tonalité**, un demi-ton à la fois, comme sur une platine. **SharePlay** sur FaceTime, chacun écoutant depuis le même serveur.
+- **La vitesse** de 0,75× à 2×, et **la tonalité** un demi-ton à la fois, comme sur une platine. **SharePlay** sur FaceTime, chacun écoutant depuis le même serveur.
 
 **Les paroles**
 
@@ -83,13 +83,14 @@ vos artistes, et tout ce que vous avez téléchargé toujours là quand le rése
 - **Une seule recherche** dans les morceaux, albums, artistes et playlists, qui pardonne les fautes de frappe, faite sur l'iPhone dans toute votre bibliothèque, avec `artist:`, `album:`, `genre:` et `year:` à portée de doigt. Collez le lien d'un morceau venu d'un autre service pour le retrouver, et filtrez les listes de morceaux par la langue de la musique. Une ligne de paroles retrouve aussi son morceau.
 - **Des playlists à votre façon** : en grille ou en liste, des filtres, des pochettes tirées de vos photos, des dossiers nommés `Dossier/Nom`, une section Suggestions et Ajouter des morceaux, Annuler, et Retirer les doublons, qui garde la première copie de chaque morceau. Enregistrez n'importe quelle radio comme playlist ; les changements partent sur votre serveur.
 - **Les notes, le scrobbling et les modifications de playlists** partent sur votre serveur, et attendent sur l'iPhone quand vous êtes hors ligne, les favoris aussi. Une playlist gardée téléchargée télécharge ses nouveaux morceaux toute seule.
+- **Dossiers et playlists intelligentes** : parcourez et lisez votre musique telle qu'elle est rangée sur le serveur, et écrivez des playlists sous forme de règles (genre, artiste, années, note, écoutes, favoris, ajouts récents) qu'Aura remplit. **Les statistiques d'écoute** de n'importe quel mois ou année.
 - **Plusieurs serveurs**, chacun avec une adresse de la maison et des en-têtes personnalisés en option, et plusieurs dossiers de musique à la fois. Connexion par mot de passe ou par clé API OpenSubsonic.
-- **Des pages aux couleurs de leur pochette**, des pochettes animées, les albums à plusieurs disques, les tags de tri, et des tris qui restent.
+- **Des pages aux couleurs de leur pochette**, des logos d'artistes sur les photos d'artistes, des pochettes animées, les albums à plusieurs disques, les tags de tri, et des tris qui restent.
 
 **Autour de l'iPhone**
 
 - **iPad** : une mise en page pour le grand écran, avec les paroles ou la file à côté de la pochette en paysage, et le widget aussi.
-- **Écran verrouillé, Centre de contrôle, Dynamic Island, AirPlay et Google Cast**, et des widgets En cours de lecture et Playlist pour l'écran d'accueil.
+- **Écran verrouillé, Centre de contrôle, Dynamic Island, AirPlay et Google Cast**, avec des sauts de 15 secondes sur l'écran verrouillé si vous les préférez, et des widgets En cours de lecture et Playlist pour l'écran d'accueil.
 - **Siri et Raccourcis** : lancer un artiste, un album, un morceau, une playlist ou un genre par son nom, mettre en file, aimer, passer. Des **liens `aura://`** pour Raccourcis.
 - **iPhone, Mac et Apple TV jouent l'un sur l'autre** sur le même Wi-Fi : envoyez la musique de l'un à l'autre, pilotez-la depuis n'importe lequel (lecture, file d'attente, volume), et voyez ce que joue l'autre dans un second mini lecteur. Vos AirPods restent sur l'appareil qui joue.
 - **Des liens de partage** qui ouvrent un morceau sur d'autres services.
@@ -282,7 +283,8 @@ Et aux personnes dont le code est dans Aura :
 - [rcky844](https://github.com/rcky844) : la prise en charge d'iOS 18 et watchOS 11, la barre du lecteur sur petits écrans, les actions de la bibliothèque en mode édition, et les signalements sur petits écrans
 - [AYDJI](https://github.com/AYDJI) : les Découvertes du jour, et le widget playlist
 - [joetul](https://github.com/joetul) : les radios internet dans la Bibliothèque et CarPlay
-- [robertoroig](https://github.com/robertoroig) : les corrections Apple Watch pour les petites montres
+- [santiagocento](https://github.com/santiagocento) : les dossiers de musique
+- [robertoroig](https://github.com/robertoroig) : les corrections Apple Watch pour les petites montres, et un En cours de lecture dont le morceau ouvre son album et son artiste
 
 Et aux personnes dont les cafés sur [Ko-fi](https://ko-fi.com/adrbn) font vivre Aura : Greg et DummyHead.
 

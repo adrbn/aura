@@ -54,7 +54,7 @@ Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunt
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="Die Kurve eines Fünfband-Equalizers, die zwischen Voreinstellungen wechselt" width="100%"><br><b>Verlustfrei, mit einem echten Equalizer</b><br><sub>FLAC und ALAC bleiben verlustfrei, oder 128, 192 oder 320 kbit/s bei langsamer Verbindung. Fünf Bänder von 60 Hz bis 14 kHz, eine Kurve zum Ziehen, 15 Voreinstellungen, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="Der Songtext-Bildschirm, aufgenommen in der App" width="100%"><br><b>Zeitgenaue Songtexte</b><br><sub>Wort für Wort, wenn dein Server Zeitangaben pro Wort hat, sonst Zeile für Zeile. Zuerst von deinem Server, dann von <a href="https://lrclib.net">LRCLIB</a>. Tippe auf eine Zeile, um dorthin zu springen.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Cover aus Für dich gemacht in der App, die vorbeiziehen" width="100%"><br><b>Für dich gemacht</b><br><sub>Mixe nach Tageszeit, Stimmung und Genre, jeder mit eigenem Cover, und Nonstop, ein endloser Mix aus Titeln, die dir gefallen, aus deiner Nähe und noch nicht gehörten. Instant-Mix startet ein Radio von jedem Titel oder Interpreten aus. Wrapped erzählt dein Jahr als Story, mit einer Zusammenfassung zum Teilen.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Cover aus Für dich gemacht in der App, die vorbeiziehen" width="100%"><br><b>Für dich gemacht</b><br><sub>Mixe nach Tageszeit, Stimmung und Genre, jeder mit eigenem Cover, und Nonstop, ein endloser Mix aus Titeln, die dir gefallen, aus deiner Nähe und noch nicht gehörten. Instant-Mix startet ein Radio von jedem Titel oder Interpreten aus. Wrapped erzählt dein Jahr in achtzehn Slides, aus ListenBrainz, Last.fm oder diesem iPhone, mit einer Karte zum Teilen und einem Link zum Vergleichen mit einem Freund.</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="Der Radar mit neuen Veröffentlichungen deiner Interpreten, aufgenommen in der App" width="100%"><br><b>Radar</b><br><sub>Die Veröffentlichungen dieses Monats von den Interpreten, die du am meisten hörst. Was dein Server hat, läuft ganz; der Rest als 30-Sekunden-Vorschau.</sub></td>
@@ -69,7 +69,7 @@ Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunt
 - **Lückenlose Wiedergabe** oder Überblenden von 1 bis 12 Sekunden, Zufall, einen oder alle wiederholen, und ein Einschlaftimer, der nach einer festen Zeit oder am Ende des Titels stoppt.
 - **Jedes Format auf deinem Server**: WMA, APE, WavPack, DSD und andere wandelt dein Server in MP3 um. Eine eigene Qualität für Mobilfunk und ein Stream-Cache bis zur Größe, die du festlegst.
 - **Für dich gemacht, wie du willst**: jeder Mix ein oder aus, die Genres der Genre-Mixe, und 25, 50 oder 100 Titel pro Mix.
-- **Tonhöhe**, Halbton für Halbton, wie am Plattenspieler. **SharePlay** über FaceTime, alle streamen vom selben Server.
+- **Tempo** von 0,75× bis 2× und **Tonhöhe** Halbton für Halbton, wie am Plattenspieler. **SharePlay** über FaceTime, alle streamen vom selben Server.
 
 **Songtexte**
 
@@ -82,13 +82,14 @@ Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunt
 - **Eine Suche** über Titel, Alben, Interpreten und Playlists, die Tippfehler verzeiht, auf dem iPhone über deine ganze Bibliothek ausgeführt, mit `artist:`, `album:`, `genre:` und `year:` nur einen Tipp entfernt. Füge den Link zu einem Titel aus einem anderen Dienst ein, um ihn hier zu finden, und filtere die Titellisten nach der Sprache der Musik. Auch eine Zeile aus dem Songtext findet ihren Titel.
 - **Playlists nach deinem Geschmack**: als Raster oder Liste, Filter, Cover aus deinen Fotos, Ordner mit Namen wie `Ordner/Name`, ein Bereich Vorschläge sowie Titel hinzufügen, Rückgängig und Duplikate entfernen, das die erste Kopie jedes Titels behält. Speichere jedes Radio als Playlist; Änderungen gehen an deinen Server.
 - **Bewertungen, Scrobbling und Playlist-Änderungen** gehen an deinen Server und warten auf dem iPhone, solange du offline bist, Favoriten ebenso. Halte eine Playlist heruntergeladen: Ihre neuen Titel laden sich von selbst herunter.
+- **Ordner und intelligente Playlists**: Stöbere in deiner Musik und spiele sie so ab, wie sie auf dem Server liegt, und schreibe Playlists als Regeln (Genre, Interpret, Jahre, Bewertung, Wiedergaben, Favoriten, zuletzt hinzugefügt), die Aura füllt. **Hörstatistik** für jeden Monat oder jedes Jahr.
 - **Mehrere Server**, jeder mit optionaler Adresse fürs Heimnetz und eigenen Headern, und mehrere Musikordner gleichzeitig. Anmeldung mit Passwort oder OpenSubsonic-API-Schlüssel.
-- **Seiten in der Farbe ihres Covers**, animierte Cover, Alben mit mehreren CDs, Sortier-Tags und Sortierungen, die bleiben.
+- **Seiten in der Farbe ihres Covers**, Interpretenlogos über Interpretenfotos, animierte Cover, Alben mit mehreren CDs, Sortier-Tags und Sortierungen, die bleiben.
 
 **Rund ums iPhone**
 
 - **iPad**: für den großen Bildschirm angelegt, im Querformat mit Songtext oder Warteliste neben dem Cover, und auch mit dem Widget.
-- **Sperrbildschirm, Kontrollzentrum, Dynamic Island, AirPlay und Google Cast**, und Widgets für den Home-Bildschirm: eines zeigt, was gerade läuft, eines spielt eine Playlist.
+- **Sperrbildschirm, Kontrollzentrum, Dynamic Island, AirPlay und Google Cast**, mit 15-Sekunden-Sprüngen auf dem Sperrbildschirm, wenn du sie lieber magst, und Widgets für den Home-Bildschirm: eines zeigt, was gerade läuft, eines spielt eine Playlist.
 - **Siri und Kurzbefehle**: einen Interpreten, ein Album, einen Titel, eine Playlist oder ein Genre per Name abspielen, einreihen, liken, überspringen. **`aura://`-Links** für Kurzbefehle.
 - **iPhone, Mac und Apple TV spielen aufeinander ab**, im selben WLAN: schicke die Musik von einem zum anderen, steuere sie von jedem aus (Steuerung, Warteliste, Lautstärke) und sieh in einem zweiten Mini-Player, was das andere spielt. Deine AirPods bleiben beim Gerät, das spielt.
 - **Links zum Teilen**, die einen Titel in anderen Diensten öffnen.
@@ -273,7 +274,8 @@ An die Menschen, deren Meldungen und Ideen Aura geprägt haben:
 - [rcky844](https://github.com/rcky844): Unterstützung für iOS 18 und watchOS 11, die Player-Leiste auf kleinen Bildschirmen und Bibliotheksaktionen im Bearbeitungsmodus
 - [AYDJI](https://github.com/AYDJI): die Tagesentdeckungen, und das Playlist-Widget
 - [joetul](https://github.com/joetul): Internetradios in der Mediathek und in CarPlay
-- [robertoroig](https://github.com/robertoroig): die Apple-Watch-Korrekturen für kleinere Uhren
+- [santiagocento](https://github.com/santiagocento): Musikordner
+- [robertoroig](https://github.com/robertoroig): die Apple-Watch-Korrekturen für kleinere Uhren, und „Wird gerade wiedergegeben“, wo der Titel sein Album und der Interpret seine Seite öffnet
 - [nClarke0101](https://github.com/nClarke0101): eigene HTTP-Header, Downloads auf die Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): mehrere Musikordner gleichzeitig
 - [Dedeham](https://github.com/Dedeham): Titelfilter, die bleiben, wenn du zurückkommst

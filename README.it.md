@@ -54,7 +54,7 @@ tutto ciò che scarichi resta lì anche senza segnale.
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="La curva di un equalizzatore a cinque bande che passa da un preset all'altro" width="100%"><br><b>Lossless, con un vero equalizzatore</b><br><sub>FLAC e ALAC restano lossless, oppure 128, 192 o 320 kbps su una linea lenta. Cinque bande da 60 Hz a 14 kHz, una sola curva da trascinare, 15 preset, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="La schermata dei testi, catturata dall'app" width="100%"><br><b>Testi a tempo</b><br><sub>Parola per parola quando il tuo server ha i tempi di ogni parola, riga per riga altrimenti. Prima dal tuo server, poi da <a href="https://lrclib.net">LRCLIB</a>. Tocca una riga per saltarci.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Copertine di Fatto per te dall'app che scorrono" width="100%"><br><b>Fatto per te</b><br><sub>Mix per momento della giornata, umore e genere, ognuno con la sua copertina, e Nonstop, un mix senza fine di brani che ti piacciono, vicini a te e mai ascoltati. Mix istantaneo avvia una radio da qualsiasi brano o artista. Wrapped racconta il tuo anno come una storia, con un riepilogo da condividere.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Copertine di Fatto per te dall'app che scorrono" width="100%"><br><b>Fatto per te</b><br><sub>Mix per momento della giornata, umore e genere, ognuno con la sua copertina, e Nonstop, un mix senza fine di brani che ti piacciono, vicini a te e mai ascoltati. Mix istantaneo avvia una radio da qualsiasi brano o artista. Wrapped racconta il tuo anno in diciotto slide, da ListenBrainz, Last.fm o da questo iPhone, con una scheda da condividere e un link per confrontarlo con un amico.</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="Il Radar con le nuove uscite dei tuoi artisti, catturato dall'app" width="100%"><br><b>Radar</b><br><sub>Le uscite del mese degli artisti che ascolti di più. Ciò che ha il tuo server si ascolta per intero; il resto come anteprime di 30 secondi.</sub></td>
@@ -69,7 +69,7 @@ tutto ciò che scarichi resta lì anche senza segnale.
 - **Riproduzione senza pause** o una dissolvenza incrociata da 1 a 12 secondi, casuale, ripeti uno o tutti, e un timer di spegnimento che si ferma dopo un tempo scelto o a fine brano.
 - **Qualsiasi formato del tuo server**: WMA, APE, WavPack, DSD e altri vengono convertiti in MP3 dal tuo server. Una qualità a parte per la rete cellulare e una cache di streaming fino alla dimensione che scegli.
 - **Fatto per te, a modo tuo**: ogni mix attivo o no, i generi usati dai mix per genere, e 25, 50 o 100 brani per mix.
-- **Tonalità**, un semitono alla volta, come su un giradischi. **SharePlay** su FaceTime, tutti in streaming dallo stesso server.
+- **Velocità** da 0,75× a 2×, e **tonalità** un semitono alla volta, come su un giradischi. **SharePlay** su FaceTime, tutti in streaming dallo stesso server.
 
 **Testi**
 
@@ -82,13 +82,14 @@ tutto ciò che scarichi resta lì anche senza segnale.
 - **Un'unica ricerca** tra brani, album, artisti e playlist che perdona gli errori di battitura, eseguita sull'iPhone su tutta la tua libreria, con `artist:`, `album:`, `genre:` e `year:` a un tocco. Incolla il link di un brano da un altro servizio per trovarlo qui, e filtra gli elenchi di brani per lingua della musica. Anche una riga del testo trova il suo brano.
 - **Playlist a modo tuo**: a griglia o a elenco, filtri, copertine dalle tue foto, cartelle con nomi come `Cartella/Nome`, una sezione Suggerimenti e Aggiungi brani, Annulla e Rimuovi duplicati, che tiene la prima copia di ogni brano. Salva qualsiasi radio come playlist; le modifiche vanno al tuo server.
 - **Valutazioni, scrobbling e modifiche alle playlist** vanno al tuo server, e aspettano sull'iPhone mentre sei offline, anche i preferiti. Tieni una playlist scaricata: i suoi nuovi brani si scaricano da soli.
+- **Cartelle e playlist smart**: sfoglia e riproduci la tua musica com'è archiviata sul server, e scrivi playlist come regole (genere, artista, anni, valutazione, riproduzioni, preferiti, aggiunti di recente) che Aura riempie. **Statistiche di ascolto** per qualsiasi mese o anno.
 - **Più server**, ognuno con un indirizzo facoltativo per la rete di casa e intestazioni personalizzate, e più cartelle musicali insieme. Accesso con password o con una chiave API OpenSubsonic.
-- **Pagine nel colore della loro copertina**, copertine animate, album su più dischi, tag di ordinamento, e ordinamenti che restano.
+- **Pagine nel colore della loro copertina**, loghi degli artisti sopra le foto degli artisti, copertine animate, album su più dischi, tag di ordinamento, e ordinamenti che restano.
 
 **Intorno all'iPhone**
 
 - **iPad**: pensata per lo schermo grande, con il testo o la coda accanto alla copertina in orizzontale, e anche il widget.
-- **Schermata di blocco, Centro di Controllo, Dynamic Island, AirPlay e Google Cast**, e i widget In riproduzione e Playlist per la schermata Home.
+- **Schermata di blocco, Centro di Controllo, Dynamic Island, AirPlay e Google Cast**, con salti di 15 secondi sulla schermata di blocco se li preferisci, e i widget In riproduzione e Playlist per la schermata Home.
 - **Siri e Comandi Rapidi**: riproduci un artista, un album, un brano, una playlist o un genere per nome, metti in coda, metti mi piace, salta. **Link `aura://`** per Comandi Rapidi.
 - **iPhone, Mac e Apple TV riproducono l'uno sull'altro** sulla stessa Wi-Fi: manda la musica da uno all'altro, controllala da qualsiasi di essi (controlli, coda, volume) e vedi cosa suona l'altro in un secondo mini player. I tuoi AirPods restano con il dispositivo che suona.
 - **Link di condivisione** che aprono un brano su altri servizi.
@@ -270,7 +271,8 @@ Alle persone le cui segnalazioni e idee hanno dato forma ad Aura:
 - [rcky844](https://github.com/rcky844): il supporto a iOS 18 e watchOS 11, la barra del player sugli schermi piccoli e le azioni della libreria in modalità modifica
 - [AYDJI](https://github.com/AYDJI): le Scoperte del giorno, e il widget playlist
 - [joetul](https://github.com/joetul): le radio internet nella Libreria e in CarPlay
-- [robertoroig](https://github.com/robertoroig): le correzioni per gli Apple Watch più piccoli
+- [santiagocento](https://github.com/santiagocento): le cartelle musicali
+- [robertoroig](https://github.com/robertoroig): le correzioni per gli Apple Watch più piccoli, e un In riproduzione il cui brano apre il suo album e il suo artista
 - [nClarke0101](https://github.com/nClarke0101): le intestazioni HTTP personalizzate, i download sull'Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): più cartelle musicali insieme
 - [Dedeham](https://github.com/Dedeham): filtri dei brani che restano quando torni

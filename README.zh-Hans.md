@@ -53,7 +53,7 @@ Radar 列出你的艺人的新发行，下载过的一切在没有信号时依�
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="在预设之间变化的五段均衡器曲线" width="100%"><br><b>无损，配真正的均衡器</b><br><sub>FLAC 和 ALAC 保持无损，网速慢时可选 128、192 或 320 kbps。从 60 Hz 到 14 kHz 的五个频段，一条可拖动的曲线，15 个预设，ReplayGain。</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="应用中截取的歌词界面" width="100%"><br><b>同步歌词</b><br><sub>服务器有逐字时间轴时逐字显示，否则逐行显示。先从你的服务器获取，再从 <a href="https://lrclib.net">LRCLIB</a> 获取。轻点一行即可跳转。</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="应用中滑过的为你推荐封面" width="100%"><br><b>为你推荐</b><br><sub>按时段、心情和风格生成的混音，各有自己的封面，还有 Nonstop，一个把喜欢的、附近的和没听过的歌曲连绵不断混在一起的混音。即时混音可以从任何歌曲或艺人开始一个电台。音乐回顾以故事的形式讲述你的一年，并附上可分享的总结。</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="应用中滑过的为你推荐封面" width="100%"><br><b>为你推荐</b><br><sub>按时段、心情和风格生成的混音，各有自己的封面，还有 Nonstop，一个把喜欢的、附近的和没听过的歌曲连绵不断混在一起的混音。即时混音可以从任何歌曲或艺人开始一个电台。音乐回顾用十八张幻灯片讲述你的一年，数据来自 ListenBrainz、Last.fm 或这台 iPhone，并附上可分享的卡片和与朋友比较的链接。</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="应用中截取的 Radar，列出你的艺人的新发行" width="100%"><br><b>Radar</b><br><sub>你最常听的艺人本月的新发行。服务器上有的完整播放，其余以 30 秒试听播放。</sub></td>
@@ -68,7 +68,7 @@ Radar 列出你的艺人的新发行，下载过的一切在没有信号时依�
 - **无缝播放**或 1 到 12 秒的淡入淡出，随机播放，单曲或全部重复，以及在设定时间后或歌曲结束时停止的睡眠定时。
 - **服务器上的任何格式**：WMA、APE、WavPack、DSD 等由你的服务器转换为 MP3。蜂窝网络可单独设置音质，串流缓存大小由你决定。
 - **为你推荐，随你设置**：每个混音可单独开关，风格混音使用哪些风格，每个混音 25、50 或 100 首歌。
-- **音调**，像唱机一样一次调一个半音。通过 FaceTime 使用 **SharePlay**，所有人从同一台服务器串流。
+- **速度**可在 0.75× 到 2× 之间调节，**音调**像唱机一样一次调一个半音。通过 FaceTime 使用 **SharePlay**，所有人从同一台服务器串流。
 
 **歌词**
 
@@ -81,13 +81,14 @@ Radar 列出你的艺人的新发行，下载过的一切在没有信号时依�
 - **一个搜索**覆盖歌曲、专辑、艺人和播放列表，容忍拼写错误，在 iPhone 上对整个资料库执行，`artist:`、`album:`、`genre:` 和 `year:` 一点即用。粘贴其他服务的歌曲链接即可在这里找到它，还可以按音乐的语言筛选歌曲列表。输入一句歌词也能找到对应的歌曲。
 - **随你安排的播放列表**：网格或列表、筛选、用你的照片做封面、以 `文件夹/名称` 命名的文件夹、推荐区域，以及添加歌曲、撤销和移除重复项（保留每首歌的第一份）。任何电台都能存为播放列表；更改会同步到你的服务器。
 - **评分、Scrobble 和播放列表编辑**会发送到你的服务器，离线时先保存在 iPhone 上，喜爱也一样。保持一个播放列表处于已下载状态：其中的新歌会自动下载。
+- **文件夹和智能播放列表**：按服务器上的存放方式浏览和播放音乐，还能用规则（风格、艺人、年份、评分、播放次数、喜爱、最近添加）编写播放列表，由 Aura 来填充。**收听统计**可查看任意一个月或一年。
 - **多台服务器**，每台都可选设置家庭网络地址和自定义请求头，还能同时使用多个音乐文件夹。可用密码或 OpenSubsonic API 密钥登录。
-- **随封面变色的页面**，动态封面，多碟专辑，排序标签，以及保持不变的排序方式。
+- **随封面变色的页面**，艺人照片上的艺人标志，动态封面，多碟专辑，排序标签，以及保持不变的排序方式。
 
 **iPhone 周边**
 
 - **iPad**：为大屏幕设计，横屏时歌词或待播清单显示在封面旁边，也支持小组件。
-- **锁定屏幕、控制中心、灵动岛、AirPlay 和 Google Cast**，以及主屏幕上的正在播放和播放列表小组件。
+- **锁定屏幕、控制中心、灵动岛、AirPlay 和 Google Cast**，锁定屏幕上可选 15 秒跳转，以及主屏幕上的正在播放和播放列表小组件。
 - **Siri 和快捷指令**：按名称播放艺人、专辑、歌曲、播放列表或风格，加入待播、喜爱、跳过。还有供快捷指令使用的 **`aura://` 链接**。
 - **iPhone、Mac 和 Apple TV 可以互相播放**，只要在同一 Wi-Fi 下：把音乐从一台发送到另一台，在任何一台上控制（播放控制、待播清单、音量），并在第二个迷你播放器中看到另一台设备在播放什么。你的 AirPods 留在正在播放的设备上。
 - **分享链接**，可在其他服务中打开一首歌。
@@ -260,7 +261,8 @@ Aura 做什么、长什么样由我决定，我阅读每一处更改，并在自
 - [rcky844](https://github.com/rcky844)：支持 iOS 18 和 watchOS 11、小屏幕上的播放栏、编辑模式下的资料库操作
 - [AYDJI](https://github.com/AYDJI)：每日发现，以及播放列表小组件
 - [joetul](https://github.com/joetul)：资料库和 CarPlay 中的网络电台
-- [robertoroig](https://github.com/robertoroig)：小尺寸 Apple Watch 的修复
+- [santiagocento](https://github.com/santiagocento)：音乐文件夹
+- [robertoroig](https://github.com/robertoroig)：小尺寸 Apple Watch 的修复，以及点歌曲就能打开其专辑和艺人的正在播放
 - [nClarke0101](https://github.com/nClarke0101)：自定义 HTTP 请求头、下载到 Apple Watch
 - [DMcWetty](https://github.com/DMcWetty)：同时使用多个音乐文件夹
 - [Dedeham](https://github.com/Dedeham)：返回时仍然保留的歌曲筛选

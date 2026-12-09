@@ -54,7 +54,7 @@ download still there with no signal.
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="A five-band equalizer curve moving between presets" width="100%"><br><b>Lossless, with a real equalizer</b><br><sub>FLAC and ALAC stay lossless, or 128, 192 or 320 kbps on a slow line. Five bands from 60 Hz to 14 kHz, one curve you drag, 15 presets, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="The lyrics screen, captured from the app" width="100%"><br><b>Lyrics in time</b><br><sub>Word by word when your server has per-word timing, line by line otherwise. From your server first, then <a href="https://lrclib.net">LRCLIB</a>. Tap a line to jump to it.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Made For You covers from the app sliding past" width="100%"><br><b>Made For You</b><br><sub>Mixes by time of day, mood and genre, each with its own cover, and Nonstop, an endless mix of liked, nearby and unheard songs. Instant Mix starts a radio from any song or artist. Year Wrapped tells your year as a story, with a summary to share.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Made For You covers from the app sliding past" width="100%"><br><b>Made For You</b><br><sub>Mixes by time of day, mood and genre, each with its own cover, and Nonstop, an endless mix of liked, nearby and unheard songs. Instant Mix starts a radio from any song or artist. Wrapped tells your year in eighteen slides, from ListenBrainz, Last.fm or this iPhone, with a card to share and a link to compare with a friend.</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="The Radar listing new releases from your artists, captured from the app" width="100%"><br><b>Radar</b><br><sub>This month's releases from the artists you play most. What your server has plays in full; the rest plays as 30-second previews.</sub></td>
@@ -69,7 +69,7 @@ download still there with no signal.
 - **Gapless playback** or a crossfade of 1 to 12 seconds, shuffle, repeat one or all, and a sleep timer that stops after a set time or at the end of the song.
 - **Any format your server holds**: WMA, APE, WavPack, DSD and others are turned into MP3 by your server. A separate quality for cellular, and a stream cache up to the size you set.
 - **Made For You, your way**: each mix on or off, the genres its genre mixes use, and 25, 50 or 100 songs per mix.
-- **Pitch**, a semitone at a time, as on a turntable. **SharePlay** over FaceTime, everyone streaming from the same server.
+- **Speed** from 0.75× to 2×, and **pitch** a semitone at a time, as on a turntable. **SharePlay** over FaceTime, everyone streaming from the same server.
 
 **Lyrics**
 
@@ -82,13 +82,14 @@ download still there with no signal.
 - **One search** across songs, albums, artists and playlists that forgives typos, run on the iPhone over your whole library, with `artist:`, `album:`, `genre:` and `year:` one tap away. Paste a song link from another service to find it there, and filter the song lists by the language of the music. A line of lyrics finds its song too.
 - **Playlists your way**: a grid or a list, filters, covers from your photos, folders named `Folder/Name`, a Suggestions section and Add Songs, Undo, and Remove Duplicates, which keeps the first copy of each song. Save any radio as a playlist; changes go to your server.
 - **Ratings, scrobbling and playlist edits** go to your server, and wait on the iPhone while you're offline, favourites too. Keep a playlist downloaded: its new songs download on their own.
+- **Folders and smart playlists**: browse and play your music as it is stored on the server, and write playlists as rules (genre, artist, years, rating, plays, favourites, recently added) that Aura fills. **Listening Stats** for any month or year.
 - **Several servers**, each with an optional home-network address and custom headers, and several music folders at once. Sign in with a password or an OpenSubsonic API key.
-- **Pages in the colour of their artwork**, animated covers, multi-disc albums, sort tags, and sorts that stay put.
+- **Pages in the colour of their artwork**, artist logos over artist photos, animated covers, multi-disc albums, sort tags, and sorts that stay put.
 
 **Around the iPhone**
 
 - **iPad**: laid out for the bigger screen, with the lyrics or the queue beside the artwork in landscape, and the widget too.
-- **Lock Screen, Control Center, Dynamic Island, AirPlay and Google Cast**, and Now Playing and playlist widgets for the Home Screen.
+- **Lock Screen, Control Center, Dynamic Island, AirPlay and Google Cast**, with 15-second skips on the Lock Screen if you prefer them, and Now Playing and playlist widgets for the Home Screen.
 - **Siri and Shortcuts**: play an artist, album, song, playlist or genre by name, queue, like, skip. **`aura://` links** for Shortcuts.
 - **iPhone, Mac and Apple TV play on each other** over the same Wi-Fi: send the music from one to another, control it from any of them (transport, queue, volume), and see what the other plays in a second mini player. Your AirPods stay with the device that plays.
 - **Share links** that open a song on other services.
@@ -276,7 +277,8 @@ And to the people whose code is in Aura:
 - [rcky844](https://github.com/rcky844): iOS 18 and watchOS 11 support, the player bar on small screens, library actions in edit mode, and small-screen reports
 - [AYDJI](https://github.com/AYDJI): Discover Daily, and the playlist widget
 - [joetul](https://github.com/joetul): internet radio stations in the Library and CarPlay
-- [robertoroig](https://github.com/robertoroig): Apple Watch fixes for smaller watches
+- [santiagocento](https://github.com/santiagocento): music folders
+- [robertoroig](https://github.com/robertoroig): Apple Watch fixes for smaller watches, and a Now Playing whose song opens its album and artist
 
 And to the people whose coffees on [Ko-fi](https://ko-fi.com/adrbn) keep Aura going: Greg and DummyHead.
 
