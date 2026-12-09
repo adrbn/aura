@@ -4,6 +4,16 @@ All notable changes to Aura are documented here.
 
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] — 2026-12-09
+
+- Compact Player (beta, in Settings): the mini player folds into the tab bar as you scroll, like Apple Music. Thanks to ofopass.
+- A playlist widget that plays the playlist you pick. Thanks to AYDJI.
+- Sign in with an API key on servers that offer them, such as Navidrome 0.65. Thanks to myedibleenso.
+- Frequently Played in Library shows albums, with songs one tap away. Thanks to riemannsum41.
+- Offline: songs come first in search, autoplay keeps going when a playlist ends, and removing a song from a playlist works.
+- Apple Watch: buttons that answer on smaller watches, a search field that opens with one tap, and lyrics that no longer jump on a stray tap. Thanks to robertoroig.
+- Fixes: transcoded songs no longer stop or restart before their end, crossfade gives way to gapless playback over AirPlay, favourite artists in CarPlay always have something to play, duplicates removed from a playlist stay removed, the queue survives a lost connection, and less battery use in the background.
+
 ## [1.11.0] — 2026-12-03
 
 - Google Cast: play to Chromecast, Nest speakers and Google TV, even when your server is reached through Tailscale. Thanks to robskaar.
