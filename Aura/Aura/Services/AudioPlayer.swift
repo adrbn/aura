@@ -393,7 +393,13 @@ final class AudioPlayer {
     private func setupRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in self?.play(); return .success }
-        center.pauseCommand.addTarget { [weak self] _ in self?.pause(); return .success }
+        center.pauseCommand.addTarget { [weak self] _ in
+            #if os(tvOS)
+            if self?.isPlaying == false { self?.play(); return .success }
+            #endif
+            self?.pause()
+            return .success
+        }
         center.nextTrackCommand.addTarget { [weak self] _ in self?.next(); return .success }
         center.previousTrackCommand.addTarget { [weak self] _ in self?.previous(); return .success }
         center.changePlaybackPositionCommand.isEnabled = true
@@ -2104,7 +2110,13 @@ final class AudioPlayer {
     func publishPlaybackState() {
         // A remote plays nothing here: saying it does makes the system pull the AirPods over
         // to this device, away from the one actually playing.
-        MPNowPlayingInfoCenter.default().playbackState = isPlaying && remote == nil ? .playing : .paused
+        let center = MPNowPlayingInfoCenter.default()
+        center.playbackState = isPlaying && remote == nil ? .playing : .paused
+        if var info = center.nowPlayingInfo {
+            info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying && remote == nil ? Double(pitchRate) : 0.0
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
+            center.nowPlayingInfo = info
+        }
     }
     /// Whether sound is actually coming out within a few seconds. `isPlaying` only says a
     /// play was asked for, so Siri was told "now playing" over silence.
