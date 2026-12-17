@@ -78,7 +78,11 @@ struct MacSidebar: View {
         // The whole row answers a second click, not just the glyphs of its label.
         .contentShape(Rectangle())
         .tag(item)
-        .simultaneousGesture(TapGesture().onEnded { if section == item { reselect() } })
+        // Let the list handle clicks on rows that aren't selected yet.
+        .simultaneousGesture(
+            TapGesture().onEnded { if section == item { reselect() } },
+            isEnabled: section == item
+        )
     }
 
     /// Where a Mac app keeps the account it is signed into, and the settings that go with
