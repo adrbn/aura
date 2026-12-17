@@ -44,12 +44,18 @@ struct TVNowPlayingView: View {
                     .focusSection()
                     .onExitCommand { showQueue = false }
             }
+
+            if idle {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .focusable()
+                    .focused($focus, equals: .surface)
+                    .focusEffectDisabled()
+                    .onTapGesture { poke() }
+                    .onMoveCommand { _ in poke() }
+            }
         }
-        .focusable(idle)
-        .focused($focus, equals: .surface)
-        .focusEffectDisabled()
-        .onTapGesture { poke() }
-        .onMoveCommand { _ in poke() }
         .onPlayPauseCommand { poke(); player.togglePlayPause() }
         .onAppear {
             focus = .playPause
@@ -58,12 +64,13 @@ struct TVNowPlayingView: View {
             if CommandLine.arguments.contains("-tvQueue") { showQueue = true }
             #endif
         }
-        .onChange(of: focus) { _, new in if new != .surface { poke() } }
+        .onChange(of: focus) { _, new in if let new, new != .surface { poke() } }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 if !idle, !showQueue, Date().timeIntervalSince(lastInput) > Self.idleDelay {
                     idle = true
+                    try? await Task.sleep(for: .milliseconds(50))
                     focus = .surface
                 }
             }
@@ -81,7 +88,7 @@ struct TVNowPlayingView: View {
         lastInput = Date()
         guard idle else { return }
         idle = false
-        focus = .playPause
+        Task { @MainActor in focus = .playPause }
     }
 
     private var controls: some View {
@@ -120,6 +127,7 @@ struct TVNowPlayingView: View {
                     transport(player.repeatMode.systemImage, .repeatMode, on: player.repeatMode != .off) { player.cycleRepeat() }
                     transport("list.bullet", .queue) { showQueue = true }
                 }
+                .frame(width: 560)
                 .transition(.opacity)
             }
         }
