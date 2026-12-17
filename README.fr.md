@@ -286,7 +286,7 @@ Et aux personnes dont le code est dans Aura :
 - [santiagocento](https://github.com/santiagocento) : les dossiers de musique
 - [robertoroig](https://github.com/robertoroig) : les corrections Apple Watch pour les petites montres, et un En cours de lecture dont le morceau ouvre son album et son artiste
 
-Et aux personnes dont les cafés sur [Ko-fi](https://ko-fi.com/adrbn) font vivre Aura : Greg et DummyHead.
+Et à toutes les personnes dont les cafés sur [Ko-fi](https://ko-fi.com/adrbn) font vivre Aura.
 
 ## Licence
 

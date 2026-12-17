@@ -277,7 +277,7 @@ Uma estrela no repositório também ajuda outras pessoas a encontrá-lo.
 - [DMcWetty](https://github.com/DMcWetty): várias pastas de música ao mesmo tempo
 - [Dedeham](https://github.com/Dedeham): filtros de músicas que continuam quando você volta
 
-E às pessoas cujos cafés no [Ko-fi](https://ko-fi.com/adrbn) mantêm o Aura vivo: Greg e DummyHead.
+E a todas as pessoas cujos cafés no [Ko-fi](https://ko-fi.com/adrbn) mantêm o Aura vivo.
 
 ## Licença
 

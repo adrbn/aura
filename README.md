@@ -280,7 +280,7 @@ And to the people whose code is in Aura:
 - [santiagocento](https://github.com/santiagocento): music folders
 - [robertoroig](https://github.com/robertoroig): Apple Watch fixes for smaller watches, and a Now Playing whose song opens its album and artist
 
-And to the people whose coffees on [Ko-fi](https://ko-fi.com/adrbn) keep Aura going: Greg and DummyHead.
+And to everyone whose coffees on [Ko-fi](https://ko-fi.com/adrbn) keep Aura going.
 
 ## License
 

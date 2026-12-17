@@ -273,7 +273,7 @@ Aura は一人で作っているプロジェクトで、Anthropic のコーデ�
 - [DMcWetty](https://github.com/DMcWetty)：複数のミュージックフォルダの同時使用
 - [Dedeham](https://github.com/Dedeham)：戻ってきても残る曲のフィルタ
 
-そして [Ko-fi](https://ko-fi.com/adrbn) でのコーヒーで Aura を支えてくれている Greg さんと DummyHead さんへ。
+そして [Ko-fi](https://ko-fi.com/adrbn) でのコーヒーで Aura を支えてくれているすべての方へ。
 
 ## ライセンス
 

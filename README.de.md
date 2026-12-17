@@ -280,7 +280,7 @@ An die Menschen, deren Meldungen und Ideen Aura geprägt haben:
 - [DMcWetty](https://github.com/DMcWetty): mehrere Musikordner gleichzeitig
 - [Dedeham](https://github.com/Dedeham): Titelfilter, die bleiben, wenn du zurückkommst
 
-Und an die Menschen, deren Kaffees auf [Ko-fi](https://ko-fi.com/adrbn) Aura am Laufen halten: Greg und DummyHead.
+Und an alle, deren Kaffees auf [Ko-fi](https://ko-fi.com/adrbn) Aura am Laufen halten.
 
 ## Lizenz
 

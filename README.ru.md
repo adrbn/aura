@@ -278,7 +278,7 @@ Aura — проект одного человека, созданный с по�
 - [DMcWetty](https://github.com/DMcWetty): несколько папок с музыкой одновременно
 - [Dedeham](https://github.com/Dedeham): фильтры песен, которые сохраняются при возвращении
 
-И людям, чей кофе на [Ko-fi](https://ko-fi.com/adrbn) поддерживает Aura: Greg и DummyHead.
+И всем, чей кофе на [Ko-fi](https://ko-fi.com/adrbn) поддерживает Aura.
 
 ## Лицензия
 

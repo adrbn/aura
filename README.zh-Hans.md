@@ -267,7 +267,7 @@ Aura 做什么、长什么样由我决定，我阅读每一处更改，并在自
 - [DMcWetty](https://github.com/DMcWetty)：同时使用多个音乐文件夹
 - [Dedeham](https://github.com/Dedeham)：返回时仍然保留的歌曲筛选
 
-也感谢在 [Ko-fi](https://ko-fi.com/adrbn) 上请咖啡、让 Aura 持续下去的 Greg 和 DummyHead。
+也感谢每一位在 [Ko-fi](https://ko-fi.com/adrbn) 上请咖啡、让 Aura 持续下去的朋友。
 
 ## 许可证
 

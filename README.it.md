@@ -277,7 +277,7 @@ Alle persone le cui segnalazioni e idee hanno dato forma ad Aura:
 - [DMcWetty](https://github.com/DMcWetty): più cartelle musicali insieme
 - [Dedeham](https://github.com/Dedeham): filtri dei brani che restano quando torni
 
-E alle persone i cui caffè su [Ko-fi](https://ko-fi.com/adrbn) mandano avanti Aura: Greg e DummyHead.
+E a tutte le persone i cui caffè su [Ko-fi](https://ko-fi.com/adrbn) mandano avanti Aura.
 
 ## Licenza
 

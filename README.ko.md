@@ -272,7 +272,7 @@ Aura는 한 사람이 만드는 프로젝트로, Anthropic의 코딩 어시스�
 - [DMcWetty](https://github.com/DMcWetty): 여러 음악 폴더 동시 사용
 - [Dedeham](https://github.com/Dedeham): 돌아와도 유지되는 곡 필터
 
-그리고 [Ko-fi](https://ko-fi.com/adrbn)에서 커피로 Aura를 지탱해 주는 Greg 님과 DummyHead 님께.
+그리고 [Ko-fi](https://ko-fi.com/adrbn)에서 커피로 Aura를 지탱해 주는 모든 분께.
 
 ## 라이선스
 

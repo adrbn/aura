@@ -278,7 +278,7 @@ A las personas cuyos informes e ideas dieron forma a Aura:
 - [DMcWetty](https://github.com/DMcWetty): varias carpetas de música a la vez
 - [Dedeham](https://github.com/Dedeham): filtros de canciones que se mantienen al volver
 
-Y a las personas cuyos cafés en [Ko-fi](https://ko-fi.com/adrbn) mantienen vivo Aura: Greg y DummyHead.
+Y a todas las personas cuyos cafés en [Ko-fi](https://ko-fi.com/adrbn) mantienen vivo Aura.
 
 ## Licencia
 
