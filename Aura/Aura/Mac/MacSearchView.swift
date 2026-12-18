@@ -123,8 +123,9 @@ struct MacSearchView: View {
                         ForEach(results.songs) { song in
                             // One song and the music around it, as on the phone: the other
                             // hits share a word with it, not a sound.
-                            MacSongRow(song: song, source: .search(query: query))
-                                .simultaneousGesture(TapGesture().onEnded { history.record(.song(song)) })
+                            MacSongRow(song: song, source: .search(query: query)) {
+                                history.record(.song(song))
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

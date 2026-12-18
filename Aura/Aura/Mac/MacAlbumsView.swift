@@ -70,17 +70,23 @@ struct MacAlbumDetailView: View {
     /// left to fill the window, a short album left the rest of it empty.
     private static let rowHeight: CGFloat = 33, headHeight: CGFloat = 30
 
+    private var albumArtist: ArtistRef? {
+        guard let name = full?.artist ?? album.artist, !name.isEmpty else { return nil }
+        return ArtistRef(id: full?.artistId ?? album.artistId ?? "", name: name)
+    }
+
     var body: some View {
         ScrollView {
         VStack(spacing: 0) {
             MacDetailHeader(
                 coverArt: album.coverArt,
                 title: album.name,
-                subtitle: [album.artist, album.year.map(String.init),
+                subtitle: [album.year.map(String.init),
                            songs.isEmpty ? nil : String(localized: "\(songs.count) songs")]
                     .compactMap { $0 }.joined(separator: " · "),
                 placeholderName: album.name,
-                animatesCover: true
+                animatesCover: true,
+                artist: albumArtist
             ) {
                 Button { play(shuffled: false) } label: { Label("Play", systemImage: "play.fill") }
                 Button { play(shuffled: true) } label: { Label("Shuffle", systemImage: "shuffle") }

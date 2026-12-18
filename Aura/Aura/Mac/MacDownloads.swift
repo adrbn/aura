@@ -153,7 +153,8 @@ private struct MacDownloadQueue: View {
                 case .failed:
                     Text(item.error ?? String(localized: "Failed")).font(.caption).foregroundStyle(.red).lineLimit(1)
                 default:
-                    Text(item.song.artist ?? String(localized: "Unknown")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    MacArtistLinks(song: item.song, size: nil, truncates: true, fallback: String(localized: "Unknown"))
+                        .font(.caption)
                 }
             }
             Spacer(minLength: 8)

@@ -68,7 +68,7 @@ struct MacAddSongsSheet: View {
     private func row(_ song: Song) -> some View {
         let isIn = alreadyIn.contains(song.id) || added.contains(song.id)
         return HStack(spacing: 4) {
-            MacSongRow(song: song)
+            MacSongRow(song: song, linksArtistAndAlbum: false)
             Button {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { _ = added.insert(song.id) }
                 Task { await onAdd(song) }
