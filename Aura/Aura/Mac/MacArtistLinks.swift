@@ -8,50 +8,90 @@ import SwiftUI
 /// string is split on the separators servers actually use and each name is resolved by search
 /// when clicked, which costs one request but only for the name you asked for.
 struct MacArtistLinks: View {
-    let song: Song?
-    var size: CGFloat = 11
-    var colour: Color = .secondary
+    let credits: [ArtistRef]
+    var size: CGFloat? = 11
+    var truncates = false
+    var fallback: String?
+    var currentArtistID: String?
 
     @State private var player = AudioPlayer.shared
     @State private var serverManager = ServerManager.shared
 
     var body: some View {
-        let credits = song?.creditedArtists ?? []
+        let font = size.map { Font.system(size: $0) }
         HStack(spacing: 5) {
+            if credits.isEmpty, let fallback {
+                Text(fallback).font(font).foregroundStyle(.secondary).lineLimit(1)
+            }
             ForEach(Array(credits.enumerated()), id: \.offset) { index, credit in
                 if index > 0 {
                     Text("•")
-                        .font(.system(size: size))
+                        .font(font)
                         .foregroundStyle(.secondary)
                 }
-                Button { open(credit) } label: {
-                    Text(credit.name)
-                        .font(.system(size: size))
-                        .macHoverTint(colour)
-                        .lineLimit(1)
-                        .fixedSize()
+                let name = Text(credit.name)
+                    .font(font)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: !truncates, vertical: true)
+                if credit.id == currentArtistID {
+                    name.foregroundStyle(.secondary)
+                } else {
+                    Button { open(credit) } label: { name.macHoverTint(.secondary) }
+                        .buttonStyle(.plain)
+                        .help(credit.name)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
     private func open(_ credit: ArtistRef) {
-        // A real id goes straight there. A name-only credit — everything past the first on a
-        // server without the extension — has to be looked up first.
         if !credit.id.isEmpty {
             player.pendingArtistId = credit.id
             return
         }
         guard let server = serverManager.currentServer else { return }
         Task {
-            let found = try? await SubsonicClient.shared.search3(
+            let result = try? await SubsonicClient.shared.search3(
                 server: server, query: credit.name,
                 artistCount: 100, albumCount: 0, songCount: 0
-            ).artist
-            let match = found?.first { $0.name.caseInsensitiveCompare(credit.name) == .orderedSame }
-                ?? found?.first
-            if let match { player.pendingArtistId = match.id }
+            )
+            guard serverManager.currentServer?.id == server.id else { return }
+            let matches = (result?.artist ?? []).filter {
+                !$0.id.isEmpty && $0.name.caseInsensitiveCompare(credit.name) == .orderedSame
+            }
+            guard matches.count == 1, let match = matches.first else {
+                ToastManager.shared.show(String(localized: "Couldn’t find a unique artist named \(credit.name)"),
+                                         icon: "magnifyingglass")
+                return
+            }
+            if match.id != currentArtistID { player.pendingArtistId = match.id }
+        }
+    }
+}
+
+extension MacArtistLinks {
+    init(song: Song?, size: CGFloat? = 11, truncates: Bool = false,
+         fallback: String? = nil, currentArtistID: String? = nil) {
+        let credits = song?.creditedArtists ?? []
+        // A preview can carry the release artist's ID even when the track has a different credit.
+        let links = song?.isPreview == true ? credits.map { ArtistRef(id: "", name: $0.name) } : credits
+        self.init(credits: links, size: size, truncates: truncates, fallback: fallback, currentArtistID: currentArtistID)
+    }
+}
+
+struct MacSongAlbumLink: View {
+    let song: Song
+    @State private var player = AudioPlayer.shared
+
+    var body: some View {
+        if let album = song.album, !album.isEmpty, let id = song.albumId, !id.isEmpty {
+            Button { player.pendingAlbumId = id } label: {
+                Text(album).macHoverTint(.secondary).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help(album)
+        } else {
+            Text(song.album ?? "").foregroundStyle(.secondary).lineLimit(1)
         }
     }
 }

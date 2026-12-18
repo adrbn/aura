@@ -10,6 +10,8 @@ struct MacSongRow: View {
     let song: Song
     var source: PlaybackSource = .unknown
     var queue: [Song] = []
+    var linksArtistAndAlbum = true
+    var onPlay: (() -> Void)?
 
     @State private var player = AudioPlayer.shared
     @State private var hovering = false
@@ -29,40 +31,56 @@ struct MacSongRow: View {
                 }
             }
             .frame(width: 52, height: 52)
+            .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(isCurrent ? Color.appAccent : .primary)
                     .lineLimit(1)
-                Text(song.artist ?? String(localized: "Unknown Artist"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .allowsHitTesting(false)
+                if linksArtistAndAlbum {
+                    MacArtistLinks(song: song, size: 12, truncates: true, fallback: String(localized: "Unknown Artist"))
+                } else {
+                    Text(song.artist ?? String(localized: "Unknown Artist"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                }
             }
 
             Spacer(minLength: 16)
 
-            Text(song.album ?? "")
+            Group {
+                if linksArtistAndAlbum {
+                    MacSongAlbumLink(song: song)
+                } else {
+                    Text(song.album ?? "").foregroundStyle(.secondary).lineLimit(1)
+                        .allowsHitTesting(false)
+                }
+            }
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
                 .frame(maxWidth: 220, alignment: .trailing)
 
             Text(MacFormat.duration(song.duration))
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
+                .allowsHitTesting(false)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(
+        .background {
+            // Metadata buttons handle their own clicks. The rest of the row starts playback.
             RoundedRectangle(cornerRadius: 7)
                 .fill(.white.opacity(hovering ? 0.07 : 0))
-        )
+                .contentShape(Rectangle())
+                .onTapGesture { play() }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { play() }
+        .accessibilityAction(named: Text("Play")) { play() }
         .contextMenu {
             Button("Play") { play() }
             Button("Play Next") { player.playNext(song) }
@@ -77,6 +95,7 @@ struct MacSongRow: View {
     private func play() {
         let songs = queue.isEmpty ? [song] : queue
         let index = songs.firstIndex { $0.id == song.id } ?? 0
+        onPlay?()
         player.playSong(songs[index], fromQueue: songs, startIndex: index, source: source)
     }
 }

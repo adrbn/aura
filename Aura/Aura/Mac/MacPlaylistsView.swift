@@ -673,11 +673,12 @@ private struct MacPlaylistSongTable: View {
             }
             .width(min: 180, ideal: 380)
             TableColumn("Artist") { row in
-                Text(row.song.artist ?? String(localized: "Unknown Artist")).foregroundStyle(.secondary).lineLimit(1)
+                MacArtistLinks(song: row.song, size: nil, truncates: true,
+                               fallback: String(localized: "Unknown Artist"))
             }
             .width(min: 110, ideal: 200, max: 280)
             TableColumn("Album") { row in
-                Text(row.song.album ?? "").foregroundStyle(.secondary).lineLimit(1)
+                MacSongAlbumLink(song: row.song)
             }
             .width(min: 110, ideal: 220, max: 300)
             TableColumn("Rating") { row in MacStars(song: row.song) }

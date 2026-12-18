@@ -246,8 +246,7 @@ struct MacQueueView: View {
             CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 38, cornerRadius: 5, fallbackCoverArt: song.albumId)
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(song.artist ?? "").font(.system(size: 11))
-                    .foregroundStyle(.secondary).lineLimit(1)
+                MacArtistLinks(song: song, truncates: true)
             }
             Spacer(minLength: 0)
             if hovered == key {

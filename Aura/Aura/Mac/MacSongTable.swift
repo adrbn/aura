@@ -15,6 +15,11 @@ struct MacSongTable: View {
     @State private var selection = Set<Song.ID>()
     @State private var player = AudioPlayer.shared
 
+    private var currentArtistID: String? {
+        if case .artist(let id, _) = source { return id }
+        return nil
+    }
+
     var body: some View {
         Table(songs, selection: $selection) {
             TableColumn(showsTrackNumber ? "#" : "") { song in
@@ -34,13 +39,14 @@ struct MacSongTable: View {
             .width(min: 180, ideal: 380)
 
             TableColumn("Artist") { song in
-                Text(song.artist ?? String(localized: "Unknown Artist")).foregroundStyle(.secondary).lineLimit(1)
+                MacArtistLinks(song: song, size: nil, truncates: true,
+                               fallback: String(localized: "Unknown Artist"), currentArtistID: currentArtistID)
             }
             .width(min: 110, ideal: 200, max: 280)
 
             if showsAlbum {
                 TableColumn("Album") { song in
-                    Text(song.album ?? "").foregroundStyle(.secondary).lineLimit(1)
+                    MacSongAlbumLink(song: song)
                 }
                 .width(min: 110, ideal: 220, max: 300)
             }
@@ -117,6 +123,7 @@ struct MacDetailHeader<Actions: View>: View {
     /// Plays the cover when it moves, as the phone's album page does.
     var animatesCover = false
     var onCoverTap: (() -> Void)?
+    var artist: ArtistRef?
     @ViewBuilder var actions: Actions
     @Environment(\.macTopRoom) private var topRoom
     @State private var width: CGFloat = 900
@@ -167,7 +174,15 @@ private extension MacDetailHeader {
             // A long title wraps and, past three lines, shrinks, instead of ending in "…".
             Text(title).auraDisplay(64).lineLimit(3).minimumScaleFactor(0.55)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(subtitle).font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                if let artist {
+                    MacArtistLinks(credits: [artist], size: nil, truncates: true)
+                    if !subtitle.isEmpty { Text("·") }
+                }
+                Text(subtitle)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
             HStack(spacing: 10) { actions }.font(.system(size: 14, weight: .medium)).controlSize(.extraLarge).fixedSize().padding(.top, 4)
         }
         .frame(minWidth: 340, alignment: .leading)
