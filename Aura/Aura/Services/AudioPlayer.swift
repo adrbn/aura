@@ -83,8 +83,10 @@ final class AudioPlayer {
     }
     var currentTime: TimeInterval = 0
     var duration: TimeInterval = 0
-    var isShuffled = false
-    var repeatMode: RepeatMode = .off
+    // Told to the system from here: "Shuffle" on an album, a restored session and the radio
+    // set them without it, and a car's own button then asked for the mode already on.
+    var isShuffled = false { didSet { if isShuffled != oldValue { syncRemoteModes() } } }
+    var repeatMode: RepeatMode = .off { didSet { if repeatMode != oldValue { syncRemoteModes() } } }
     var isShowingNowPlaying = false
     var pendingArtistId: String?
     var pendingAlbumId: String?
@@ -519,7 +521,6 @@ final class AudioPlayer {
             case .all: self.repeatMode = .all
             default: self.repeatMode = .off
             }
-            self.syncRemoteModes()
             self.saveLastPlayback()
             return .success
         }
@@ -892,6 +893,7 @@ final class AudioPlayer {
         currentTime = 0
         duration = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        publishPlaybackState()
     }
 
     /// Called by `ServerManager` *after* `currentServer` is set to the new server. Restores
@@ -1324,7 +1326,7 @@ final class AudioPlayer {
         }
         AppLogger.shared.log("⏸ Offline: no playable songs left in queue")
         player?.pause()
-        isPlaying = false
+        stoppedPlaying()
         endLiveActivity()
         ToastManager.shared.show(String(localized: "No offline songs in queue"), icon: "wifi.slash")
     }
@@ -1822,13 +1824,13 @@ final class AudioPlayer {
                             if self.queue.count > self.queueIndex + 1 {
                                 self.next()
                             } else {
-                                self.isPlaying = false
+                                self.stoppedPlaying()
                                 self.endLiveActivity()
                             }
                         }
                     }
                 } else {
-                    isPlaying = false
+                    stoppedPlaying()
                     endLiveActivity()
                 }
             }
@@ -1924,7 +1926,7 @@ final class AudioPlayer {
         if consecutiveFailures >= 3 {
             AppLogger.shared.log("🛑 Stopping playback: \(consecutiveFailures) consecutive failures (server may be unreachable)")
             ToastManager.shared.show(String(localized: "Playback stopped — server unreachable"), icon: "exclamationmark.icloud")
-            isPlaying = false
+            stoppedPlaying()
             consecutiveFailures = 0
         } else if queueIndex < queue.count - 1 {
             AppLogger.shared.log("⏭ Auto-skipping failed track (\(consecutiveFailures)/3): \(song.title)")
@@ -1933,7 +1935,7 @@ final class AudioPlayer {
         } else {
             AppLogger.shared.log("⏸ No more tracks after failed: \(song.title)")
             ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\""), icon: "exclamationmark.triangle")
-            isPlaying = false
+            stoppedPlaying()
         }
     }
 
@@ -2049,6 +2051,7 @@ final class AudioPlayer {
             stuckSince = Date(); stuckAt = currentTime; return
         }
         let waited = Date().timeIntervalSince(since)
+        updateNowPlayingInfo()  // Held up for a second now: the bar stops with the sound.
         guard playsLiveConversion else {
             // A copy on the phone that stops short: a 1.11 download or cache entry, cut at
             // Navidrome's estimate. It goes, and the rest of the song comes from the server.
@@ -2391,7 +2394,8 @@ final class AudioPlayer {
         interruptionRecovery?.cancel()
         interruptedWhilePlayingAt = nil
         endCrossfade()
-        player?.pause(); isPlaying = false; publishPlaybackState(); updateLiveActivity()
+        player?.pause(); isPlaying = false; publishPlaybackState()
+        updateNowPlayingInfo()  // Paused before any sound, no clock has ticked to say so.
         // A pause is where a listener switches devices (#33): the other Aura picks the
         // queue up at this position on opening, without waiting for this one to close.
         saveQueueOnServer()
@@ -2409,6 +2413,16 @@ final class AudioPlayer {
         // to this device, away from the one actually playing.
         MPNowPlayingInfoCenter.default().playbackState = isPlaying && remote == nil ? .playing : .paused
     }
+
+    /// Playback ended by itself: the queue is over, or its songs won't play. The clock no
+    /// longer ticks, so nothing else would say so, and the Lock Screen and the car went on
+    /// showing a song in progress.
+    private func stoppedPlaying() {
+        isPlaying = false
+        publishPlaybackState()
+        updateNowPlayingInfo()
+    }
+
     /// Whether sound is actually coming out within a few seconds. `isPlaying` only says a
     /// play was asked for, so Siri was told "now playing" over silence.
     @MainActor func soundStarted(within seconds: Double = 6) async -> Bool {
@@ -2670,7 +2684,6 @@ final class AudioPlayer {
     func toggleShuffle() {
         if let remote { remote(.shuffle); return }
         isShuffled.toggle()
-        syncRemoteModes()
         AppLogger.shared.log("🔀 shuffle: \(isShuffled)")
         if isShuffled {
             shuffleQueue(keepPlayed: true)
@@ -2711,7 +2724,6 @@ final class AudioPlayer {
     func cycleRepeat() {
         if let remote { remote(.cycleRepeat); return }
         repeatMode = repeatMode.next
-        syncRemoteModes()
         AppLogger.shared.log("🔁 repeat: \(repeatMode)")
         saveLastPlayback()
     }
@@ -4114,13 +4126,16 @@ final class AudioPlayer {
 
     func updateNowPlayingInfo() {
         guard let song = currentSong else { return }
+        // Waiting for the network, the song stands still: a rate of 1 let the car's bar run
+        // on without the sound, then jump back.
+        let heldUp = stuckSince != nil && player?.timeControlStatus != .playing
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
             MPMediaItemPropertyArtist: song.artist ?? String(localized: "Unknown"),
             MPMediaItemPropertyAlbumTitle: song.album ?? String(localized: "Unknown"),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && remote == nil ? Double(playRate) : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && remote == nil && !heldUp ? Double(playRate) : 0.0,
             // What the rate returns to after a pause, so a car's progress bar keeps moving
             // on its own between updates instead of waiting for the next one.
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(playRate),
@@ -4132,8 +4147,10 @@ final class AudioPlayer {
             MPNowPlayingInfoPropertyExternalContentIdentifier: song.id
         ]
 
-        // "4 of 20", where the screen has room for it.
-        if !queue.isEmpty, queue.indices.contains(queueIndex) {
+        // "4 of 20", where the screen has room for it. Not for a song from "Add to Queue",
+        // which has no place in the queue: it showed the previous song's. A preview keeps its
+        // place while the full song waits there to take over.
+        if queue.indices.contains(queueIndex), queue[queueIndex].id == song.id || song.isPreview {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = queueIndex
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.count
         }
