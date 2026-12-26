@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import CoreImage
+#endif
 
 #if canImport(UIKit)
 import UIKit
@@ -172,5 +175,47 @@ extension UIColor {
     static var auraSecondarySystemGroupedBackground: UIColor { .secondarySystemGroupedBackground }
     static var auraSystemGroupedBackground: UIColor { .systemGroupedBackground }
     #endif
+}
+#endif
+
+#if os(iOS)
+// MARK: - The iPhone app on a Mac
+
+/// Keeps macOS from killing the iPhone app when it suspends it (0xDEAD10CC).
+///
+/// Core Image and Vision have Metal open a small database, `archiveUsage.db`, and hold a read
+/// lock on its `lock.mdb` until the process ends. On a Mac that file sits in /var/folders,
+/// outside the app's container, and Metal doesn't mark it as safe to suspend with, as it does
+/// its other cache files. So any cover drawn or face looked for got the app killed the next
+/// time it was suspended.
+///
+/// Closing any descriptor of a file drops every record lock the process holds on it (POSIX,
+/// see fcntl(2)). The lock only tells other processes the database is in use, and no other
+/// process uses this one: Metal carries on with it as before.
+enum MetalArchiveLock {
+    /// At launch: has Metal take the lock now rather than at the first cover, and drops it.
+    /// Metal opens the database once per process, so it isn't taken again.
+    static func dropEarly() {
+        guard ProcessInfo.processInfo.isiOSAppOnMac else { return }
+        Task.detached(priority: .utility) {
+            _ = CIContext()
+            drop()
+        }
+    }
+
+    /// Drops the lock if Metal holds it.
+    static func drop() {
+        guard ProcessInfo.processInfo.isiOSAppOnMac else { return }
+        var paths = Set<String>()
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        for descriptor in 0..<getdtablesize() where fcntl(descriptor, F_GETPATH, &buffer) == 0 {
+            let path = String(cString: buffer)
+            if path.hasSuffix("/com.apple.metal/archiveUsage.db/lock.mdb") { paths.insert(path) }
+        }
+        for path in paths {
+            let descriptor = open(path, O_RDONLY | O_CLOEXEC)
+            if descriptor >= 0 { close(descriptor) }
+        }
+    }
 }
 #endif

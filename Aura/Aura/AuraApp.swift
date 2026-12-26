@@ -62,6 +62,9 @@ struct AuraApp: App {
         UIScrollView.appearance().showsHorizontalScrollIndicator = false
         applyThemeAppearance()
         WatchLink.shared.start()
+        #if os(iOS)
+        MetalArchiveLock.dropEarly()
+        #endif
     }
 
     var body: some Scene {
@@ -95,6 +98,9 @@ struct AuraApp: App {
                             // transfer started once it is in the background is left to
                             // iOS's discretion and can wait for hours.
                             DownloadManager.shared.handOffQueueForBackground()
+                            #if os(iOS)
+                            MetalArchiveLock.drop()
+                            #endif
                         }
                         // Back in the app: online or offline is decided again, from the
                         // connection as it is now, not as it was when the app was left.
