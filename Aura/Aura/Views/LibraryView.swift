@@ -304,6 +304,19 @@ struct AlbumsGridView: View {
         GridItem(.adaptive(minimum: 160 * Pad.scale), spacing: 16)
     ]
 
+    /// By name or artist, the letters of the names the server sorts on: "The Wall" is under W.
+    private var indexRows: [(id: String, key: String)] {
+        switch sortType {
+        case "alphabeticalByName": return albums.map { ($0.id, $0.sortKey) }
+        // An artist's sort name comes from the index: without it, "The" artists would be
+        // looked for under T.
+        case "alphabeticalByArtist":
+            guard let sortKeys = LibraryIndex.shared.artistSortKeys else { return [] }
+            return albums.map { ($0.id, sortKeys[$0.artistId ?? ""] ?? $0.artist ?? "") }
+        default: return []
+        }
+    }
+
     var body: some View {
         ScrollView {
             if isLoading {
@@ -328,6 +341,7 @@ struct AlbumsGridView: View {
             ListEndSpacer()
         }
         .scrollIndicators(.hidden)
+        .alphabetIndex(indexRows)
         .navigationTitle("albums")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -693,7 +707,8 @@ struct ArtistsFullListView: View {
                     Task { await loadArtists() }
                 }
             } else {
-                List(filteredArtists) { artist in
+                let artists = filteredArtists
+                List(artists) { artist in
                     NavigationLink(value: artist) {
                         HStack(spacing: 12) {
                             // As the artist page: the server's picture, else the artist's own
@@ -723,6 +738,7 @@ struct ArtistsFullListView: View {
                 .background(Color.themeBg)
                 .scrollIndicators(.hidden)
                 .endsAboveBottomChrome()
+                .alphabetIndex(sortOrder == .name && searchText.isEmpty ? artists.map { ($0.id, $0.sortKey) } : [])
                 .searchable(text: $searchText, prompt: "Search artists")
             }
         }

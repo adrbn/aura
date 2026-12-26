@@ -200,6 +200,7 @@ struct OfflineSongsPage: View {
         .scrollContentBackground(.hidden)
         .background(Color.themeBg)
         .scrollIndicators(.hidden)
+        .alphabetIndex(list == .all ? songs.enumerated().map { ($0.offset, $0.element.title) } : [])
         .navigationTitle(list.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { library.refresh() }
@@ -231,6 +232,7 @@ struct OfflineAlbumsPage: View {
     }
 
     var body: some View {
+        let albums = albums
         ScrollView {
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(albums) { album in
@@ -242,6 +244,7 @@ struct OfflineAlbumsPage: View {
         }
         .scrollIndicators(.hidden)
         .background(Color.themeBg)
+        .alphabetIndex(albums.map { ($0.id, byArtist ? $0.artist : $0.name) })
         .navigationTitle("albums")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -275,6 +278,7 @@ struct OfflineArtistsPage: View {
     }
 
     var body: some View {
+        let artists = artists
         List {
             ForEach(artists) { artist in
                 NavigationLink(value: OfflineRoute.artist(artist.id)) {
@@ -293,6 +297,7 @@ struct OfflineArtistsPage: View {
         .scrollContentBackground(.hidden)
         .background(Color.themeBg)
         .scrollIndicators(.hidden)
+        .alphabetIndex(sort == 0 ? artists.map { ($0.id, $0.name) } : [])
         .navigationTitle("Artists")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

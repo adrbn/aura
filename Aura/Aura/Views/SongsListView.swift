@@ -254,7 +254,7 @@ struct SongsListView: View {
         switch sortOrder {
         case .artist: return song.artist ?? ""
         case .album: return song.album ?? ""
-        default: return song.title
+        default: return song.sortKey
         }
     }
 

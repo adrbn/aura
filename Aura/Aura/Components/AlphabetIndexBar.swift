@@ -73,6 +73,37 @@ struct AlphabetIndexBar: View {
     }
 }
 
+extension View {
+    /// The rail over a list or grid, given each row's id and the name it is filed under, in
+    /// the order shown. No rows when that order isn't alphabetical: the letters would point
+    /// anywhere.
+    func alphabetIndex<ID: Hashable>(_ rows: [(id: ID, key: String)]) -> some View {
+        modifier(AlphabetIndexed(rows: rows))
+    }
+}
+
+private struct AlphabetIndexed<ID: Hashable>: ViewModifier {
+    let rows: [(id: ID, key: String)]
+    @Environment(\.appAccentColor) private var accentColor
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.overlay(alignment: .trailing) {
+                // A shorter list is quicker to scroll by hand.
+                if rows.count > 25 {
+                    AlphabetIndexBar(titles: AlphabetIndex.titles(for: rows.map(\.key)), tint: accentColor) { letter in
+                        guard let target = rows.first(where: { AlphabetIndex.key(for: $0.key) == letter }) else { return }
+                        proxy.scrollTo(target.id, anchor: .top)
+                    }
+                    .padding(.trailing, 2)
+                    // Clear the floating mini-player so the last letters stay grabbable.
+                    .padding(.bottom, 64 + BottomChrome.shared.cardInset)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Index keys
 
 enum AlphabetIndex {

@@ -28,6 +28,8 @@ final class LibraryIndex {
         let genres: [String], years: [Int]
         /// Artist names lowercased, to tell "Mumford & Sons" from two artists.
         let artistNames: Set<String>
+        /// Artist id → the name it is sorted under.
+        let artistSortKeys: [String: String]
 
         init(key: String, _ stored: Stored) {
             self.key = key
@@ -42,6 +44,7 @@ final class LibraryIndex {
             }
             artistDocs = artists.map { LocalSearch.Doc(artist: $0.name, popularity: $0.albumCount ?? 0) }
             artistNames = Set(artists.map { $0.name.lowercased() })
+            artistSortKeys = Dictionary(artists.map { ($0.id, $0.sortKey) }, uniquingKeysWith: { a, _ in a })
             vocabulary = LocalSearch.Vocabulary(songDocs + albumDocs + artistDocs)
             songIndex = Dictionary(songs.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
             var genreCounts: [String: Int] = [:]
@@ -130,14 +133,19 @@ final class LibraryIndex {
         return found
     }
 
+    /// Artist id → the name the artist is sorted under, which their albums don't carry.
+    var artistSortKeys: [String: String]? { ready?.artistSortKeys }
+
     /// Every album in one of the server's list orders.
     func albums(sortedBy type: String) -> [Album]? {
-        guard let albums = ready?.albums else { return nil }
-        let name: (Album, Album) -> Bool = { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        guard let corpus = ready else { return nil }
+        let albums = corpus.albums
+        let name: (Album, Album) -> Bool = { $0.sortKey.localizedStandardCompare($1.sortKey) == .orderedAscending }
         switch type {
         case "alphabeticalByArtist":
+            let artist: (Album) -> String = { corpus.artistSortKeys[$0.artistId ?? ""] ?? $0.artist ?? "" }
             return albums.sorted {
-                let order = ($0.artist ?? "").localizedStandardCompare($1.artist ?? "")
+                let order = artist($0).localizedStandardCompare(artist($1))
                 return order == .orderedSame ? name($0, $1) : order == .orderedAscending
             }
         case "newest": return albums.sorted { ($0.created ?? "") > ($1.created ?? "") }

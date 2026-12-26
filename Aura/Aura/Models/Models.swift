@@ -983,6 +983,11 @@ struct Album: Identifiable, Codable, Hashable {
     var releaseTypes: [String]? = nil
     /// OpenSubsonic: when it was last played.
     var played: String? = nil
+    /// OpenSubsonic: the name the server lists it under ("wall" for The Wall on Navidrome).
+    var sortName: String? = nil
+
+    /// What alphabetical lists sort on, as for artists and songs.
+    var sortKey: String { sortName.flatMap { $0.isEmpty ? nil : $0 } ?? name }
 
     /// Played in the last `days` days. False when the server doesn't say.
     func playedWithin(days: Double) -> Bool {

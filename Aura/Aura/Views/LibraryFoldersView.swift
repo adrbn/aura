@@ -111,5 +111,6 @@ private struct LibraryFolderList: View {
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .endsAboveBottomChrome()
+        .alphabetIndex(contents.folders.map { ($0.id, $0.name) })
     }
 }
