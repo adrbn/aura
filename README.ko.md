@@ -11,7 +11,7 @@
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Ko-fi에서 후원하기" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="IPA 다운로드" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/mac-v1.8.0-build.620"><img src="docs/assets/btn-mac.svg" alt="Mac용 다운로드" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675"><img src="docs/assets/btn-mac.svg" alt="Mac용 다운로드" height="40"></a>
 <br>
 <a href="#주요-기능"><img src="docs/assets/btn-features.svg" alt="기능" height="40"></a>&nbsp;
 <a href="#소스에서-빌드"><img src="docs/assets/btn-source.svg" alt="소스에서 빌드" height="40"></a>
@@ -32,7 +32,7 @@
 [![최신 릴리스](https://img.shields.io/github/v/release/adrbn/aura?include_prereleases&filter=v*&style=flat-square&labelColor=121212&color=EB534D&label=%EB%A6%B4%EB%A6%AC%EC%8A%A4)](https://github.com/adrbn/aura/releases/latest)
 [![라이선스 GPL-3.0](https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4-GPL--3.0-EB534D?style=flat-square&labelColor=121212)](LICENSE)
 
-<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store에서</a> <b>Aura: Self-Hosted Music</b>(으)로 제공 · 무료 오픈 소스 · 서버는 직접 준비</sub>
+<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store에서</a> <b>Aura: Navidrome Music Player</b>(으)로 제공 · 무료 오픈 소스 · 서버는 직접 준비</sub>
 
 [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · 한국어 · [Русский](README.ru.md)
 
@@ -51,7 +51,7 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="프리셋 사이를 오가는 5밴드 이퀄라이저 곡선" width="100%"><br><b>무손실, 제대로 된 이퀄라이저까지</b><br><sub>FLAC과 ALAC은 무손실 그대로, 느린 회선에서는 128, 192, 320kbps. 60Hz부터 14kHz까지 5개 밴드, 드래그하는 곡선 하나, 프리셋 15개, ReplayGain.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="프리셋 사이를 오가는 10밴드 이퀄라이저 곡선" width="100%"><br><b>무손실, 제대로 된 이퀄라이저까지</b><br><sub>FLAC과 ALAC은 무손실 그대로, 느린 회선에서는 128, 192, 320kbps. 32Hz부터 16kHz까지 10개 밴드, 헤드폰에 맞춘 AutoEq 프로필, 드래그하는 곡선 하나, 프리셋 15개, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="앱에서 캡처한 가사 화면" width="100%"><br><b>곡에 맞춘 가사</b><br><sub>서버에 단어별 타이밍이 있으면 단어 단위로, 없으면 줄 단위로. 먼저 내 서버에서, 그다음 <a href="https://lrclib.net">LRCLIB</a>에서 가져와요. 줄을 탭하면 그 부분으로 이동해요.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="앱의 Made For You 커버가 지나가는 모습" width="100%"><br><b>Made For You</b><br><sub>시간대, 분위기, 장르별 믹스마다 고유한 커버가 있고, 좋아요한 곡, 가까이에서 들은 곡, 아직 안 들은 곡을 끝없이 이어 주는 믹스 Nonstop도 있어요. 인스턴트 믹스는 어떤 곡이나 아티스트에서든 라디오를 시작해요. Wrapped는 나의 한 해를 18장의 슬라이드로 보여 주고, ListenBrainz, Last.fm 또는 이 iPhone의 기록으로 만들어요. 공유할 카드와 친구와 비교하는 링크도 있어요.</sub></td>
   </tr>
@@ -73,7 +73,7 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 **가사**
 
 - **제때 준비**: 다음 곡의 가사는 곡이 시작되기 전에 가져와요. 듀엣, 리믹스, 다른 버전이라면 Aura가 재생 중인 버전과 맞는지 확인해요.
-- **직접 고칠 수 있어요**: 블루투스 헤드폰이 늦으면 타이밍을 옮기고, 한 줄에 한 번 탭해서 곡의 가사 타이밍을 직접 맞추거나, Aura가 귀로 맞추게 할 수도 있어요. iPhone에서 곡을 듣고 각 줄과 각 단어를 배치하며, 타이밍이 없던 가사도 맞춰요.
+- **직접 고칠 수 있어요**: 블루투스 헤드폰이 늦으면 타이밍을 옮기고, 한 줄에 한 번 탭해서 곡의 가사 타이밍을 직접 맞추거나, Aura가 귀로 맞추게 할 수도 있어요. iPhone에서 곡을 듣고 각 줄과 각 단어를 배치하며, 타이밍이 없던 가사도 맞춰요. 어긋나면 한 줄, 그 절, 또는 그 뒤 전체를 옮길 수 있습니다.
 - **번역**은 선택 사항이고, 각 줄 아래에 표시되며, 내 무료 API 키로 Google의 Gemini가 번역해요. 번역을 탭한 곡만 전송되고, 그 곡의 가사, 제목, 아티스트만 보내요.
 
 **보관함**
@@ -82,8 +82,9 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 - **내 방식대로 재생목록**: 그리드 또는 목록, 필터, 내 사진으로 만든 커버, `폴더/이름` 형식의 폴더, 추천 섹션과 곡 추가, 실행 취소, 그리고 곡마다 첫 번째 사본만 남기는 중복 항목 제거. 어떤 라디오든 재생목록으로 저장할 수 있고, 변경 사항은 서버로 가요.
 - **평점, 스크로블, 재생목록 편집**은 서버로 전송되고, 오프라인일 때는 iPhone에서 기다려요. 즐겨찾기도 마찬가지예요. 재생목록을 다운로드된 상태로 두면 새로 추가된 곡도 알아서 다운로드돼요.
 - **폴더와 스마트 재생목록**: 서버에 저장된 그대로 음악을 둘러보고 재생하고, 규칙(장르, 아티스트, 연도, 평점, 재생 횟수, 즐겨찾기, 최근 추가)으로 재생목록을 쓰면 Aura가 채워요. **감상 통계**는 어떤 달이나 해든 볼 수 있어요.
-- **여러 서버**를 각각 선택적인 홈 네트워크 주소와 사용자 지정 헤더로 쓸 수 있고, 여러 음악 폴더를 동시에 사용할 수 있어요. 비밀번호나 OpenSubsonic API 키로 로그인할 수 있어요.
-- **아트워크 색으로 물드는 페이지**, 아티스트 사진 위의 아티스트 로고, 움직이는 커버, 여러 디스크 앨범, 정렬 태그, 그리고 그대로 유지되는 정렬.
+- **여러 서버**를 각각 선택적인 홈 네트워크 주소와 사용자 지정 헤더로 쓸 수 있고, 여러 음악 폴더를 동시에 사용할 수 있어요. 비밀번호나 OpenSubsonic API 키로 로그인할 수 있어요. 자체 인증서를 쓰는 서버도 지원합니다.
+- **아트워크 색으로 물드는 페이지**, 아티스트 사진 위의 아티스트 로고, 움직이는 커버, 여러 디스크 앨범, 정렬 태그, 그리고 그대로 유지되는 정렬. 앨범, 아티스트, 플레이리스트, 믹스는 화면을 가득 채운 커버로 열립니다.
+- **내 파일**: 파일 앱에서 곡이나 폴더를 통째로 가져올 수 있고, 서버가 없어도 됩니다.
 
 **iPhone 주변**
 
@@ -92,8 +93,9 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 - **Siri와 단축어**: 아티스트, 앨범, 곡, 재생목록, 장르를 이름으로 재생하고, 대기열에 추가하고, 좋아요를 누르고, 건너뛰어요. 단축어용 **`aura://` 링크**도 있어요.
 - **iPhone, Mac, Apple TV는 서로에게 재생해요.** 같은 Wi-Fi에서 한 기기의 음악을 다른 기기로 보내고, 어느 기기에서든 제어하고(재생 제어, 대기열, 음량), 다른 기기에서 재생 중인 곡을 두 번째 미니 플레이어에서 확인하세요. AirPods는 재생 중인 기기에 그대로 연결돼 있어요.
 - **공유 링크**로 다른 서비스에서 곡을 열 수 있어요.
-- **원하는 대로 배치**: 밝음 또는 어두움, 원하는 강조 색상, 탭과 홈 섹션을 원하는 순서로, 가로 모드 시계, iPhone Duo 레이아웃.
-- **25개 언어**: 영어, 프랑스어, 이탈리아어, 스페인어, 카탈루냐어, 독일어, 네덜란드어, 포르투갈어(포르투갈 및 브라질), 스웨덴어, 노르웨이어, 덴마크어, 핀란드어, 폴란드어, 체코어, 루마니아어, 우크라이나어, 러시아어, 그리스어, 튀르키예어, 태국어, 일본어, 한국어, 중국어(간체 및 번체).
+- **가로 화면**: 커버, 곡, 큰 조작 버튼. 밀어서 곡을 바꾸고, 시간을 탭해 크게 보거나 가사를 읽을 수 있습니다.
+- **원하는 대로 배치**: 밝음 또는 어두움, 원하는 강조 색상, 탭과 홈 섹션을 원하는 순서로, iPhone Duo 레이아웃.
+- **29개 언어**: 영어, 프랑스어, 이탈리아어, 스페인어, 카탈루냐어, 독일어, 네덜란드어, 포르투갈어(포르투갈 및 브라질), 스웨덴어, 노르웨이어, 덴마크어, 핀란드어, 폴란드어, 체코어, 루마니아어, 우크라이나어, 러시아어, 그리스어, 튀르키예어, 태국어, 일본어, 한국어, 아랍어, 히브리어, 인도네시아어, 베트남어, 중국어(간체 및 번체).
 
 ## 모든 기기에서
 
@@ -118,10 +120,9 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 있어요. 전체 화면 가사, Radar, Wrapped, 다운로드, 이퀄라이저, 메뉴 막대 플레이어도 있어요.
 
 <p align="center">
-  <img src="docs/assets/mac-1-home.webp" width="49%" alt="Navidrome 데모 서버에서 실행 중인 Mac용 Aura: 최근 앨범과 Made For You 믹스가 있는 홈, 사이드바, 플레이어 막대" />
-  <img src="docs/assets/mac-2-album.webp" width="49%" alt="Navidrome 데모 서버에서 실행 중인 Mac용 Aura: 곡과 평점이 있는 앨범 페이지와 오른쪽 패널에 열린 다음 재생" />
+  <img src="docs/assets/mac-1-home.webp" width="49%" alt="Mac용 Aura: 최근 앨범과 Made For You 믹스가 있는 홈, 사이드바, 플레이어 막대" />
+  <img src="docs/assets/mac-2-album.webp" width="49%" alt="Mac용 Aura: 커버 색상을 입은 앨범 페이지와 곡 목록, 플레이어 막대" />
 </p>
-<p align="center"><sub>Mac 캡처는 Navidrome의 공개 데모 서버를 사용했어요.</sub></p>
 
 **Apple TV**(tvOS 26, App Store에서): 믹스가 있는 홈, 정렬과 필터가 있는 보관함, 검색, 앨범과 아티스트 페이지, 그리고 흐린 앨범 커버 위에 전체 화면으로 뜨는 지금 재생 중. 가사는 노래에 맞춰 흘러가요. 리모컨을 5초 동안 만지지 않으면 컨트롤이 사라지고 커버, 노래, 가사만 남고, 가사는 TV, iPhone, Mac에서 더 크게 설정할 수 있어요.
 
@@ -149,11 +150,11 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 | CarPlay | 지원 | 미지원: 재서명하면 Apple의 CarPlay 권한이 빠져요 | – |
 | Get It(내 [slskd](https://github.com/slskd/slskd)를 통한 Soulseek) | 미지원 | 선택 사용, 설정 → Developer Options | 선택 사용, 설정 → Developer |
 | NetEase 가사 타이밍 확인 | 미지원 | 지원 | 지원 |
-| 다운로드 | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [최신 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+| 다운로드 | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [최신 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
 
 iOS 15~17을 쓰고 있다면 [rcky844](https://github.com/rcky844) 님이 구형 기기용 비공식 빌드를 관리합니다: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
-모든 빌드에는 [Navidrome](https://www.navidrome.org) 서버나 Subsonic API 1.16.1을 지원하는 서버가 필요해요
+라이브러리를 스트리밍하려면 [Navidrome](https://www.navidrome.org) 서버나 Subsonic API 1.16.1을 지원하는 서버가 필요해요
 (OpenSubsonic 확장을 제공하면 사용해요). 아직 서버가 없다면 Navidrome의 공개 데모를 써 보세요:
 `https://demo.navidrome.org`, 사용자 `demo`, 암호 `demo`.
 
@@ -174,7 +175,7 @@ iOS 15~17을 쓰고 있다면 [rcky844](https://github.com/rcky844) 님이 구�
 <details>
 <summary><b>Mac 앱 설치하기</b></summary>
 
-1. [Mac 릴리스](https://github.com/adrbn/aura/releases/tag/mac-v1.8.0-build.620)(SHA-256 체크섬 포함)에서 [`Aura-mac-1.8.0-build.620.dmg`](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg)를 다운로드해 여세요.
+1. [Mac 릴리스](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)(SHA-256 체크섬 포함)에서 [`Aura-mac-2.0.0-build.675.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg)를 다운로드해 여세요.
 2. **Aura**를 **응용 프로그램**으로 드래그하세요.
 3. Aura를 여세요. 앱은 Developer ID로 서명되고 Apple의 공증을 받았기 때문에 다른 앱처럼 열려요.
 4. 서버 주소, 사용자 이름, 암호를 입력하세요.
@@ -271,6 +272,21 @@ Aura는 한 사람이 만드는 프로젝트로, Anthropic의 코딩 어시스�
 - [nClarke0101](https://github.com/nClarke0101): 사용자 지정 HTTP 헤더, Apple Watch로 다운로드
 - [DMcWetty](https://github.com/DMcWetty): 여러 음악 폴더 동시 사용
 - [Dedeham](https://github.com/Dedeham): 돌아와도 유지되는 곡 필터
+- [kingchamakh91-ctrl](https://github.com/kingchamakh91-ctrl): 파일 앱에서 곡 가져오기
+- [radenman87](https://github.com/radenman87): 가로 화면에서 밀어서 곡 바꾸기
+- [starman-jp](https://github.com/starman-jp): 자동 재생 스위치
+- [fddsmash](https://github.com/fddsmash): 자체 인증서를 쓰는 서버
+- [bluesimusi](https://github.com/bluesimusi): Mac에서 500장이 넘는 앨범 표시, Apple TV 제보
+- [geraud03](https://github.com/geraud03): 음악이 재생되는 동안 Apple TV 화면 보호기가 켜지지 않도록
+- [ksharizard](https://github.com/ksharizard): Apple Watch의 오프라인 재생 기록과 플레이리스트 다운로드
+- [sx273](https://github.com/sx273): 잠금 화면의 움직이는 커버, 아티스트 페이지
+- [typowastaken](https://github.com/typowastaken): 더 부드럽게 밝아지는 가사
+- [knitz10](https://github.com/knitz10): 동시에 세 곡 다운로드, 서버 변경을 따라가는 가사, 많은 제보
+- [loverlf](https://github.com/loverlf): 곡을 변환하는 서버의 부담 줄이기
+- [xndr78](https://github.com/xndr78): 노래 목록의 하트 숨기기
+- [maximevaillancourt](https://github.com/maximevaillancourt): Apple TV 리모컨 수정 두 건
+- [giacolees](https://github.com/giacolees): Mac의 아티스트와 앨범 링크, 사이드바
+- [Anotuas](https://github.com/Anotuas): 아티스트, 앨범, 폴더의 A–Z 색인과 소리를 따라가는 잠금 화면
 
 그리고 [Ko-fi](https://ko-fi.com/adrbn)에서 커피로 Aura를 지탱해 주는 모든 분께.
 

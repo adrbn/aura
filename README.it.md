@@ -11,7 +11,7 @@ streaming lossless, testi che si accendono parola per parola, mix creati da ciò
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Sostienimi su Ko-fi" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="Scarica l'IPA" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/mac-v1.8.0-build.620"><img src="docs/assets/btn-mac.svg" alt="Scarica per Mac" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675"><img src="docs/assets/btn-mac.svg" alt="Scarica per Mac" height="40"></a>
 <br>
 <a href="#cosa-fa"><img src="docs/assets/btn-features.svg" alt="Funzioni" height="40"></a>&nbsp;
 <a href="#compilare-dai-sorgenti"><img src="docs/assets/btn-source.svg" alt="Compilare dai sorgenti" height="40"></a>
@@ -32,7 +32,7 @@ streaming lossless, testi che si accendono parola per parola, mix creati da ciò
 [![Ultima versione](https://img.shields.io/github/v/release/adrbn/aura?include_prereleases&filter=v*&style=flat-square&labelColor=121212&color=EB534D&label=versione)](https://github.com/adrbn/aura/releases/latest)
 [![Licenza GPL-3.0](https://img.shields.io/badge/licenza-GPL--3.0-EB534D?style=flat-square&labelColor=121212)](LICENSE)
 
-<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">Su App Store</a> come <b>Aura: Self-Hosted Music</b> · Gratuita e open source · Usa il tuo server</sub>
+<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">Su App Store</a> come <b>Aura: Navidrome Music Player</b> · Gratuita e open source · Usa il tuo server</sub>
 
 [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · Italiano · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
@@ -52,7 +52,7 @@ tutto ciò che scarichi resta lì anche senza segnale.
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="La curva di un equalizzatore a cinque bande che passa da un preset all'altro" width="100%"><br><b>Lossless, con un vero equalizzatore</b><br><sub>FLAC e ALAC restano lossless, oppure 128, 192 o 320 kbps su una linea lenta. Cinque bande da 60 Hz a 14 kHz, una sola curva da trascinare, 15 preset, ReplayGain.</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="La curva di un equalizzatore a dieci bande che passa da un preset all'altro" width="100%"><br><b>Lossless, con un vero equalizzatore</b><br><sub>FLAC e ALAC restano lossless, oppure 128, 192 o 320 kbps su una linea lenta. Dieci bande da 32 Hz a 16 kHz, profili AutoEq per le tue cuffie, una sola curva da trascinare, 15 preset, ReplayGain.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="La schermata dei testi, catturata dall'app" width="100%"><br><b>Testi a tempo</b><br><sub>Parola per parola quando il tuo server ha i tempi di ogni parola, riga per riga altrimenti. Prima dal tuo server, poi da <a href="https://lrclib.net">LRCLIB</a>. Tocca una riga per saltarci.</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Copertine di Fatto per te dall'app che scorrono" width="100%"><br><b>Fatto per te</b><br><sub>Mix per momento della giornata, umore e genere, ognuno con la sua copertina, e Nonstop, un mix senza fine di brani che ti piacciono, vicini a te e mai ascoltati. Mix istantaneo avvia una radio da qualsiasi brano o artista. Wrapped racconta il tuo anno in diciotto slide, da ListenBrainz, Last.fm o da questo iPhone, con una scheda da condividere e un link per confrontarlo con un amico.</sub></td>
   </tr>
@@ -74,7 +74,7 @@ tutto ciò che scarichi resta lì anche senza segnale.
 **Testi**
 
 - **Pronti in tempo**: il testo del brano successivo viene recuperato prima che inizi. Per un duetto, un remix o un'altra versione, Aura controlla che corrisponda alla versione in riproduzione.
-- **Da correggere tu**: sposta i tempi se le cuffie Bluetooth sono in ritardo, sincronizza tu il testo di un brano con un tocco per riga, oppure lascia che Aura lo sincronizzi a orecchio: ascolta il brano sull'iPhone e colloca ogni riga e ogni parola, anche per testi senza tempi.
+- **Da correggere tu**: sposta i tempi se le cuffie Bluetooth sono in ritardo, sincronizza tu il testo di un brano con un tocco per riga, oppure lascia che Aura lo sincronizzi a orecchio: ascolta il brano sull'iPhone e colloca ogni riga e ogni parola, anche per testi senza tempi. Se si sfasa, sposta una riga, la sua strofa o tutto il seguito.
 - **Traduzione**, facoltativa, sotto ogni riga, con Gemini di Google e una tua chiave API gratuita. Viene inviato solo il brano su cui tocchi traduci: le sue righe, il titolo e l'artista.
 
 **La tua libreria**
@@ -83,8 +83,9 @@ tutto ciò che scarichi resta lì anche senza segnale.
 - **Playlist a modo tuo**: a griglia o a elenco, filtri, copertine dalle tue foto, cartelle con nomi come `Cartella/Nome`, una sezione Suggerimenti e Aggiungi brani, Annulla e Rimuovi duplicati, che tiene la prima copia di ogni brano. Salva qualsiasi radio come playlist; le modifiche vanno al tuo server.
 - **Valutazioni, scrobbling e modifiche alle playlist** vanno al tuo server, e aspettano sull'iPhone mentre sei offline, anche i preferiti. Tieni una playlist scaricata: i suoi nuovi brani si scaricano da soli.
 - **Cartelle e playlist smart**: sfoglia e riproduci la tua musica com'è archiviata sul server, e scrivi playlist come regole (genere, artista, anni, valutazione, riproduzioni, preferiti, aggiunti di recente) che Aura riempie. **Statistiche di ascolto** per qualsiasi mese o anno.
-- **Più server**, ognuno con un indirizzo facoltativo per la rete di casa e intestazioni personalizzate, e più cartelle musicali insieme. Accesso con password o con una chiave API OpenSubsonic.
-- **Pagine nel colore della loro copertina**, loghi degli artisti sopra le foto degli artisti, copertine animate, album su più dischi, tag di ordinamento, e ordinamenti che restano.
+- **Più server**, ognuno con un indirizzo facoltativo per la rete di casa e intestazioni personalizzate, e più cartelle musicali insieme. Accesso con password o con una chiave API OpenSubsonic. Funzionano anche i server con un proprio certificato.
+- **Pagine nel colore della loro copertina**, loghi degli artisti sopra le foto degli artisti, copertine animate, album su più dischi, tag di ordinamento, e ordinamenti che restano. Album, artisti, playlist e mix si aprono sulla loro copertina, da bordo a bordo.
+- **I tuoi file**: importa brani o intere cartelle dall'app File, anche senza server.
 
 **Intorno all'iPhone**
 
@@ -93,8 +94,9 @@ tutto ciò che scarichi resta lì anche senza segnale.
 - **Siri e Comandi Rapidi**: riproduci un artista, un album, un brano, una playlist o un genere per nome, metti in coda, metti mi piace, salta. **Link `aura://`** per Comandi Rapidi.
 - **iPhone, Mac e Apple TV riproducono l'uno sull'altro** sulla stessa Wi-Fi: manda la musica da uno all'altro, controllala da qualsiasi di essi (controlli, coda, volume) e vedi cosa suona l'altro in un secondo mini player. I tuoi AirPods restano con il dispositivo che suona.
 - **Link di condivisione** che aprono un brano su altri servizi.
-- **A modo tuo**: chiaro o scuro, qualsiasi colore di accento, pannelli e sezioni della Home nel tuo ordine, un orologio in orizzontale e layout per l'iPhone Duo.
-- **25 lingue**: inglese, francese, italiano, spagnolo, catalano, tedesco, olandese, portoghese (Portogallo e Brasile), svedese, norvegese, danese, finlandese, polacco, ceco, rumeno, ucraino, russo, greco, turco, thailandese, giapponese, coreano e cinese (semplificato e tradizionale).
+- **Orizzontale**: la copertina, il brano e comandi grandi. Scorri per cambiare brano, tocca l'ora per ingrandirla o leggi il testo.
+- **A modo tuo**: chiaro o scuro, qualsiasi colore di accento, pannelli e sezioni della Home nel tuo ordine e layout per l'iPhone Duo.
+- **29 lingue**: inglese, francese, italiano, spagnolo, catalano, tedesco, olandese, portoghese (Portogallo e Brasile), svedese, norvegese, danese, finlandese, polacco, ceco, rumeno, ucraino, russo, greco, turco, thailandese, giapponese, coreano, arabo, ebraico, indonesiano, vietnamita e cinese (semplificato e tradizionale).
 
 ## Su ogni dispositivo
 
@@ -119,10 +121,9 @@ laterale; A seguire come pannello laterale da riordinare trascinando, con il cli
 radio, valutazione e download; testi a schermo intero; Radar, Wrapped, download, l'equalizzatore e un player nella barra dei menu.
 
 <p align="center">
-  <img src="docs/assets/mac-1-home.webp" width="49%" alt="Aura per Mac sul server demo di Navidrome: Home con gli album recenti e i mix Fatto per te, la barra laterale e la barra del player" />
-  <img src="docs/assets/mac-2-album.webp" width="49%" alt="Aura per Mac sul server demo di Navidrome: la pagina di un album con i suoi brani e le valutazioni, e A seguire aperto come pannello a destra" />
+  <img src="docs/assets/mac-1-home.webp" width="49%" alt="Aura per Mac: Home con gli album recenti e i mix Fatto per te, la barra laterale e la barra del player" />
+  <img src="docs/assets/mac-2-album.webp" width="49%" alt="Aura per Mac: la pagina di un album nel colore della sua copertina, con i suoi brani e la barra del player" />
 </p>
-<p align="center"><sub>Le schermate del Mac usano il server demo pubblico di Navidrome.</sub></p>
 
 **Apple TV** (tvOS 26, su App Store): Home con i mix, la Libreria con ordinamenti e filtri, la Ricerca, le pagine di album e artista, e In riproduzione a schermo intero sulla copertina sfocata, con il testo che segue il brano. Dopo cinque secondi senza telecomando i controlli svaniscono e restano solo copertina, brano e testo, che si può ingrandire dalla TV, dall'iPhone o dal Mac.
 
@@ -150,11 +151,11 @@ Tutto gratuito, senza account e senza acquisti in-app.
 | CarPlay | Sì | No: rifirmare toglie l'autorizzazione CarPlay di Apple | – |
 | Get It (Soulseek tramite il tuo [slskd](https://github.com/slskd/slskd)) | No | Facoltativo, Impostazioni → Developer Options | Facoltativo, Impostazioni → Developer |
 | Controllo NetEase dei tempi dei testi | No | Sì | Sì |
-| Download | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Ultimo IPA](https://github.com/adrbn/aura/releases/latest) | [DMG per Mac](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+| Download | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Ultimo IPA](https://github.com/adrbn/aura/releases/latest) | [DMG per Mac](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
 
 Su iOS da 15 a 17? [rcky844](https://github.com/rcky844) mantiene una versione non ufficiale per i dispositivi più vecchi: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
 
-Ogni versione richiede un server [Navidrome](https://www.navidrome.org), o qualsiasi server che parli l'API Subsonic
+Lo streaming della tua libreria richiede un server [Navidrome](https://www.navidrome.org), o qualsiasi server che parli l'API Subsonic
 1.16.1 (le estensioni OpenSubsonic vengono usate quando offerte). Non hai ancora un server? Prova la demo pubblica di
 Navidrome: `https://demo.navidrome.org`, utente `demo`, password `demo`.
 
@@ -175,7 +176,7 @@ gratuito la firma scade dopo 7 giorni e lo strumento di sideload deve rinnovarla
 <details>
 <summary><b>Installare l'app per Mac</b></summary>
 
-1. Scarica [`Aura-mac-1.8.0-build.620.dmg`](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) dalla [release per Mac](https://github.com/adrbn/aura/releases/tag/mac-v1.8.0-build.620), che indica il suo checksum SHA-256, e aprilo.
+1. Scarica [`Aura-mac-2.0.0-build.675.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) dalla [release per Mac](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675), che indica il suo checksum SHA-256, e aprilo.
 2. Trascina **Aura** su **Applicazioni**.
 3. Apri Aura. L'app è firmata con un Developer ID e autenticata da Apple, quindi si apre come qualsiasi altra app.
 4. Inserisci l'indirizzo del tuo server, il nome utente e la password.
@@ -276,6 +277,21 @@ Alle persone le cui segnalazioni e idee hanno dato forma ad Aura:
 - [nClarke0101](https://github.com/nClarke0101): le intestazioni HTTP personalizzate, i download sull'Apple Watch
 - [DMcWetty](https://github.com/DMcWetty): più cartelle musicali insieme
 - [Dedeham](https://github.com/Dedeham): filtri dei brani che restano quando torni
+- [kingchamakh91-ctrl](https://github.com/kingchamakh91-ctrl): l'importazione di brani dall'app File
+- [radenman87](https://github.com/radenman87): lo scorrimento tra i brani in orizzontale
+- [starman-jp](https://github.com/starman-jp): l'interruttore della riproduzione automatica
+- [fddsmash](https://github.com/fddsmash): i server con un proprio certificato
+- [bluesimusi](https://github.com/bluesimusi): tutti gli album sul Mac oltre i primi 500, e segnalazioni su Apple TV
+- [geraud03](https://github.com/geraud03): niente più salvaschermo su Apple TV durante la musica
+- [ksharizard](https://github.com/ksharizard): gli ascolti offline e le playlist scaricate su Apple Watch
+- [sx273](https://github.com/sx273): le copertine animate sulla schermata di blocco, e le pagine degli artisti
+- [typowastaken](https://github.com/typowastaken): testi che si illuminano con più dolcezza
+- [knitz10](https://github.com/knitz10): tre download alla volta, testi che seguono il tuo server, e tante segnalazioni
+- [loverlf](https://github.com/loverlf): meno lavoro per i server che convertono i brani
+- [xndr78](https://github.com/xndr78): nascondere il cuore negli elenchi di brani
+- [maximevaillancourt](https://github.com/maximevaillancourt): due correzioni per il telecomando di Apple TV
+- [giacolees](https://github.com/giacolees): i link ad artisti e album e la barra laterale sul Mac
+- [Anotuas](https://github.com/Anotuas): l'indice A–Z di artisti, album e cartelle, e la schermata di blocco che segue l'audio
 
 E a tutte le persone i cui caffè su [Ko-fi](https://ko-fi.com/adrbn) mandano avanti Aura.
 

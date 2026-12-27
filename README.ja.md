@@ -11,7 +11,7 @@
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Ko-fi で支援する" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="IPA をダウンロード" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/mac-v1.8.0-build.620"><img src="docs/assets/btn-mac.svg" alt="Mac 版をダウンロード" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675"><img src="docs/assets/btn-mac.svg" alt="Mac 版をダウンロード" height="40"></a>
 <br>
 <a href="#できること"><img src="docs/assets/btn-features.svg" alt="機能" height="40"></a>&nbsp;
 <a href="#ソースからビルド"><img src="docs/assets/btn-source.svg" alt="ソースからビルド" height="40"></a>
@@ -32,7 +32,7 @@
 [![最新リリース](https://img.shields.io/github/v/release/adrbn/aura?include_prereleases&filter=v*&style=flat-square&labelColor=121212&color=EB534D&label=%E3%83%AA%E3%83%AA%E3%83%BC%E3%82%B9)](https://github.com/adrbn/aura/releases/latest)
 [![ライセンス GPL-3.0](https://img.shields.io/badge/%E3%83%A9%E3%82%A4%E3%82%BB%E3%83%B3%E3%82%B9-GPL--3.0-EB534D?style=flat-square&labelColor=121212)](LICENSE)
 
-<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store で配信中</a>、名前は <b>Aura: Self-Hosted Music</b> · 無料でオープンソース · サーバはご自身で用意</sub>
+<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store で配信中</a>、名前は <b>Aura: Navidrome Music Player</b> · 無料でオープンソース · サーバはご自身で用意</sub>
 
 [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · 日本語 · [简体中文](README.zh-Hans.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
@@ -51,7 +51,7 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="プリセット間を動く 5 バンドイコライザのカーブ" width="100%"><br><b>ロスレス、本格的なイコライザ付き</b><br><sub>FLAC と ALAC はロスレスのまま、回線が遅いときは 128、192、320 kbps。60 Hz から 14 kHz までの 5 バンド、ドラッグで動かす 1 本のカーブ、15 のプリセット、ReplayGain。</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="プリセット間を動く 10 バンドイコライザのカーブ" width="100%"><br><b>ロスレス、本格的なイコライザ付き</b><br><sub>FLAC と ALAC はロスレスのまま、回線が遅いときは 128、192、320 kbps。32 Hz から 16 kHz までの 10 バンド、ヘッドホンに合わせる AutoEq プロファイル、ドラッグで動かす 1 本のカーブ、15 のプリセット、ReplayGain。</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="アプリで撮影した歌詞画面" width="100%"><br><b>曲に合わせた歌詞</b><br><sub>サーバに単語ごとのタイミングがあれば一語ずつ、なければ一行ずつ。まずサーバから、次に <a href="https://lrclib.net">LRCLIB</a> から取得します。行をタップするとそこへ移動します。</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="アプリの Made For You のカバーが流れる様子" width="100%"><br><b>Made For You</b><br><sub>時間帯、気分、ジャンルごとのミックスに、それぞれ専用のカバー。好きな曲、近くの曲、まだ聴いていない曲を延々と流すミックス Nonstop もあります。クイックミックスはどの曲やアーティストからでもラジオを始めます。Wrapped はあなたの 1 年を 18 枚のスライドで振り返ります。ListenBrainz、Last.fm、またはこの iPhone のデータから作り、共有できるカードと、友だちと比べるリンクも付きます。</sub></td>
   </tr>
@@ -73,7 +73,7 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 **歌詞**
 
 - **時間どおりに準備**：次の曲の歌詞は始まる前に取得されます。デュエット、リミックス、別バージョンの場合は、再生中のバージョンと一致するかを Aura が確認します。
-- **自分で直せる**：Bluetooth ヘッドホンが遅れるならタイミングをずらし、1 行に 1 回のタップで曲の歌詞を自分でタイミング付けし、または Aura に耳で合わせてもらえます。iPhone 上で曲を聴き、タイミングのなかった歌詞でも各行と各単語を配置します。
+- **自分で直せる**：Bluetooth ヘッドホンが遅れるならタイミングをずらし、1 行に 1 回のタップで曲の歌詞を自分でタイミング付けし、または Aura に耳で合わせてもらえます。iPhone 上で曲を聴き、タイミングのなかった歌詞でも各行と各単語を配置します。ずれてきたら、1 行だけ、その節、またはそれ以降すべてを動かせます。
 - **翻訳**はオプションで、各行の下に、ご自身の無料 API キーで Google の Gemini が表示します。送信されるのは翻訳をタップした曲だけで、その歌詞、タイトル、アーティストです。
 
 **ライブラリ**
@@ -82,8 +82,9 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 - **プレイリストを自分流に**：グリッドまたはリスト、フィルタ、写真から作るカバー、`フォルダ/名前` という名前のフォルダ、おすすめセクションと曲を追加、取り消す、そして各曲の最初のコピーを残す重複を削除。どのラジオもプレイリストとして保存でき、変更はサーバに送られます。
 - **評価、Scrobble、プレイリストの編集**はサーバに送られ、オフラインの間は iPhone 上で待機します。お気に入りも同様です。ダウンロードしたままにしたプレイリストは、新しい曲が自動でダウンロードされます。
 - **フォルダとスマートプレイリスト**：サーバに保存されているとおりに音楽を見て再生でき、ルール（ジャンル、アーティスト、年、評価、再生回数、お気に入り、最近追加）でプレイリストを書けば Aura が埋めます。**再生統計**は月でも年でも見られます。
-- **複数のサーバ**に、それぞれ自宅ネットワーク用のアドレスとカスタムヘッダを任意で設定でき、複数のミュージックフォルダを同時に使えます。パスワードまたは OpenSubsonic の API キーでサインインできます。
-- **アートワークの色に染まるページ**、アーティストの写真の上に重なるアーティストロゴ、アニメーションするカバー、複数ディスクのアルバム、ソート用タグ、そのまま保たれる並び順。
+- **複数のサーバ**に、それぞれ自宅ネットワーク用のアドレスとカスタムヘッダを任意で設定でき、複数のミュージックフォルダを同時に使えます。パスワードまたは OpenSubsonic の API キーでサインインできます。独自の証明書を使うサーバにも対応。
+- **アートワークの色に染まるページ**、アーティストの写真の上に重なるアーティストロゴ、アニメーションするカバー、複数ディスクのアルバム、ソート用タグ、そのまま保たれる並び順。アルバム、アーティスト、プレイリスト、ミックスは、画面いっぱいのジャケットから始まります。
+- **自分のファイル**：「ファイル」から曲やフォルダごと取り込めます。サーバがなくても使えます。
 
 **iPhone のまわり**
 
@@ -92,8 +93,9 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 - **Siri とショートカット**：アーティスト、アルバム、曲、プレイリスト、ジャンルを名前で再生、再生待ちに追加、お気に入り、スキップ。ショートカット用の **`aura://` リンク**。
 - **iPhone、Mac、Apple TV** は同じ Wi-Fi 上で互いに再生できます。音楽をあるデバイスから別のデバイスに送り、どれからでも操作でき（再生操作、再生待ち、音量）、もう一方で再生中の内容を 2 つ目のミニプレーヤーで確認できます。AirPods は再生中のデバイスにつながったままです。
 - **共有リンク**で他のサービスの曲を開けます。
-- **好きなように配置**：ライトまたはダーク、好きなアクセントカラー、タブとホームのセクションを好きな順に、横向きの時計、iPhone Duo 用のレイアウト。
-- **25 の言語**：英語、フランス語、イタリア語、スペイン語、カタルーニャ語、ドイツ語、オランダ語、ポルトガル語（ポルトガルとブラジル）、スウェーデン語、ノルウェー語、デンマーク語、フィンランド語、ポーランド語、チェコ語、ルーマニア語、ウクライナ語、ロシア語、ギリシャ語、トルコ語、タイ語、日本語、韓国語、中国語（簡体字と繁体字）。
+- **横向き**：ジャケット、曲名、大きな操作ボタン。スワイプで曲を切り替え、時刻をタップすると大きくなり、歌詞も読めます。
+- **好きなように配置**：ライトまたはダーク、好きなアクセントカラー、タブとホームのセクションを好きな順に、iPhone Duo 用のレイアウト。
+- **29 の言語**：英語、フランス語、イタリア語、スペイン語、カタルーニャ語、ドイツ語、オランダ語、ポルトガル語（ポルトガルとブラジル）、スウェーデン語、ノルウェー語、デンマーク語、フィンランド語、ポーランド語、チェコ語、ルーマニア語、ウクライナ語、ロシア語、ギリシャ語、トルコ語、タイ語、日本語、韓国語、アラビア語、ヘブライ語、インドネシア語、ベトナム語、中国語（簡体字と繁体字）。
 
 ## すべてのデバイスで
 
@@ -118,10 +120,9 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 Radar、Wrapped、ダウンロード、イコライザ、メニューバーのプレーヤー。
 
 <p align="center">
-  <img src="docs/assets/mac-1-home.webp" width="49%" alt="Navidrome のデモサーバで動く Mac 版 Aura：最近のアルバムと Made For You のミックスがあるホーム、サイドバー、プレーヤーバー" />
-  <img src="docs/assets/mac-2-album.webp" width="49%" alt="Navidrome のデモサーバで動く Mac 版 Aura：曲と評価が並ぶアルバムページと、右側のパネルに開いた次はこちら" />
+  <img src="docs/assets/mac-1-home.webp" width="49%" alt="Mac 版 Aura：最近のアルバムと Made For You のミックスがあるホーム、サイドバー、プレーヤーバー" />
+  <img src="docs/assets/mac-2-album.webp" width="49%" alt="Mac 版 Aura：ジャケットの色に染まったアルバムページ、曲の一覧とプレーヤーバー" />
 </p>
-<p align="center"><sub>Mac の画面は Navidrome の公開デモサーバを使っています。</sub></p>
 
 **Apple TV**（tvOS 26、App Store で）：ミックスのあるホーム、並べ替えとフィルタのあるライブラリ、検索、アルバムとアーティストのページ、そしてぼかしたジャケットの上に全画面で表示される再生中画面。歌詞は曲に合わせて進みます。リモコンに5秒触れないとコントロールが消え、ジャケット、曲名、歌詞だけが残り、歌詞は TV、iPhone、Mac から大きくできます。
 
@@ -149,11 +150,11 @@ Radar、Wrapped、ダウンロード、イコライザ、メニューバーの�
 | CarPlay | あり | なし：再署名すると Apple の CarPlay エンタイトルメントが外れます | – |
 | Get It（ご自身の [slskd](https://github.com/slskd/slskd) 経由の Soulseek） | なし | オプトイン、設定 → Developer Options | オプトイン、設定 → Developer |
 | NetEase による歌詞タイミングの確認 | なし | あり | あり |
-| ダウンロード | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [最新の IPA](https://github.com/adrbn/aura/releases/latest) | [Mac 用 DMG](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) |
+| ダウンロード | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [最新の IPA](https://github.com/adrbn/aura/releases/latest) | [Mac 用 DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
 
 iOS 15〜17 をお使いの場合は、[rcky844](https://github.com/rcky844) さんが古いデバイス向けの非公式ビルドを公開しています：[ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support)。
 
-どの版にも [Navidrome](https://www.navidrome.org) サーバ、または Subsonic API 1.16.1 に対応したサーバが必要です
+ライブラリのストリーミングには [Navidrome](https://www.navidrome.org) サーバ、または Subsonic API 1.16.1 に対応したサーバが必要です
 （OpenSubsonic 拡張があれば使います）。まだサーバがない場合は Navidrome の公開デモを試せます：
 `https://demo.navidrome.org`、ユーザ `demo`、パスワード `demo`。
 
@@ -174,7 +175,7 @@ iOS 15〜17 をお使いの場合は、[rcky844](https://github.com/rcky844) さ
 <details>
 <summary><b>Mac アプリをインストール</b></summary>
 
-1. [Mac 版リリース](https://github.com/adrbn/aura/releases/tag/mac-v1.8.0-build.620)（SHA-256 チェックサム記載）から [`Aura-mac-1.8.0-build.620.dmg`](https://github.com/adrbn/aura/releases/download/mac-v1.8.0-build.620/Aura-mac-1.8.0-build.620.dmg) をダウンロードして開きます。
+1. [Mac 版リリース](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)（SHA-256 チェックサム記載）から [`Aura-mac-2.0.0-build.675.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) をダウンロードして開きます。
 2. **Aura** を **アプリケーション** にドラッグします。
 3. Aura を開きます。アプリは Developer ID で署名され、Apple の公証を受けているので、ほかのアプリと同じように開けます。
 4. サーバのアドレス、ユーザ名、パスワードを入力します。
@@ -272,6 +273,21 @@ Aura は一人で作っているプロジェクトで、Anthropic のコーデ�
 - [nClarke0101](https://github.com/nClarke0101)：カスタム HTTP ヘッダ、Apple Watch へのダウンロード
 - [DMcWetty](https://github.com/DMcWetty)：複数のミュージックフォルダの同時使用
 - [Dedeham](https://github.com/Dedeham)：戻ってきても残る曲のフィルタ
+- [kingchamakh91-ctrl](https://github.com/kingchamakh91-ctrl)：「ファイル」からの曲の取り込み
+- [radenman87](https://github.com/radenman87)：横向きでのスワイプによる曲送り
+- [starman-jp](https://github.com/starman-jp)：自動再生のスイッチ
+- [fddsmash](https://github.com/fddsmash)：独自の証明書を使うサーバ
+- [bluesimusi](https://github.com/bluesimusi)：Mac で 500 枚を超えるアルバムの表示、Apple TV の報告
+- [geraud03](https://github.com/geraud03)：Apple TV で再生中にスクリーンセーバーが始まらないように
+- [ksharizard](https://github.com/ksharizard)：Apple Watch のオフライン再生の記録とプレイリストのダウンロード
+- [sx273](https://github.com/sx273)：ロック画面の動くジャケット、アーティストページ
+- [typowastaken](https://github.com/typowastaken)：よりなめらかに光る歌詞
+- [knitz10](https://github.com/knitz10)：3 曲同時ダウンロード、サーバの変更に追従する歌詞、多くの報告
+- [loverlf](https://github.com/loverlf)：曲を変換するサーバの負荷軽減
+- [xndr78](https://github.com/xndr78)：曲リストのハートの非表示
+- [maximevaillancourt](https://github.com/maximevaillancourt)：Apple TV のリモコンの修正 2 件
+- [giacolees](https://github.com/giacolees)：Mac でのアーティストとアルバムへのリンク、サイドバー
+- [Anotuas](https://github.com/Anotuas)：アーティスト、アルバム、フォルダの A–Z 索引、音に合わせて変わるロック画面
 
 そして [Ko-fi](https://ko-fi.com/adrbn) でのコーヒーで Aura を支えてくれているすべての方へ。
 

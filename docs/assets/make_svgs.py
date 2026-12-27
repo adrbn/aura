@@ -336,21 +336,21 @@ PHONE_PX, COVER_PX, CARD_PX = 480, 240, 400
 FULL = (0, 0, 1206, 2622)          # a whole iPhone capture
 BELOW_BAR = (0, 300, 1206, 2622)   # the same without the status bar
 CAPTURES = {  # name: (capture, crop box, width in px)
-    "phone-now-playing.jpg": ("Aura Screenshots 2026-10-01/1-now-playing.png", FULL, PHONE_PX),
-    "phone-lyrics.jpg": ("Aura Screenshots 2026-10-01/4-lyrics.png", FULL, PHONE_PX),
-    "phone-home.jpg": ("Aura Screenshots 2026-10-02/home-real.png", FULL, PHONE_PX),
-    "phone-radio.jpg": ("Aura Screenshots 2026-10-01/3-radio.png", FULL, PHONE_PX),
-    "phone-offline.jpg": ("Aura Screenshots 2026-10-01/7-offline.png", FULL, PHONE_PX),
+    "phone-now-playing.jpg": ("Aura Screenshots 2.0/en/1-now-playing.png", FULL, PHONE_PX),
+    "phone-lyrics.jpg": ("Aura Screenshots 2.0/en/4-lyrics.png", FULL, PHONE_PX),
+    "phone-home.jpg": ("Aura Screenshots 2.0/en/2-home.png", FULL, PHONE_PX),
+    "phone-radio.jpg": ("Aura Screenshots 2.0/en/3-radio.png", FULL, PHONE_PX),
+    "phone-offline.jpg": ("Aura Screenshots 2.0/en/7-offline.png", FULL, PHONE_PX),
     # Made For You covers, cut from raw Home captures: the shelf's two fully visible squares
     "cover-radar-1.jpg": ("Aura Screenshots 2026-10-02/home-real-raw.png", (48, 950, 498, 1400), COVER_PX),
     "cover-afternoon-1.jpg": ("Aura Screenshots 2026-10-02/home-real-raw.png", (540, 950, 990, 1400), COVER_PX),
     "cover-radar-2.jpg": ("Aura Screenshots 2026-10-01/2-home-raw.png", (48, 950, 498, 1400), COVER_PX),
     "cover-afternoon-2.jpg": ("Aura Screenshots 2026-10-01/2-home-raw.png", (540, 950, 990, 1400), COVER_PX),
     # the cards' screens: raw captures, the status bar cut where a card shows the screen bare
-    "card-lyrics.jpg": ("Aura Screenshots 2026-10-01/4-lyrics-raw.png", (0, 330, 1206, 2430), CARD_PX),
+    "card-lyrics.jpg": ("Aura Screenshots 2.0/en/4-lyrics-raw.png", (0, 330, 1206, 2430), CARD_PX),
     "card-radar.jpg": ("Aura Screenshots 2026-09-26/2-radar.png", BELOW_BAR, CARD_PX),
-    "card-offline.jpg": ("Aura Screenshots 2026-10-01/7-offline-raw.png", BELOW_BAR, CARD_PX),
-    "card-now-playing.jpg": ("Aura Screenshots 2026-10-01/1-now-playing-raw.png", FULL, 240),
+    "card-offline.jpg": ("Aura Screenshots 2.0/en/7-offline-raw.png", BELOW_BAR, CARD_PX),
+    "card-now-playing.jpg": ("Aura Screenshots 2.0/en/1-now-playing.png", FULL, 240),
     # the hero's other screens: the Mac window, and iPad captures from the App Store shoot
     "mac-home.jpg": ("Aura Screenshots 2026-11-17/mac-home.jpg", (0, 0, 1389, 868), 1040),
     "ipad-playlists.jpg": ("tools/app-store-shots/ipad/out-1.6/7-playlists.png", (0, 0, 2064, 2752), 420),
@@ -484,23 +484,27 @@ def heading(s):
     return text(M, 42, s, 18, weight=700)
 
 
-PRESETS = [("Flat", [0, 0, 0, 0, 0]), ("Bass Boost", [10, 7, 0, -1, -2]), ("Vocal", [-4, 0, 8, 6, 2]),
-           ("Rock", [8, 4, -2, 6, 8]), ("Electronic", [10, 6, 0, 4, 8]), ("Late Night", [6, 4, 2, 0, -2])]
+# the app's presets as heard on its ten bands (dB at 32 Hz to 16 kHz)
+PRESETS = [("Flat", [0] * 10), ("Bass Boost", [3.9, 10.4, 5.6, 7.5, 2.0, 0.4, -0.3, -1.0, -0.7, -1.5]),
+           ("Vocal", [-1.4, -3.9, -1.0, 0.5, 3.2, 8.2, 4.4, 6.3, 1.8, 1.6]),
+           ("Rock", [3.0, 8.2, 3.8, 4.3, 0.5, -1.1, 2.0, 6.0, 3.2, 6.0]),
+           ("Electronic", [3.8, 10.3, 5.2, 6.6, 1.8, 0.8, 1.7, 4.2, 2.8, 6.0]),
+           ("Late Night", [2.3, 6.2, 3.3, 4.4, 1.9, 2.2, 0.5, 0.0, -0.4, -1.5])]
 
 
 def card_eq():
     x0, x1, y_top, y_bot = 48, CW - M, 104, 324
-    xs = [x0 + 14 + i * (x1 - x0 - 28) / 4 for i in range(5)]
+    xs = [x0 + 14 + i * (x1 - x0 - 28) / 9 for i in range(10)]
     gy = lambda db: y_top + (12 - db) / 24 * (y_bot - y_top)
 
     def curve(gains):
         p = [(x, gy(g)) for x, g in zip(xs, gains)]
         d = f"M{x0} {p[0][1]:.1f}L{p[0][0]:.1f} {p[0][1]:.1f}"
-        for i in range(4):
-            a, b, c, e = p[max(0, i - 1)], p[i], p[i + 1], p[min(4, i + 2)]
+        for i in range(9):
+            a, b, c, e = p[max(0, i - 1)], p[i], p[i + 1], p[min(9, i + 2)]
             d += (f"C{b[0] + (c[0] - a[0]) / 6:.1f} {b[1] + (c[1] - a[1]) / 6:.1f} "
                   f"{c[0] - (e[0] - b[0]) / 6:.1f} {c[1] - (e[1] - b[1]) / 6:.1f} {c[0]:.1f} {c[1]:.1f}")
-        return d + f"L{x1} {p[4][1]:.1f}"
+        return d + f"L{x1} {p[9][1]:.1f}"
 
     hold, morph = 1.6, 0.7
     T = round(len(PRESETS) * (hold + morph), 3)
@@ -516,9 +520,9 @@ def card_eq():
                    + (' stroke-dasharray="4 4"' if db == 0 else "") + "/>" for db in (-12, -6, 0, 6, 12))
     grid += "".join(text(x0 - 6, gy(db) + 3, lab, 8, op=0.4, anchor="end") for db, lab in ((12, "+12"), (0, "0"), (-12, "−12")))
     grid += "".join(text(x, 350, lab, 8.5, op=0.5, anchor="middle")
-                    for x, lab in zip(xs, ["60", "230", "910", "3.6k", "14k"]))
+                    for x, lab in zip(xs, ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]))
     grid += text(x1, 370, "Hz", 8.5, op=0.35, anchor="end")
-    nodes = "".join(f'<circle cx="{x:.1f}" cy="{gy(g0[i]):.1f}" r="5.5" fill="#fff" stroke="{ACCENT}" stroke-width="2.6">'
+    nodes = "".join(f'<circle cx="{x:.1f}" cy="{gy(g0[i]):.1f}" r="4.2" fill="#fff" stroke="{ACCENT}" stroke-width="2.2">'
                     f'{anim("cy", [(t, round(gy(g[i]), 1)) for t, (_, g) in times], T)}</circle>' for i, x in enumerate(xs))
     chips = ""
     for i, (name, _) in enumerate(PRESETS):
@@ -541,7 +545,7 @@ def card_eq():
             + f'<path d="{curve(g0)}L{x1} {y_bot + 8}L{x0} {y_bot + 8}Z" fill="url(#eqf)">{area}</path>'
             + f'<path d="{curve(g0)}" fill="none" stroke="{ACCENT}" stroke-width="2.6" stroke-linecap="round" '
               f'stroke-linejoin="round">{line}</path>' + nodes)
-    return card("eq", body, "A five-band equalizer curve moving between presets", defs)
+    return card("eq", body, "A ten-band equalizer curve moving between presets", defs)
 
 
 def mini_cover(uid, x, y, s):
