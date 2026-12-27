@@ -352,7 +352,7 @@ CAPTURES = {  # name: (capture, crop box, width in px)
     "card-offline.jpg": ("Aura Screenshots 2.0/en/7-offline-raw.png", BELOW_BAR, CARD_PX),
     "card-now-playing.jpg": ("Aura Screenshots 2.0/en/1-now-playing.png", FULL, 240),
     # the hero's other screens: the Mac window, and iPad captures from the App Store shoot
-    "mac-home.jpg": ("Aura Screenshots 2026-11-17/mac-home.jpg", (0, 0, 1389, 868), 1040),
+    "mac-home.jpg": ("docs/assets/mac-1-home.webp", (0, 0, 1600, 1088), 1040),
     "ipad-playlists.jpg": ("tools/app-store-shots/ipad/out-1.6/7-playlists.png", (0, 0, 2064, 2752), 420),
     "ipad-now-playing.jpg": ("tools/app-store-shots/ipad/out-1.6/5-np.png", (0, 0, 2064, 2752), 420),
     "ipad-lyrics.jpg": ("tools/app-store-shots/ipad/out-1.6/6-lyrics.png", (0, 0, 2064, 2752), 420),
@@ -442,8 +442,8 @@ def hero(light):
     ox, oy = 340, 60
     floor = 488 + oy                                 # every device stands on this line
     # MacBook in the middle
-    mw, mh = 520, round(520 * 868 / 1389)
-    mx, my = ox + (860 - mw - 20) / 2, 34 + oy
+    mw, mh = 520, round(520 * 1088 / 1600)
+    mx, my = ox + (860 - mw - 20) / 2, 6 + oy
     body += mac(uid + "m", mx, my, mw, mh, light, picture(src("mac-home.jpg"), mw, mh))
     # iPad, front left
     iw, ih = 196, round(196 * 2752 / 2064)
