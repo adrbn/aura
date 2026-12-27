@@ -37,12 +37,13 @@ struct MacRadarView: View {
                     // pushed page's does, or its cover ran under them.
                     .environment(\.macTopRoom, MacRootView.pageRoom)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: -12, bottom: 8, trailing: -12))
+                    // The list's own margin is 8: taken back, so the cover's colour reaches the edges.
+                    .listRowInsets(EdgeInsets(top: 0, leading: -8, bottom: 8, trailing: -8))
                     RadarReleaseRows(releases: radar.releases, held: wholeOnServer(radar)) { openRelease($0) }
+                        .padding(.horizontal, 4)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .padding(.horizontal, 12)
                 .ignoresSafeArea(.container, edges: .top)
             } else if !AppSettings.shared.radarEnabled {
                 ContentUnavailableView("Radar is off", systemImage: "dot.radiowaves.left.and.right")

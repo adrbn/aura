@@ -132,10 +132,12 @@ enum LibraryCatalog {
         await play(songs, of: resume.item, at: songs.firstIndex { $0.id == resume.songId } ?? 0, shuffled: false)
     }
 
-    /// The radar once it has found something, then the Home's mixes.
+    /// The radar once it has found something, then the Home's mixes — as there, no two covers
+    /// on the same artist's face.
     private static var mixes: [Mix] {
         let radar = AppSettings.shared.radarEnabled ? RadarService.shared.current : nil
-        return (radar.map { $0.releases.isEmpty ? [] : [$0.mix] } ?? []) + MixGenerator.shared.mixes
+        return CoverArtists.distinctLeads((radar.map { $0.releases.isEmpty ? [] : [$0.mix] } ?? [])
+                                          + MixGenerator.shared.mixes)
     }
 
     private static var favourites: WatchItem {

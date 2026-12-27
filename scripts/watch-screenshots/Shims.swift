@@ -53,6 +53,7 @@ final class WatchModel {
     var tone = WatchTone()
     var songDirection = 1
     var path: [WatchRoute] = []
+    var isSwiping = false
     var shelf: WatchShelf?
     var listings: [WatchItem: WatchListing] = [:]
     var searches: [String: WatchSearchResults] = [:]

@@ -534,9 +534,10 @@ private struct OptionRow: View {
     var color: Color = .white
     var isChecked = false
     let action: () -> Void
+    @Environment(WatchModel.self) private var model
 
     var body: some View {
-        Button(action: action) {
+        Button { if !model.isSwiping { action() } } label: {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
                     .font(.system(size: 15, weight: .semibold))
@@ -878,7 +879,7 @@ struct RowButton<Label: View>: View {
     var body: some View {
         // Lifting the finger after a long press is a tap to the button: the options are
         // already on their way by then.
-        Button { if model.path.last != .options(item) { action() } } label: { label() }
+        Button { if !model.isSwiping, model.path.last != .options(item) { action() } } label: { label() }
             .buttonStyle(Pressable(scale: 0.96))
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in options() })
             .accessibilityAction(named: Text("Options")) { options() }

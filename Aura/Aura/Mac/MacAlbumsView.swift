@@ -35,7 +35,7 @@ struct MacAlbumsView: View {
 
     private var sortPicker: some View {
         Picker("", selection: $order) {
-            ForEach(orders, id: \.0) { Text($0.1).tag($0.0) }
+            ForEach(orders, id: \.0) { Text(LocalizedStringKey($0.1)).tag($0.0) }
         }
         .pickerStyle(.menu)
         .labelsHidden()
@@ -273,7 +273,7 @@ private struct MacMissingSongs: View {
         if !missing.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Missing").auraDisplay(28)
+                    Text("Missing").font(.title.bold())
                     Spacer()
                     getAll(missing)
                 }

@@ -72,7 +72,7 @@ struct MacSidebar: View {
             Text(item.label)
         } icon: {
             Image(systemName: item.symbol)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.appAccent)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The whole row answers a second click, not just the glyphs of its label.

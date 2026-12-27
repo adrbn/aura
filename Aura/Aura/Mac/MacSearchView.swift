@@ -179,7 +179,7 @@ struct MacSearchView: View {
     }
 
     private func header(_ text: LocalizedStringKey) -> some View {
-        Text(text).auraDisplay(34)
+        Text(text).font(.title.bold())
             .padding(.horizontal, 28).padding(.top, 18).padding(.bottom, 8)
     }
 

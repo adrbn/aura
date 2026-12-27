@@ -125,6 +125,8 @@ private struct WatchGlassFallbackButtonStyle: ButtonStyle {
 private struct EdgeBack: ViewModifier {
     let hasCorner: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(WatchModel.self) private var model
+    @GestureState private var isSideways = false
 
     /// The clock's band: what a page without a corner button keeps free above it.
     private static let clock: CGFloat = 40
@@ -141,11 +143,25 @@ private struct EdgeBack: ViewModifier {
         }
         .navigationBarBackButtonHidden(true)
         // Beside a list's own scroll and its rows' taps, so it answers over all of them.
-        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+        .simultaneousGesture(DragGesture(minimumDistance: 12).updating($isSideways) { drag, sideways, _ in
+            if abs(drag.translation.width) > abs(drag.translation.height) { sideways = true }
+        }.onEnded { drag in
             guard drag.startLocation.x < 24, drag.translation.width > 40,
                   abs(drag.translation.height) < drag.translation.width else { return }
             dismiss()
         })
+        .onChange(of: isSideways) {
+            if isSideways {
+                model.isSwiping = true
+            } else {
+                // Kept a moment: the row under the finger takes the lift for a tap.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    model.isSwiping = false
+                }
+            }
+        }
+        .onDisappear { model.isSwiping = false }
         // VoiceOver's own way back, as there is no button to find.
         .accessibilityAction(.escape) { dismiss() }
     }

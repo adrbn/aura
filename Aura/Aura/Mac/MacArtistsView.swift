@@ -162,7 +162,7 @@ struct MacArtistDetailView: View {
     private var source: PlaybackSource { .artist(id: artist.id, name: artist.name) }
 
     private func sectionTitle(_ text: LocalizedStringKey) -> some View {
-        Text(text).auraDisplay(34).padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 8)
+        Text(text).font(.title.bold()).padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 8)
     }
 
     private func albumGrid(_ title: LocalizedStringKey, _ albums: [Album]) -> some View {

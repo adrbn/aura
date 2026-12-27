@@ -26,6 +26,9 @@ final class WatchModel: NSObject {
     /// The pages pushed over Now Playing. Emptied when something starts playing from the
     /// library, so the song is what the watch comes back to.
     var path: [WatchRoute] = []
+    /// A finger is going sideways over the page: a row it lifts from isn't tapped. A row runs
+    /// edge to edge, so swiping back used to end on the one it started on and open it.
+    @ObservationIgnored var isSwiping = false
 
     // The library, as last heard from the phone: kept so a page opened again shows at once
     // while it's asked again.

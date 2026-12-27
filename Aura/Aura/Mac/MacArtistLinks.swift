@@ -18,8 +18,18 @@ struct MacArtistLinks: View {
     @State private var serverManager = ServerManager.shared
 
     var body: some View {
+        if truncates {
+            // Names too long for their column scroll by, like every other line.
+            Marquee(key: credits.isEmpty ? fallback ?? "" : credits.map(\.name).joined(separator: "·"),
+                    alignment: .leading) { row }
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         let font = size.map { Font.system(size: $0) }
-        HStack(spacing: 5) {
+        return HStack(spacing: 5) {
             if credits.isEmpty, let fallback {
                 Text(fallback).font(font).foregroundStyle(.secondary).lineLimit(1)
             }

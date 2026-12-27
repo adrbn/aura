@@ -66,6 +66,7 @@ struct MacRootView: View {
     @State private var searchFocus = 0
     /// Owned here rather than left to the split view. With the toolbar gone there is no
     /// system button to restore a collapsed sidebar, so its state has to be ours to set.
+    @State private var isNarrow = false
     @State private var preferences = MacPreferences.shared
     @State private var windowState = MacWindowState.shared
     /// The title bar's row, which holds the search field and which every section's top is
@@ -215,7 +216,8 @@ struct MacRootView: View {
                 // window's top edge or read through the field. Drawn here, once, for every
                 // page: the system's soft scroll edge only comes with a toolbar, and this
                 // window has none. Nothing rests in that room, so only scrolled content meets it.
-                .mask { Self.topFade.ignoresSafeArea() }
+                // Radar's cover colour does rest there, up to the edge as on a pushed page.
+                .mask { (section == .radar ? AnyView(Color.black) : AnyView(Self.topFade)).ignoresSafeArea() }
             }
             // In the title bar's row, centred over the page, as a fixture of the window
             // rather than of the sidebar: it stays put while sections change beneath it.
@@ -254,13 +256,22 @@ struct MacRootView: View {
             .padding(.trailing, 16)
             .ignoresSafeArea()
         }
-        if MacQueuePanel.shared.isShown {
+        if MacQueuePanel.shared.isShown, !isNarrow {
             // Up Next as a pane on the right, as the sidebar is on the left: it slides in
             // from the queue button, and the library narrows beside it rather than under it.
             MacQueueView()
                 .transition(.move(edge: .trailing))
         }
         }
+        // In a small window the three don't fit, and ran off both edges: it covers the library's end.
+        .overlay(alignment: .trailing) {
+            if MacQueuePanel.shared.isShown, isNarrow {
+                MacQueueView()
+                    .background(MacBackground(grid: false))
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 1180 } action: { isNarrow = $0 }
         .animation(.smooth(duration: 0.35), value: MacQueuePanel.shared.isShown)
         MacPlayerBar()
         }
@@ -458,6 +469,9 @@ struct MacSearchBar: View {
     var focusToken = 0
     var open: (RecentSearchEntry) -> Void = { _ in }
     @FocusState private var searching: Bool
+    /// Off while the window opens: AppKit gives the typing to the first field it finds, and
+    /// the recent searches dropped over the page's title at every launch.
+    @State private var ready = false
     @State private var history = SearchHistory.shared
 
     private var showsHistory: Bool {
@@ -473,6 +487,8 @@ struct MacSearchBar: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($searching)
+                .disabled(!ready)
+                .task { try? await Task.sleep(for: .milliseconds(300)); ready = true }
                 .onExitCommand { searching = false }
             if !query.isEmpty {
                 Button { query = "" } label: {

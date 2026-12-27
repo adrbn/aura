@@ -300,6 +300,12 @@ MainActor.assumeIsolated {
     live.shelf = shelf
     live.shelf?.resume = shelf.mixes.first.map { WatchResume(item: $0, songId: "s2", songTitle: "Low Tide (Extended Mix)") }
     live.listings[lateNight] = lateNightSongs
+    // A scene fills the mix page and the Resume card with its own songs.
+    let mixPage = scene == nil ? lateNight : shelf.mixes[1]
+    if let scene {
+        live.listings[mixPage] = WatchListing(songs: scene.upNext.enumerated().map { item(.song, "n\($0.offset)", $0.element.title, $0.element.artist, "rn\($0.offset)") })
+        live.shelf?.resume = WatchResume(item: mixPage, songId: "n0", songTitle: scene.upNext[0].title)
+    }
     // One album on the watch, one still arriving.
     let kept = WatchModel(state: playing, artwork: art, tone: tone)
     kept.offline = [WatchOffline.Collection(item: lateNight, songs: lateNightSongs.songs),
@@ -322,13 +328,14 @@ MainActor.assumeIsolated {
     ]
     kept.covers = live.covers
     for (i, mix) in (scene?.mixes ?? []).enumerated() { live.covers["rm\(i)"] = NSImage(contentsOfFile: sceneFile(mix.cover)) }
+    for (i, song) in (scene?.upNext ?? []).enumerated() where !song.cover.isEmpty { live.covers["rn\(i)"] = NSImage(contentsOfFile: sceneFile(song.cover)) }
     if output.hasSuffix("/") {
         // 416 × 496: what App Store Connect takes for a 46 mm watch.
         writePNG(WatchScreen(label: "", model: live, clock: .center, library: true, edgeToEdge: true, dot: 1) { PlayerPage(state: playing) }.face, to: output + "1-now-playing.png")
         writePNG(WatchScreen(label: "", model: live, edgeToEdge: true, dot: 2) { LyricsMode(state: playing, isCurrent: true) }.face, to: output + "2-lyrics.png")
         writePNG(WatchScreen(label: "", model: live, edgeToEdge: true, dot: 3) { UpNextPage {} }.face, to: output + "3-up-next.png")
         writePNG(WatchScreen(label: "", model: live, search: true) { LibraryPage() }.face, to: output + "4-library.png")
-        writePNG(WatchScreen(label: "", model: live) { ItemPage(item: lateNight) }.face, to: output + "5-mix.png")
+        writePNG(WatchScreen(label: "", model: live) { ItemPage(item: mixPage) }.face, to: output + "5-mix.png")
         return
     }
     let devices = [
