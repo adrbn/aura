@@ -16,10 +16,7 @@
 <a href="#功能"><img src="docs/assets/btn-features.svg" alt="功能" height="40"></a>&nbsp;
 <a href="#从源代码构建"><img src="docs/assets/btn-source.svg" alt="从源代码构建" height="40"></a>
 <br><br>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
-  <img src="docs/assets/aura-hero.svg" alt="Aura 运行在 Apple TV、Mac、iPad、Apple Watch、展开的 iPhone Duo 和 iPhone 上的应用截图：主页、播放列表、正在播放、同步歌词和一张专辑" width="600">
-</picture>
+<img src="docs/assets/pages.svg" alt="并排的四个 Aura 页面：播放列表、专辑和雷达，各自呈现封面的颜色" width="100%">
 <br><br>
 
 [![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#获取-aura)
@@ -47,20 +44,44 @@ Radar 列出你的艺人的新发行，下载过的一切在没有信号时依�
 > **Aura 是客户端，不是音乐服务。** 请将它连接到你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器。
 > 它播放你的资料库；它不托管、不提供、也不替你寻找音乐。
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
+    <img src="docs/assets/aura-hero.svg" alt="Aura 运行在 Apple TV、Mac、iPad、Apple Watch、展开的 iPhone Duo 和 iPhone 上的应用截图：主页、播放列表、正在播放、同步歌词和一张专辑" width="720">
+  </picture>
+</p>
+
 ## 功能
+
+<img src="docs/assets/bands-zh-Hans.svg" alt="专辑从封面打开。 封面铺满屏幕，整个页面随之换色。 无损音质，来自你自己的服务器。 原始 FLAC 和 ALAC 文件，来自 Navidrome 或任何 Subsonic 服务器。 播放列表也一样，用你自己的照片。 排序、筛选，或导入一个文件夹，没有服务器也能听。 每天一份新合辑。 “每日发现”为你挑选三十首歌。 雷达关注你的艺人。 你常听的艺人的新发行，都在一个地方。 歌词跟着歌走。 逐字或逐行，每行下方可显示翻译。" width="100%">
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="在预设之间变化的十段均衡器曲线" width="100%"><br><b>无损，配真正的均衡器</b><br><sub>FLAC 和 ALAC 保持无损，网速慢时可选 128、192 或 320 kbps。从 32 Hz 到 16 kHz 的十个频段，适配耳机的 AutoEq 配置，一条可拖动的曲线，15 个预设，ReplayGain。</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="应用中截取的歌词界面" width="100%"><br><b>同步歌词</b><br><sub>服务器有逐字时间轴时逐字显示，否则逐行显示。先从你的服务器获取，再从 <a href="https://lrclib.net">LRCLIB</a> 获取。轻点一行即可跳转。</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="应用中滑过的为你推荐封面" width="100%"><br><b>为你推荐</b><br><sub>按时段、心情和风格生成的混音，各有自己的封面，还有 Nonstop，一个把喜欢的、附近的和没听过的歌曲连绵不断混在一起的混音。即时混音可以从任何歌曲或艺人开始一个电台。音乐回顾用十八张幻灯片讲述你的一年，数据来自 ListenBrainz、Last.fm 或这台 iPhone，并附上可分享的卡片和与朋友比较的链接。</sub></td>
+    <td valign="top" width="50%"><b>无损，配真正的均衡器</b><br>FLAC 和 ALAC 保持无损，网速慢时可选 128、192 或 320 kbps。从 32 Hz 到 16 kHz 的十个频段，适配耳机的 AutoEq 配置，一条可拖动的曲线，15 个预设，ReplayGain。</td>
+    <td valign="top" width="50%"><b>同步歌词</b><br>服务器有逐字时间轴时逐字显示，否则逐行显示。先从你的服务器获取，再从 <a href="https://lrclib.net">LRCLIB</a> 获取。轻点一行即可跳转。</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="应用中截取的 Radar，列出你的艺人的新发行" width="100%"><br><b>Radar</b><br><sub>你最常听的艺人本月的新发行。服务器上有的完整播放，其余以 30 秒试听播放。</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-offline.svg" alt="应用中截取的一张已下载专辑" width="100%"><br><b>全部离线</b><br><sub>下载一首歌、一张专辑、一个播放列表或整个资料库，各自使用自己的音质。没有信号时，资料库、搜索和播放照常工作。</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-devices.svg" alt="Apple Watch 应用和 iPhone 播放同一首歌，均为应用截图" width="100%"><br><b>Apple Watch 和 CarPlay</b><br><sub>正在播放、歌词、待播和资料库都在手腕上，用 Digital Crown 调节音量。CarPlay 在 App Store 版本中提供。</sub></td>
+    <td valign="top" width="50%"><b>为你推荐</b><br>按时段、心情和风格生成的混音，各有自己的封面，还有 Nonstop，一个把喜欢的、附近的和没听过的歌曲连绵不断混在一起的混音。即时混音可以从任何歌曲或艺人开始一个电台。音乐回顾用十八张幻灯片讲述你的一年，数据来自 ListenBrainz、Last.fm 或这台 iPhone，并附上可分享的卡片和与朋友比较的链接。</td>
+    <td valign="top" width="50%"><b>Radar</b><br>你最常听的艺人本月的新发行。服务器上有的完整播放，其余以 30 秒试听播放。</td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%"><b>全部离线</b><br>下载一首歌、一张专辑、一个播放列表或整个资料库，各自使用自己的音质。没有信号时，资料库、搜索和播放照常工作。</td>
+    <td valign="top" width="50%"><b>Apple Watch 和 CarPlay</b><br>正在播放、歌词、待播和资料库都在手腕上，用 Digital Crown 调节音量。CarPlay 在 App Store 版本中提供。</td>
   </tr>
 </table>
+
+## 2.0 新功能
+
+<img src="docs/assets/two-point-zero.svg" alt="用专辑封面填充的“2.0”，下方是三台 iPhone：The Weeknd 的 After Hours、M83 的 Hurry up, We&#x27;re Dreaming，以及一个播放列表" width="100%">
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/new-zh-Hans-light.svg">
+  <img src="docs/assets/new-zh-Hans.svg" alt="页面随封面换色。 专辑、艺人、播放列表和合辑都从图片打开，铺满屏幕。 没有服务器也能开始。 从“文件”导入歌曲或整个文件夹。 横屏。 封面、歌曲和大按钮，适合放在桌上或车载支架上。 凭耳朵校准歌词。 移动一行、一段，或之后的全部歌词。 全新的 Apple Watch 播放器。 歌词和接下来播放的歌，轻扫即达。 锁定屏幕上会动的封面。 需要 iOS 26。 29 种语言。 新增阿拉伯语、希伯来语、印尼语和越南语。" width="100%">
+</picture>
+
+[查看 Aura 2.0 的全部新功能](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)
+
+## 全部功能
 
 **收听**
 
@@ -220,7 +241,7 @@ open Aura/Aura.xcodeproj
 字体（Vavin 和 Archivo，均采用 SIL OFL 1.1）已包含在仓库中，因此全新克隆无需添加任何东西即可构建。
 
 本页的图片由 [`docs/assets/make_svgs.py`](docs/assets/make_svgs.py)（Python，仅用标准库）生成：
-`python3 docs/assets/make_svgs.py` 会根据保存在 `docs/assets/readme-src/` 中的缩小版真实截图重新生成所有 SVG。
+`python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py` 会根据保存在 `docs/assets/readme-src/` 中的缩小版真实截图重新生成所有 SVG。
 
 </details>
 

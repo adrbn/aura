@@ -16,10 +16,7 @@ streaming sans perte, paroles qui s'allument mot à mot, mix tirés de ce que vo
 <a href="#ce-que-fait-aura"><img src="docs/assets/btn-features-fr.svg" alt="Fonctions" height="40"></a>&nbsp;
 <a href="#compiler-depuis-les-sources"><img src="docs/assets/btn-source-fr.svg" alt="Compiler" height="40"></a>
 <br><br>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
-  <img src="docs/assets/aura-hero.svg" alt="Aura sur une Apple TV, un Mac, un iPad, une Apple Watch, un iPhone Duo ouvert et un iPhone, en captures de l'app : Accueil, playlists, En cours de lecture, paroles synchronisées et un album" width="600">
-</picture>
+<img src="docs/assets/pages.svg" alt="Quatre pages d’Aura côte à côte, playlists, albums et Radar, chacune à la couleur de sa pochette" width="100%">
 <br><br>
 
 [![iOS et iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#obtenir-aura)
@@ -49,20 +46,44 @@ vos artistes, et tout ce que vous avez téléchargé toujours là quand le rése
 > est à vous, ou auquel vous avez accès. Il lit votre bibliothèque ; il n'héberge pas de musique, n'en fournit pas et
 > n'en cherche pas pour vous.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
+    <img src="docs/assets/aura-hero.svg" alt="Aura sur une Apple TV, un Mac, un iPad, une Apple Watch, un iPhone Duo ouvert et un iPhone, en captures de l'app : Accueil, playlists, En cours de lecture, paroles synchronisées et un album" width="720">
+  </picture>
+</p>
+
 ## Ce que fait Aura
+
+<img src="docs/assets/bands-fr.svg" alt="Les albums s’ouvrent sur leur pochette. D’un bord à l’autre, et toute la page prend ses couleurs. Sans perte, depuis votre serveur. Vos fichiers FLAC et ALAC d’origine, depuis Navidrome ou tout serveur Subsonic. Les playlists aussi, avec votre photo. Triez-les, filtrez-les, ou importez un dossier et écoutez sans serveur. Un nouveau mixchaque jour. Découvertes du jour choisit trente titres pour vous. Le Radar suit vos artistes. Les nouvelles sorties de ceux que vous écoutez, au même endroit. Les paroles en rythme. Mot à mot ou ligne par ligne, avec la traduction sous chaque ligne." width="100%">
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="La courbe d'un égaliseur dix bandes qui passe d'un préréglage à l'autre" width="100%"><br><b>Sans perte, avec un vrai égaliseur</b><br><sub>Le FLAC et l'ALAC restent sans perte, ou en 128, 192 ou 320 kbit/s sur une connexion lente. Dix bandes de 32 Hz à 16 kHz, les profils AutoEq de votre casque, une seule courbe à tirer, 15 préréglages, ReplayGain.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="L'écran des paroles, capturé dans l'app" width="100%"><br><b>Les paroles en rythme</b><br><sub>Mot à mot quand votre serveur a le minutage de chaque mot, ligne par ligne sinon. D'abord votre serveur, puis <a href="https://lrclib.net">LRCLIB</a>. Touchez une ligne pour y sauter.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Des pochettes Pour vous de l'app qui défilent" width="100%"><br><b>Pour vous</b><br><sub>Des mix selon l'heure, l'humeur et le genre, chacun avec sa pochette, et Nonstop, un mix sans fin de titres aimés, proches et jamais entendus. Le Mix instantané lance une radio depuis n'importe quel morceau ou artiste. Le Wrapped raconte votre année en dix-huit slides, à partir de ListenBrainz, de Last.fm ou de cet iPhone, avec une carte à partager et un lien pour comparer avec un ami.</sub></td>
+    <td valign="top" width="50%"><b>Sans perte, avec un vrai égaliseur</b><br>Le FLAC et l'ALAC restent sans perte, ou en 128, 192 ou 320 kbit/s sur une connexion lente. Dix bandes de 32 Hz à 16 kHz, les profils AutoEq de votre casque, une seule courbe à tirer, 15 préréglages, ReplayGain.</td>
+    <td valign="top" width="50%"><b>Les paroles en rythme</b><br>Mot à mot quand votre serveur a le minutage de chaque mot, ligne par ligne sinon. D'abord votre serveur, puis <a href="https://lrclib.net">LRCLIB</a>. Touchez une ligne pour y sauter.</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="Le Radar qui liste les nouveautés de vos artistes, capturé dans l'app" width="100%"><br><b>Radar</b><br><sub>Les sorties du mois des artistes que vous écoutez le plus. Ce que votre serveur a se lit en entier ; le reste, en extraits de 30 secondes.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-offline.svg" alt="Un album téléchargé, capturé dans l'app" width="100%"><br><b>Tout, hors ligne</b><br><sub>Téléchargez un morceau, un album, une playlist ou toute la bibliothèque, chacun dans sa qualité. Sans réseau, la bibliothèque, la recherche et la lecture continuent.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-devices.svg" alt="L'app Apple Watch et l'iPhone qui jouent le même morceau, tous deux capturés dans l'app" width="100%"><br><b>Apple Watch et CarPlay</b><br><sub>En cours de lecture, les paroles, la file d'attente et la bibliothèque au poignet, la Digital Crown sur le volume. CarPlay dans la version App Store.</sub></td>
+    <td valign="top" width="50%"><b>Pour vous</b><br>Des mix selon l'heure, l'humeur et le genre, chacun avec sa pochette, et Nonstop, un mix sans fin de titres aimés, proches et jamais entendus. Le Mix instantané lance une radio depuis n'importe quel morceau ou artiste. Le Wrapped raconte votre année en dix-huit slides, à partir de ListenBrainz, de Last.fm ou de cet iPhone, avec une carte à partager et un lien pour comparer avec un ami.</td>
+    <td valign="top" width="50%"><b>Radar</b><br>Les sorties du mois des artistes que vous écoutez le plus. Ce que votre serveur a se lit en entier ; le reste, en extraits de 30 secondes.</td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%"><b>Tout, hors ligne</b><br>Téléchargez un morceau, un album, une playlist ou toute la bibliothèque, chacun dans sa qualité. Sans réseau, la bibliothèque, la recherche et la lecture continuent.</td>
+    <td valign="top" width="50%"><b>Apple Watch et CarPlay</b><br>En cours de lecture, les paroles, la file d'attente et la bibliothèque au poignet, la Digital Crown sur le volume. CarPlay dans la version App Store.</td>
   </tr>
 </table>
+
+## Nouveau dans la 2.0
+
+<img src="docs/assets/two-point-zero.svg" alt="2.0, chaque chiffre rempli d’une pochette, au-dessus de trois iPhone : After Hours de The Weeknd, Hurry up, We&#x27;re Dreaming de M83, et une playlist" width="100%">
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/new-fr-light.svg">
+  <img src="docs/assets/new-fr.svg" alt="Des pages à la couleur de leur pochette. Albums, artistes, playlists et mix s’ouvrent sur leur image, d’un bord à l’autre. Pas besoin de serveur pour commencer. Importez des titres ou des dossiers entiers depuis Fichiers. Mode paysage. La pochette, le titre et de grandes commandes, sur un bureau ou un support de voiture. Des paroles calées à l’oreille. Décalez une ligne, son couplet, ou tout ce qui suit. Un nouveau lecteur sur Apple Watch. Les paroles et la suite de la file sont à un geste. Des pochettes animées sur l’écran verrouillé. Avec iOS 26. 29 langues. L’arabe, l’hébreu, l’indonésien et le vietnamien sont nouveaux." width="100%">
+</picture>
+
+[Toutes les nouveautés d’Aura 2.0](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)
+
+## Toutes les fonctions
 
 **L'écoute**
 
@@ -230,7 +251,7 @@ Les polices (Vavin et Archivo, toutes deux sous SIL OFL 1.1) sont dans le dépô
 ajouter.
 
 Les illustrations de cette page sont faites par [`docs/assets/make_svgs.py`](docs/assets/make_svgs.py) (Python,
-bibliothèque standard seulement) : `python3 docs/assets/make_svgs.py` régénère tous les SVG à partir des vraies
+bibliothèque standard seulement) : `python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py` régénère tous les SVG à partir des vraies
 captures gardées en petit dans `docs/assets/readme-src/`.
 
 </details>

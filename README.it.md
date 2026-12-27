@@ -16,10 +16,7 @@ streaming lossless, testi che si accendono parola per parola, mix creati da ciò
 <a href="#cosa-fa"><img src="docs/assets/btn-features.svg" alt="Funzioni" height="40"></a>&nbsp;
 <a href="#compilare-dai-sorgenti"><img src="docs/assets/btn-source.svg" alt="Compilare dai sorgenti" height="40"></a>
 <br><br>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
-  <img src="docs/assets/aura-hero.svg" alt="Aura su una Apple TV, un Mac, un iPad, un Apple Watch, un iPhone Duo aperto e un iPhone, in schermate dell'app: Home, playlist, In riproduzione, testi sincronizzati e un album" width="600">
-</picture>
+<img src="docs/assets/pages.svg" alt="Quattro pagine di Aura affiancate, playlist, album e Radar, ognuna del colore della sua copertina" width="100%">
 <br><br>
 
 [![iOS e iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#scarica-aura)
@@ -48,20 +45,44 @@ tutto ciò che scarichi resta lì anche senza segnale.
 > **Aura è un client, non un servizio musicale.** Si collega a un server Navidrome o compatibile con Subsonic che è tuo
 > o a cui hai accesso. Riproduce la tua libreria; non ospita, non fornisce e non cerca musica per te.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
+    <img src="docs/assets/aura-hero.svg" alt="Aura su una Apple TV, un Mac, un iPad, un Apple Watch, un iPhone Duo aperto e un iPhone, in schermate dell'app: Home, playlist, In riproduzione, testi sincronizzati e un album" width="720">
+  </picture>
+</p>
+
 ## Cosa fa
+
+<img src="docs/assets/bands-it.svg" alt="Gli album si aprono sulla copertina. Da bordo a bordo, e tutta la pagina prende i suoi colori. Lossless, dal tuo server. I tuoi file FLAC e ALAC originali, da Navidrome o da qualsiasi server Subsonic. Anche le playlist, con la tua foto. Ordinale, filtrale, o importa una cartella e ascolta senza server. Un nuovo mix ogni giorno. Scoperte del giorno sceglie trenta brani per te. Il Radar segue i tuoi artisti. Le nuove uscite di chi ascolti, in un solo posto. Testi a tempo con il brano. Parola per parola o riga per riga, con la traduzione sotto ogni riga." width="100%">
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="La curva di un equalizzatore a dieci bande che passa da un preset all'altro" width="100%"><br><b>Lossless, con un vero equalizzatore</b><br><sub>FLAC e ALAC restano lossless, oppure 128, 192 o 320 kbps su una linea lenta. Dieci bande da 32 Hz a 16 kHz, profili AutoEq per le tue cuffie, una sola curva da trascinare, 15 preset, ReplayGain.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="La schermata dei testi, catturata dall'app" width="100%"><br><b>Testi a tempo</b><br><sub>Parola per parola quando il tuo server ha i tempi di ogni parola, riga per riga altrimenti. Prima dal tuo server, poi da <a href="https://lrclib.net">LRCLIB</a>. Tocca una riga per saltarci.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Copertine di Fatto per te dall'app che scorrono" width="100%"><br><b>Fatto per te</b><br><sub>Mix per momento della giornata, umore e genere, ognuno con la sua copertina, e Nonstop, un mix senza fine di brani che ti piacciono, vicini a te e mai ascoltati. Mix istantaneo avvia una radio da qualsiasi brano o artista. Wrapped racconta il tuo anno in diciotto slide, da ListenBrainz, Last.fm o da questo iPhone, con una scheda da condividere e un link per confrontarlo con un amico.</sub></td>
+    <td valign="top" width="50%"><b>Lossless, con un vero equalizzatore</b><br>FLAC e ALAC restano lossless, oppure 128, 192 o 320 kbps su una linea lenta. Dieci bande da 32 Hz a 16 kHz, profili AutoEq per le tue cuffie, una sola curva da trascinare, 15 preset, ReplayGain.</td>
+    <td valign="top" width="50%"><b>Testi a tempo</b><br>Parola per parola quando il tuo server ha i tempi di ogni parola, riga per riga altrimenti. Prima dal tuo server, poi da <a href="https://lrclib.net">LRCLIB</a>. Tocca una riga per saltarci.</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="Il Radar con le nuove uscite dei tuoi artisti, catturato dall'app" width="100%"><br><b>Radar</b><br><sub>Le uscite del mese degli artisti che ascolti di più. Ciò che ha il tuo server si ascolta per intero; il resto come anteprime di 30 secondi.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-offline.svg" alt="Un album scaricato, catturato dall'app" width="100%"><br><b>Tutto offline</b><br><sub>Scarica un brano, un album, una playlist o l'intera libreria, ognuno nella sua qualità. Senza segnale, libreria, ricerca e riproduzione continuano a funzionare.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-devices.svg" alt="L'app per Apple Watch e l'iPhone che riproducono lo stesso brano, entrambi catturati dall'app" width="100%"><br><b>Apple Watch e CarPlay</b><br><sub>In riproduzione, testi, A seguire e la libreria al polso, con la Digital Crown sul volume. CarPlay nella versione App Store.</sub></td>
+    <td valign="top" width="50%"><b>Fatto per te</b><br>Mix per momento della giornata, umore e genere, ognuno con la sua copertina, e Nonstop, un mix senza fine di brani che ti piacciono, vicini a te e mai ascoltati. Mix istantaneo avvia una radio da qualsiasi brano o artista. Wrapped racconta il tuo anno in diciotto slide, da ListenBrainz, Last.fm o da questo iPhone, con una scheda da condividere e un link per confrontarlo con un amico.</td>
+    <td valign="top" width="50%"><b>Radar</b><br>Le uscite del mese degli artisti che ascolti di più. Ciò che ha il tuo server si ascolta per intero; il resto come anteprime di 30 secondi.</td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%"><b>Tutto offline</b><br>Scarica un brano, un album, una playlist o l'intera libreria, ognuno nella sua qualità. Senza segnale, libreria, ricerca e riproduzione continuano a funzionare.</td>
+    <td valign="top" width="50%"><b>Apple Watch e CarPlay</b><br>In riproduzione, testi, A seguire e la libreria al polso, con la Digital Crown sul volume. CarPlay nella versione App Store.</td>
   </tr>
 </table>
+
+## Novità della 2.0
+
+<img src="docs/assets/two-point-zero.svg" alt="2.0, ogni cifra riempita con una copertina, sopra tre iPhone: After Hours di The Weeknd, Hurry up, We&#x27;re Dreaming di M83 e una playlist" width="100%">
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/new-it-light.svg">
+  <img src="docs/assets/new-it.svg" alt="Pagine del colore della copertina. Album, artisti, playlist e mix si aprono sulla loro immagine, da bordo a bordo. Nessun server per iniziare. Importa brani o intere cartelle da File. Orizzontale. La copertina, il brano e comandi grandi, per la scrivania o l’auto. Testi sincronizzati a orecchio. Sposta una riga, la sua strofa o tutto ciò che segue. Un nuovo lettore su Apple Watch. Il testo e i brani successivi sono a un gesto. Copertine animate sulla schermata di blocco. Con iOS 26. 29 lingue. Arabo, ebraico, indonesiano e vietnamita sono nuovi." width="100%">
+</picture>
+
+[Tutte le novità di Aura 2.0](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)
+
+## Tutte le funzioni
 
 **Ascolto**
 
@@ -227,7 +248,7 @@ I font (Vavin e Archivo, entrambi con licenza SIL OFL 1.1) sono nel repository, 
 senza aggiungere nulla.
 
 Le immagini di questa pagina sono create da [`docs/assets/make_svgs.py`](docs/assets/make_svgs.py) (Python, solo
-libreria standard): `python3 docs/assets/make_svgs.py` rigenera tutti gli SVG dalle schermate reali conservate in
+libreria standard): `python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py` rigenera tutti gli SVG dalle schermate reali conservate in
 piccolo in `docs/assets/readme-src/`.
 
 </details>

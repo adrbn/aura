@@ -16,10 +16,7 @@
 <a href="#주요-기능"><img src="docs/assets/btn-features.svg" alt="기능" height="40"></a>&nbsp;
 <a href="#소스에서-빌드"><img src="docs/assets/btn-source.svg" alt="소스에서 빌드" height="40"></a>
 <br><br>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
-  <img src="docs/assets/aura-hero.svg" alt="Apple TV, Mac, iPad, Apple Watch, 펼친 iPhone Duo, iPhone에서 실행 중인 Aura 앱 화면: 홈, 재생목록, 지금 재생 중, 동기화된 가사, 앨범" width="600">
-</picture>
+<img src="docs/assets/pages.svg" alt="나란히 놓인 Aura의 네 페이지. 플레이리스트, 앨범, 레이더가 각각 커버의 색으로 물들어 있음" width="100%">
 <br><br>
 
 [![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-받기)
@@ -47,20 +44,44 @@ Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스
 > **Aura는 클라이언트이지 음악 서비스가 아니에요.** 직접 소유하거나 접근 권한이 있는 Navidrome 또는 Subsonic 호환
 > 서버에 연결하세요. Aura는 보관함을 재생할 뿐, 음악을 호스팅하거나 제공하거나 대신 찾아 주지 않아요.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
+    <img src="docs/assets/aura-hero.svg" alt="Apple TV, Mac, iPad, Apple Watch, 펼친 iPhone Duo, iPhone에서 실행 중인 Aura 앱 화면: 홈, 재생목록, 지금 재생 중, 동기화된 가사, 앨범" width="720">
+  </picture>
+</p>
+
 ## 주요 기능
+
+<img src="docs/assets/bands-ko.svg" alt="앨범은 커버로 열립니다. 화면 끝에서 끝까지, 페이지 전체가 커버의 색으로 물듭니다. 내 서버에서 무손실로. 원본 FLAC과 ALAC 파일을 Navidrome이나 Subsonic 서버에서 그대로 재생합니다. 플레이리스트도, 내 사진으로. 정렬하고 필터링하세요. 폴더를 가져오면 서버 없이도 들을 수 있습니다. 매일 새로운 믹스. ‘오늘의 발견’이 서른 곡을 골라 줍니다. 레이더가 아티스트를 따라갑니다. 자주 듣는 아티스트의 새 앨범과 곡이 한곳에 모입니다. 노래에 맞춰 흐르는 가사. 단어별로 또는 줄별로, 각 줄 아래에 번역도 볼 수 있습니다." width="100%">
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="프리셋 사이를 오가는 10밴드 이퀄라이저 곡선" width="100%"><br><b>무손실, 제대로 된 이퀄라이저까지</b><br><sub>FLAC과 ALAC은 무손실 그대로, 느린 회선에서는 128, 192, 320kbps. 32Hz부터 16kHz까지 10개 밴드, 헤드폰에 맞춘 AutoEq 프로필, 드래그하는 곡선 하나, 프리셋 15개, ReplayGain.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="앱에서 캡처한 가사 화면" width="100%"><br><b>곡에 맞춘 가사</b><br><sub>서버에 단어별 타이밍이 있으면 단어 단위로, 없으면 줄 단위로. 먼저 내 서버에서, 그다음 <a href="https://lrclib.net">LRCLIB</a>에서 가져와요. 줄을 탭하면 그 부분으로 이동해요.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="앱의 Made For You 커버가 지나가는 모습" width="100%"><br><b>Made For You</b><br><sub>시간대, 분위기, 장르별 믹스마다 고유한 커버가 있고, 좋아요한 곡, 가까이에서 들은 곡, 아직 안 들은 곡을 끝없이 이어 주는 믹스 Nonstop도 있어요. 인스턴트 믹스는 어떤 곡이나 아티스트에서든 라디오를 시작해요. Wrapped는 나의 한 해를 18장의 슬라이드로 보여 주고, ListenBrainz, Last.fm 또는 이 iPhone의 기록으로 만들어요. 공유할 카드와 친구와 비교하는 링크도 있어요.</sub></td>
+    <td valign="top" width="50%"><b>무손실, 제대로 된 이퀄라이저까지</b><br>FLAC과 ALAC은 무손실 그대로, 느린 회선에서는 128, 192, 320kbps. 32Hz부터 16kHz까지 10개 밴드, 헤드폰에 맞춘 AutoEq 프로필, 드래그하는 곡선 하나, 프리셋 15개, ReplayGain.</td>
+    <td valign="top" width="50%"><b>곡에 맞춘 가사</b><br>서버에 단어별 타이밍이 있으면 단어 단위로, 없으면 줄 단위로. 먼저 내 서버에서, 그다음 <a href="https://lrclib.net">LRCLIB</a>에서 가져와요. 줄을 탭하면 그 부분으로 이동해요.</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="내 아티스트의 신보를 보여 주는 Radar, 앱에서 캡처" width="100%"><br><b>Radar</b><br><sub>가장 많이 듣는 아티스트의 이번 달 신보. 서버에 있는 곡은 전체를, 나머지는 30초 미리 듣기로 재생해요.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-offline.svg" alt="앱에서 캡처한 다운로드된 앨범" width="100%"><br><b>전부 오프라인으로</b><br><sub>곡, 앨범, 재생목록 또는 보관함 전체를 각각 원하는 음질로 다운로드하세요. 신호가 없어도 보관함, 검색, 재생이 계속 작동해요.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-devices.svg" alt="같은 곡을 재생하는 Apple Watch 앱과 iPhone, 둘 다 앱에서 캡처" width="100%"><br><b>Apple Watch와 CarPlay</b><br><sub>지금 재생 중, 가사, 다음 재생, 보관함을 손목에서, 음량은 Digital Crown으로. CarPlay는 App Store 빌드에서 지원해요.</sub></td>
+    <td valign="top" width="50%"><b>Made For You</b><br>시간대, 분위기, 장르별 믹스마다 고유한 커버가 있고, 좋아요한 곡, 가까이에서 들은 곡, 아직 안 들은 곡을 끝없이 이어 주는 믹스 Nonstop도 있어요. 인스턴트 믹스는 어떤 곡이나 아티스트에서든 라디오를 시작해요. Wrapped는 나의 한 해를 18장의 슬라이드로 보여 주고, ListenBrainz, Last.fm 또는 이 iPhone의 기록으로 만들어요. 공유할 카드와 친구와 비교하는 링크도 있어요.</td>
+    <td valign="top" width="50%"><b>Radar</b><br>가장 많이 듣는 아티스트의 이번 달 신보. 서버에 있는 곡은 전체를, 나머지는 30초 미리 듣기로 재생해요.</td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%"><b>전부 오프라인으로</b><br>곡, 앨범, 재생목록 또는 보관함 전체를 각각 원하는 음질로 다운로드하세요. 신호가 없어도 보관함, 검색, 재생이 계속 작동해요.</td>
+    <td valign="top" width="50%"><b>Apple Watch와 CarPlay</b><br>지금 재생 중, 가사, 다음 재생, 보관함을 손목에서, 음량은 Digital Crown으로. CarPlay는 App Store 빌드에서 지원해요.</td>
   </tr>
 </table>
+
+## 2.0의 새로운 기능
+
+<img src="docs/assets/two-point-zero.svg" alt="앨범 커버로 채운 ‘2.0’과 그 아래 iPhone 세 대: The Weeknd의 After Hours, M83의 Hurry up, We&#x27;re Dreaming, 플레이리스트" width="100%">
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/new-ko-light.svg">
+  <img src="docs/assets/new-ko.svg" alt="커버의 색으로 물드는 페이지. 앨범, 아티스트, 플레이리스트, 믹스가 이미지로 화면 가득 열립니다. 서버 없이 시작하기. ‘파일’ 앱에서 노래나 폴더를 통째로 가져오세요. 가로 모드. 커버와 노래, 큰 버튼. 책상 위나 차량 거치대에 좋습니다. 귀로 맞추는 가사. 한 줄, 그 절, 또는 그 뒤 전체를 옮길 수 있습니다. 새로운 Apple Watch 플레이어. 가사와 다음 곡은 한 번만 쓸어 넘기면 됩니다. 잠금 화면에서 움직이는 커버. iOS 26에서 볼 수 있습니다. 29개 언어. 아랍어, 히브리어, 인도네시아어, 베트남어가 새로 추가되었습니다." width="100%">
+</picture>
+
+[Aura 2.0의 새로운 기능 모두 보기](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)
+
+## 모든 기능
 
 **듣기**
 
@@ -224,7 +245,7 @@ open Aura/Aura.xcodeproj
 글꼴(Vavin과 Archivo, 둘 다 SIL OFL 1.1)은 저장소에 들어 있어서, 새로 클론해도 아무것도 추가하지 않고 빌드돼요.
 
 이 페이지의 그림은 [`docs/assets/make_svgs.py`](docs/assets/make_svgs.py)(Python, 표준 라이브러리만 사용)로 만들어요.
-`python3 docs/assets/make_svgs.py`를 실행하면 `docs/assets/readme-src/`에 작게 보관한 실제 캡처로 모든 SVG를 다시 만들어요.
+`python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py`를 실행하면 `docs/assets/readme-src/`에 작게 보관한 실제 캡처로 모든 SVG를 다시 만들어요.
 
 </details>
 

@@ -16,10 +16,7 @@ lossless streaming, lyrics that light up word by word, mixes built from your own
 <a href="#what-it-does"><img src="docs/assets/btn-features.svg" alt="Features" height="40"></a>&nbsp;
 <a href="#build-from-source"><img src="docs/assets/btn-source.svg" alt="Build from source" height="40"></a>
 <br><br>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
-  <img src="docs/assets/aura-hero.svg" alt="Aura on an Apple TV, a Mac, an iPad, an Apple Watch, an open iPhone Duo and an iPhone, captured from the app: Home, playlists, Now Playing, synced lyrics and an album" width="600">
-</picture>
+<img src="docs/assets/pages.svg" alt="Four pages of Aura side by side, playlists, albums and the Radar, each in the colour of its artwork" width="100%">
 <br><br>
 
 [![iOS and iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#get-aura)
@@ -48,20 +45,44 @@ download still there with no signal.
 > **Aura is a client, not a music service.** Point it at a Navidrome or Subsonic-compatible server you own or have
 > access to. It plays your library; it doesn't host, provide or find music for you.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
+    <img src="docs/assets/aura-hero.svg" alt="Aura on an Apple TV, a Mac, an iPad, an Apple Watch, an open iPhone Duo and an iPhone, captured from the app: Home, playlists, Now Playing, synced lyrics and an album" width="720">
+  </picture>
+</p>
+
 ## What it does
+
+<img src="docs/assets/bands-en.svg" alt="Albums open on their cover. Edge to edge, and the whole page takes its colours. Lossless from your own server. Your original FLAC and ALAC files, from Navidrome or any Subsonic server. Playlists too, with your own photo. Sort them, filter them, or import a folder and listen without a server. A new mix every day. Discover Daily picks thirty songs for you. Radar follows your artists. New releases from the people you listen to, in one place. Lyrics in time with the song. Word by word or line by line, with a translation under each line." width="100%">
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="A ten-band equalizer curve moving between presets" width="100%"><br><b>Lossless, with a real equalizer</b><br><sub>FLAC and ALAC stay lossless, or 128, 192 or 320 kbps on a slow line. Ten bands from 32 Hz to 16 kHz, AutoEq profiles for your headphones, one curve you drag, 15 presets, ReplayGain.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="The lyrics screen, captured from the app" width="100%"><br><b>Lyrics in time</b><br><sub>Word by word when your server has per-word timing, line by line otherwise. From your server first, then <a href="https://lrclib.net">LRCLIB</a>. Tap a line to jump to it.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Made For You covers from the app sliding past" width="100%"><br><b>Made For You</b><br><sub>Mixes by time of day, mood and genre, each with its own cover, and Nonstop, an endless mix of liked, nearby and unheard songs. Instant Mix starts a radio from any song or artist. Wrapped tells your year in eighteen slides, from ListenBrainz, Last.fm or this iPhone, with a card to share and a link to compare with a friend.</sub></td>
+    <td valign="top" width="50%"><b>Lossless, with a real equalizer</b><br>FLAC and ALAC stay lossless, or 128, 192 or 320 kbps on a slow line. Ten bands from 32 Hz to 16 kHz, AutoEq profiles for your headphones, one curve you drag, 15 presets, ReplayGain.</td>
+    <td valign="top" width="50%"><b>Lyrics in time</b><br>Word by word when your server has per-word timing, line by line otherwise. From your server first, then <a href="https://lrclib.net">LRCLIB</a>. Tap a line to jump to it.</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="The Radar listing new releases from your artists, captured from the app" width="100%"><br><b>Radar</b><br><sub>This month's releases from the artists you play most. What your server has plays in full; the rest plays as 30-second previews.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-offline.svg" alt="A downloaded album, captured from the app" width="100%"><br><b>Offline, all of it</b><br><sub>Download a song, an album, a playlist or the whole library, each at its own quality. With no signal, the library, search and playback keep working.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-devices.svg" alt="The Apple Watch app and the iPhone playing the same song, both captured from the app" width="100%"><br><b>Apple Watch and CarPlay</b><br><sub>Now Playing, lyrics, Up Next and the library on your wrist, the Digital Crown on the volume. CarPlay in the App Store build.</sub></td>
+    <td valign="top" width="50%"><b>Made For You</b><br>Mixes by time of day, mood and genre, each with its own cover, and Nonstop, an endless mix of liked, nearby and unheard songs. Instant Mix starts a radio from any song or artist. Wrapped tells your year in eighteen slides, from ListenBrainz, Last.fm or this iPhone, with a card to share and a link to compare with a friend.</td>
+    <td valign="top" width="50%"><b>Radar</b><br>This month's releases from the artists you play most. What your server has plays in full; the rest plays as 30-second previews.</td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%"><b>Offline, all of it</b><br>Download a song, an album, a playlist or the whole library, each at its own quality. With no signal, the library, search and playback keep working.</td>
+    <td valign="top" width="50%"><b>Apple Watch and CarPlay</b><br>Now Playing, lyrics, Up Next and the library on your wrist, the Digital Crown on the volume. CarPlay in the App Store build.</td>
   </tr>
 </table>
+
+## New in 2.0
+
+<img src="docs/assets/two-point-zero.svg" alt="2.0, each digit filled with an album cover, above three iPhones: After Hours by The Weeknd, Hurry up, We&#x27;re Dreaming by M83, and a playlist" width="100%">
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/new-en-light.svg">
+  <img src="docs/assets/new-en.svg" alt="Pages in the colour of their artwork. Albums, artists, playlists and mixes open on their cover, edge to edge. No server needed to start. Import songs or whole folders from Files. Landscape. The cover, the song and large controls, for a desk or a car mount. Lyrics timed by ear. Move one line, its verse, or everything after it. A new Apple Watch player. Lyrics and what plays next are one swipe away. Covers that move on the Lock Screen. Animated artwork, on iOS 26. 29 languages. Arabic, Hebrew, Indonesian and Vietnamese are new." width="100%">
+</picture>
+
+[Everything new in Aura 2.0](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)
+
+## Every feature
 
 **Listening**
 
@@ -225,7 +246,7 @@ open Aura/Aura.xcodeproj
 The fonts (Vavin and Archivo, both SIL OFL 1.1) are in the repository, so a fresh clone builds with nothing to add.
 
 The art on this page is made by [`docs/assets/make_svgs.py`](docs/assets/make_svgs.py) (Python, standard library
-only): `python3 docs/assets/make_svgs.py` regenerates every SVG from the real captures kept small in
+only): `python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py` regenerates every SVG from the real captures kept small in
 `docs/assets/readme-src/`.
 
 </details>

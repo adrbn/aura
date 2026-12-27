@@ -16,10 +16,7 @@
 <a href="#できること"><img src="docs/assets/btn-features.svg" alt="機能" height="40"></a>&nbsp;
 <a href="#ソースからビルド"><img src="docs/assets/btn-source.svg" alt="ソースからビルド" height="40"></a>
 <br><br>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
-  <img src="docs/assets/aura-hero.svg" alt="Apple TV、Mac、iPad、Apple Watch、開いた iPhone Duo、iPhone で動く Aura のアプリ画面：ホーム、プレイリスト、再生中、同期歌詞、アルバム" width="600">
-</picture>
+<img src="docs/assets/pages.svg" alt="Aura の 4 つのページ。プレイリスト、アルバム、レーダーが、それぞれのアートワークの色に染まっている" width="100%">
 <br><br>
 
 [![iOS / iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-を入手)
@@ -47,20 +44,44 @@ Aura はあなた自身のサーバにある音楽を再生します。Navidrome
 > **Aura はクライアントであり、音楽サービスではありません。** ご自身が所有する、またはアクセス権のある Navidrome
 > または Subsonic 互換サーバに接続します。ライブラリを再生するだけで、音楽をホストしたり、提供したり、探したりはしません。
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
+    <img src="docs/assets/aura-hero.svg" alt="Apple TV、Mac、iPad、Apple Watch、開いた iPhone Duo、iPhone で動く Aura のアプリ画面：ホーム、プレイリスト、再生中、同期歌詞、アルバム" width="720">
+  </picture>
+</p>
+
 ## できること
+
+<img src="docs/assets/bands-ja.svg" alt="アルバムはジャケットで開く。 画面の端から端まで。ページ全体がその色に染まります。 サーバーからロスレスで。 元の FLAC や ALAC のまま、Navidrome や Subsonic 対応サーバーから再生。 プレイリストも、自分の写真で。 並べ替えも絞り込みも。フォルダを読み込めば、サーバーなしでも聴けます。 毎日、新しいミックス。 「今日のディスカバリー」が 30 曲を選びます。 アーティストを追うレーダー。 よく聴くアーティストの新譜が、ひとつの場所に。 曲に合わせて進む歌詞。 単語ごと、または行ごとに。各行の下に翻訳も表示できます。" width="100%">
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="プリセット間を動く 10 バンドイコライザのカーブ" width="100%"><br><b>ロスレス、本格的なイコライザ付き</b><br><sub>FLAC と ALAC はロスレスのまま、回線が遅いときは 128、192、320 kbps。32 Hz から 16 kHz までの 10 バンド、ヘッドホンに合わせる AutoEq プロファイル、ドラッグで動かす 1 本のカーブ、15 のプリセット、ReplayGain。</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="アプリで撮影した歌詞画面" width="100%"><br><b>曲に合わせた歌詞</b><br><sub>サーバに単語ごとのタイミングがあれば一語ずつ、なければ一行ずつ。まずサーバから、次に <a href="https://lrclib.net">LRCLIB</a> から取得します。行をタップするとそこへ移動します。</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="アプリの Made For You のカバーが流れる様子" width="100%"><br><b>Made For You</b><br><sub>時間帯、気分、ジャンルごとのミックスに、それぞれ専用のカバー。好きな曲、近くの曲、まだ聴いていない曲を延々と流すミックス Nonstop もあります。クイックミックスはどの曲やアーティストからでもラジオを始めます。Wrapped はあなたの 1 年を 18 枚のスライドで振り返ります。ListenBrainz、Last.fm、またはこの iPhone のデータから作り、共有できるカードと、友だちと比べるリンクも付きます。</sub></td>
+    <td valign="top" width="50%"><b>ロスレス、本格的なイコライザ付き</b><br>FLAC と ALAC はロスレスのまま、回線が遅いときは 128、192、320 kbps。32 Hz から 16 kHz までの 10 バンド、ヘッドホンに合わせる AutoEq プロファイル、ドラッグで動かす 1 本のカーブ、15 のプリセット、ReplayGain。</td>
+    <td valign="top" width="50%"><b>曲に合わせた歌詞</b><br>サーバに単語ごとのタイミングがあれば一語ずつ、なければ一行ずつ。まずサーバから、次に <a href="https://lrclib.net">LRCLIB</a> から取得します。行をタップするとそこへ移動します。</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="アーティストの新作を並べた Radar、アプリで撮影" width="100%"><br><b>Radar</b><br><sub>よく聴くアーティストの今月の新作。サーバにあるものはフルで、それ以外は 30 秒のプレビューで再生します。</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-offline.svg" alt="ダウンロード済みのアルバム、アプリで撮影" width="100%"><br><b>すべてをオフラインで</b><br><sub>曲、アルバム、プレイリスト、ライブラリ全体を、それぞれ好きな音質でダウンロード。電波がなくても、ライブラリ、検索、再生はそのまま使えます。</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-devices.svg" alt="同じ曲を再生する Apple Watch アプリと iPhone、どちらもアプリで撮影" width="100%"><br><b>Apple Watch と CarPlay</b><br><sub>再生中、歌詞、次はこちら、ライブラリを手首で。音量は Digital Crown で。CarPlay は App Store 版で使えます。</sub></td>
+    <td valign="top" width="50%"><b>Made For You</b><br>時間帯、気分、ジャンルごとのミックスに、それぞれ専用のカバー。好きな曲、近くの曲、まだ聴いていない曲を延々と流すミックス Nonstop もあります。クイックミックスはどの曲やアーティストからでもラジオを始めます。Wrapped はあなたの 1 年を 18 枚のスライドで振り返ります。ListenBrainz、Last.fm、またはこの iPhone のデータから作り、共有できるカードと、友だちと比べるリンクも付きます。</td>
+    <td valign="top" width="50%"><b>Radar</b><br>よく聴くアーティストの今月の新作。サーバにあるものはフルで、それ以外は 30 秒のプレビューで再生します。</td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%"><b>すべてをオフラインで</b><br>曲、アルバム、プレイリスト、ライブラリ全体を、それぞれ好きな音質でダウンロード。電波がなくても、ライブラリ、検索、再生はそのまま使えます。</td>
+    <td valign="top" width="50%"><b>Apple Watch と CarPlay</b><br>再生中、歌詞、次はこちら、ライブラリを手首で。音量は Digital Crown で。CarPlay は App Store 版で使えます。</td>
   </tr>
 </table>
+
+## 2.0 の新機能
+
+<img src="docs/assets/two-point-zero.svg" alt="ジャケットで埋められた「2.0」の文字と 3 台の iPhone。The Weeknd の After Hours、M83 の Hurry up, We&#x27;re Dreaming、プレイリスト" width="100%">
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/new-ja-light.svg">
+  <img src="docs/assets/new-ja.svg" alt="アートワークの色に染まるページ。 アルバム、アーティスト、プレイリスト、ミックスが、画像いっぱいに開きます。 サーバーなしで始められる。 「ファイル」から曲やフォルダごと読み込めます。 横向き表示。 ジャケットと曲名と大きなボタン。机の上でも車のホルダーでも。 耳で合わせる歌詞。 1 行だけ、その節、またはそれ以降をまとめてずらせます。 Apple Watch の新しいプレーヤー。 歌詞と次に再生する曲は、スワイプひとつで。 ロック画面で動くジャケット。 iOS 26 で利用できます。 29 の言語。 アラビア語、ヘブライ語、インドネシア語、ベトナム語が加わりました。" width="100%">
+</picture>
+
+[Aura 2.0 の新機能をすべて見る](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)
+
+## すべての機能
 
 **聴く**
 
@@ -224,7 +245,7 @@ open Aura/Aura.xcodeproj
 フォント（Vavin と Archivo、どちらも SIL OFL 1.1）はリポジトリに含まれているので、クローンしたばかりの状態で何も追加せずにビルドできます。
 
 このページの画像は [`docs/assets/make_svgs.py`](docs/assets/make_svgs.py)（Python、標準ライブラリのみ）で作られています。
-`python3 docs/assets/make_svgs.py` を実行すると、`docs/assets/readme-src/` に縮小して保存した実際のキャプチャからすべての SVG を作り直します。
+`python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py` を実行すると、`docs/assets/readme-src/` に縮小して保存した実際のキャプチャからすべての SVG を作り直します。
 
 </details>
 

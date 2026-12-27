@@ -16,10 +16,7 @@ verlustfreies Streaming, Songtexte, die Wort für Wort aufleuchten, Mixe aus dem
 <a href="#was-aura-kann"><img src="docs/assets/btn-features.svg" alt="Funktionen" height="40"></a>&nbsp;
 <a href="#aus-dem-quellcode-bauen"><img src="docs/assets/btn-source.svg" alt="Aus dem Quellcode bauen" height="40"></a>
 <br><br>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
-  <img src="docs/assets/aura-hero.svg" alt="Aura auf einem Apple TV, einem Mac, einem iPad, einer Apple Watch, einem aufgeklappten iPhone Duo und einem iPhone, als Bildschirmfotos aus der App: Start, Playlists, Wird gerade wiedergegeben, synchronisierte Songtexte und ein Album" width="600">
-</picture>
+<img src="docs/assets/pages.svg" alt="Vier Seiten von Aura nebeneinander, Playlists, Alben und das Radar, jede in der Farbe ihres Covers" width="100%">
 <br><br>
 
 [![iOS und iPadOS 18+](https://img.shields.io/badge/iOS%20%2F%20iPadOS-18%2B-EB534D?style=flat-square&labelColor=121212&logo=apple&logoColor=white)](#aura-herunterladen)
@@ -48,20 +45,44 @@ Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunt
 > **Aura ist ein Client, kein Musikdienst.** Verbinde es mit einem Navidrome- oder Subsonic-kompatiblen Server, der dir
 > gehört oder auf den du Zugriff hast. Es spielt deine Bibliothek; es hostet, liefert oder sucht keine Musik für dich.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/aura-hero-light.svg">
+    <img src="docs/assets/aura-hero.svg" alt="Aura auf einem Apple TV, einem Mac, einem iPad, einer Apple Watch, einem aufgeklappten iPhone Duo und einem iPhone, als Bildschirmfotos aus der App: Start, Playlists, Wird gerade wiedergegeben, synchronisierte Songtexte und ein Album" width="720">
+  </picture>
+</p>
+
 ## Was Aura kann
+
+<img src="docs/assets/bands-de.svg" alt="Alben öffnen auf ihrem Cover. Von Rand zu Rand, und die ganze Seite nimmt seine Farben an. Verlustfrei vom eigenen Server. Deine originalen FLAC- und ALAC-Dateien, von Navidrome oder jedem Subsonic-Server. Playlists auch, mit deinem Foto. Sortiere und filtere sie, oder importiere einen Ordner und höre ohne Server. Jeden Tag ein neuer Mix. Tägliche Entdeckungen wählt dreißig Titel für dich aus. Radar folgt deinen Künstlern. Alles Neue von denen, die du hörst, an einem Ort. Songtexte im Takt. Wort für Wort oder Zeile für Zeile, mit der Übersetzung unter jeder Zeile." width="100%">
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-eq.svg" alt="Die Kurve eines Zehnband-Equalizers, die zwischen Voreinstellungen wechselt" width="100%"><br><b>Verlustfrei, mit einem echten Equalizer</b><br><sub>FLAC und ALAC bleiben verlustfrei, oder 128, 192 oder 320 kbit/s bei langsamer Verbindung. Zehn Bänder von 32 Hz bis 16 kHz, AutoEq-Profile für deine Kopfhörer, eine Kurve zum Ziehen, 15 Voreinstellungen, ReplayGain.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-lyrics.svg" alt="Der Songtext-Bildschirm, aufgenommen in der App" width="100%"><br><b>Zeitgenaue Songtexte</b><br><sub>Wort für Wort, wenn dein Server Zeitangaben pro Wort hat, sonst Zeile für Zeile. Zuerst von deinem Server, dann von <a href="https://lrclib.net">LRCLIB</a>. Tippe auf eine Zeile, um dorthin zu springen.</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/assets/card-mixes.svg" alt="Cover aus Für dich gemacht in der App, die vorbeiziehen" width="100%"><br><b>Für dich gemacht</b><br><sub>Mixe nach Tageszeit, Stimmung und Genre, jeder mit eigenem Cover, und Nonstop, ein endloser Mix aus Titeln, die dir gefallen, aus deiner Nähe und noch nicht gehörten. Instant-Mix startet ein Radio von jedem Titel oder Interpreten aus. Wrapped erzählt dein Jahr in achtzehn Slides, aus ListenBrainz, Last.fm oder diesem iPhone, mit einer Karte zum Teilen und einem Link zum Vergleichen mit einem Freund.</sub></td>
+    <td valign="top" width="50%"><b>Verlustfrei, mit einem echten Equalizer</b><br>FLAC und ALAC bleiben verlustfrei, oder 128, 192 oder 320 kbit/s bei langsamer Verbindung. Zehn Bänder von 32 Hz bis 16 kHz, AutoEq-Profile für deine Kopfhörer, eine Kurve zum Ziehen, 15 Voreinstellungen, ReplayGain.</td>
+    <td valign="top" width="50%"><b>Zeitgenaue Songtexte</b><br>Wort für Wort, wenn dein Server Zeitangaben pro Wort hat, sonst Zeile für Zeile. Zuerst von deinem Server, dann von <a href="https://lrclib.net">LRCLIB</a>. Tippe auf eine Zeile, um dorthin zu springen.</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/card-radar.svg" alt="Der Radar mit neuen Veröffentlichungen deiner Interpreten, aufgenommen in der App" width="100%"><br><b>Radar</b><br><sub>Die Veröffentlichungen dieses Monats von den Interpreten, die du am meisten hörst. Was dein Server hat, läuft ganz; der Rest als 30-Sekunden-Vorschau.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-offline.svg" alt="Ein heruntergeladenes Album, aufgenommen in der App" width="100%"><br><b>Alles offline</b><br><sub>Lade einen Titel, ein Album, eine Playlist oder die ganze Bibliothek herunter, jeweils in eigener Qualität. Ohne Empfang funktionieren Bibliothek, Suche und Wiedergabe weiter.</sub></td>
-    <td align="center" valign="top"><img src="docs/assets/card-devices.svg" alt="Die Apple-Watch-App und das iPhone spielen denselben Titel, beide aufgenommen in der App" width="100%"><br><b>Apple Watch und CarPlay</b><br><sub>Wird gerade wiedergegeben, Songtexte, Als Nächstes und die Bibliothek am Handgelenk, die Digital Crown für die Lautstärke. CarPlay in der App-Store-Version.</sub></td>
+    <td valign="top" width="50%"><b>Für dich gemacht</b><br>Mixe nach Tageszeit, Stimmung und Genre, jeder mit eigenem Cover, und Nonstop, ein endloser Mix aus Titeln, die dir gefallen, aus deiner Nähe und noch nicht gehörten. Instant-Mix startet ein Radio von jedem Titel oder Interpreten aus. Wrapped erzählt dein Jahr in achtzehn Slides, aus ListenBrainz, Last.fm oder diesem iPhone, mit einer Karte zum Teilen und einem Link zum Vergleichen mit einem Freund.</td>
+    <td valign="top" width="50%"><b>Radar</b><br>Die Veröffentlichungen dieses Monats von den Interpreten, die du am meisten hörst. Was dein Server hat, läuft ganz; der Rest als 30-Sekunden-Vorschau.</td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%"><b>Alles offline</b><br>Lade einen Titel, ein Album, eine Playlist oder die ganze Bibliothek herunter, jeweils in eigener Qualität. Ohne Empfang funktionieren Bibliothek, Suche und Wiedergabe weiter.</td>
+    <td valign="top" width="50%"><b>Apple Watch und CarPlay</b><br>Wird gerade wiedergegeben, Songtexte, Als Nächstes und die Bibliothek am Handgelenk, die Digital Crown für die Lautstärke. CarPlay in der App-Store-Version.</td>
   </tr>
 </table>
+
+## Neu in 2.0
+
+<img src="docs/assets/two-point-zero.svg" alt="2.0, jede Ziffer mit einem Albumcover gefüllt, über drei iPhones: After Hours von The Weeknd, Hurry up, We&#x27;re Dreaming von M83 und eine Playlist" width="100%">
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/new-de-light.svg">
+  <img src="docs/assets/new-de.svg" alt="Seiten in der Farbe ihres Covers. Alben, Künstler, Playlists und Mixe öffnen auf ihrem Bild, von Rand zu Rand. Zum Start kein Server nötig. Importiere Titel oder ganze Ordner aus Dateien. Querformat. Cover, Titel und große Tasten, für den Schreibtisch oder die Autohalterung. Songtexte nach Gehör getimt. Verschiebe eine Zeile, ihre Strophe oder alles danach. Ein neuer Player auf der Apple Watch. Songtext und nächste Titel sind einen Wisch entfernt. Bewegte Cover auf dem Sperrbildschirm. Mit iOS 26. 29 Sprachen. Arabisch, Hebräisch, Indonesisch und Vietnamesisch sind neu." width="100%">
+</picture>
+
+[Alles Neue in Aura 2.0](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)
+
+## Alle Funktionen
 
 **Hören**
 
@@ -229,7 +250,7 @@ Die Schriften (Vavin und Archivo, beide unter SIL OFL 1.1) liegen im Repository,
 etwas fehlt.
 
 Die Grafiken auf dieser Seite erzeugt [`docs/assets/make_svgs.py`](docs/assets/make_svgs.py) (Python, nur
-Standardbibliothek): `python3 docs/assets/make_svgs.py` erzeugt alle SVGs neu aus den echten Aufnahmen, die verkleinert
+Standardbibliothek): `python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py` erzeugt alle SVGs neu aus den echten Aufnahmen, die verkleinert
 in `docs/assets/readme-src/` liegen.
 
 </details>
