@@ -341,14 +341,9 @@ CAPTURES = {  # name: (capture, crop box, width in px)
     "phone-home.jpg": ("Aura Screenshots 2.0/en/2-home.png", FULL, PHONE_PX),
     "phone-radio.jpg": ("Aura Screenshots 2.0/en/3-radio.png", FULL, PHONE_PX),
     "phone-offline.jpg": ("Aura Screenshots 2.0/en/7-offline.png", FULL, PHONE_PX),
-    # Made For You covers, cut from raw Home captures: the shelf's two fully visible squares
-    "cover-radar-1.jpg": ("Aura Screenshots 2026-10-02/home-real-raw.png", (48, 950, 498, 1400), COVER_PX),
-    "cover-afternoon-1.jpg": ("Aura Screenshots 2026-10-02/home-real-raw.png", (540, 950, 990, 1400), COVER_PX),
-    "cover-radar-2.jpg": ("Aura Screenshots 2026-10-01/2-home-raw.png", (48, 950, 498, 1400), COVER_PX),
-    "cover-afternoon-2.jpg": ("Aura Screenshots 2026-10-01/2-home-raw.png", (540, 950, 990, 1400), COVER_PX),
+    # cover-nonstop, cover-discover and cover-radar.jpg are the files Aura 2.0 drew on the iPhone, copied as they are
     # the cards' screens: raw captures, the status bar cut where a card shows the screen bare
     "card-lyrics.jpg": ("Aura Screenshots 2.0/en/4-lyrics-raw.png", (0, 330, 1206, 2430), CARD_PX),
-    "card-radar.jpg": ("Aura Screenshots 2026-09-26/2-radar.png", BELOW_BAR, CARD_PX),
     "card-offline.jpg": ("Aura Screenshots 2.0/en/7-offline-raw.png", BELOW_BAR, CARD_PX),
     "card-now-playing.jpg": ("Aura Screenshots 2.0/en/1-now-playing.png", FULL, 240),
     # the hero's other screens: the Mac window, and iPad captures from the App Store shoot
@@ -570,10 +565,8 @@ def demo_cover(dark, light, words):
     return lambda uid, s: cover_genre(uid, 0, 0, s, dark, light, words)
 
 
-MIXES = [(real_cover("cover-radar-1.jpg"), "Radar", "New releases from your artists"),
-         (real_cover("cover-afternoon-1.jpg"), "Afternoon", "Mix for this time of day"),
-         (real_cover("cover-radar-2.jpg"), "Radar", "New releases from your artists"),
-         (real_cover("cover-afternoon-2.jpg"), "Afternoon", "Mix for this time of day")]
+MIXES = [(real_cover("cover-nonstop.jpg"), "Nonstop", "Songs you like, songs near them"),
+         (real_cover("cover-discover.jpg"), "Discover Daily", "30 songs picked for you today")]
 DEMO_MIXES = [(demo_cover("#1A1150", "#FF6FB5", ["Late", "Drive"]), "Late Drive", "Mix for this time of day"),
               (demo_cover("#0E1B4D", "#6FF0C4", ["Deep", "Focus"]), "Deep Focus", "Mix for your mood"),
               (demo_cover("#3A0D12", "#FF9F45", ["Golden", "Hour"]), "Golden Hour", "Mix for this time of day"),
@@ -784,8 +777,11 @@ def card_lyrics():
 
 
 def card_radar():
-    return card("rd", heading("Radar") + window("rd", "card-radar.jpg"),
-                "The Radar in Aura, captured from the app: new releases from your artists")
+    s, y = CW - 2 * M, 64
+    return card("rd", heading("Radar") + f'<g transform="translate({M} {y})">{real_cover("cover-radar.jpg")("rdc", s)}</g>'
+                + text(M, y + s + 28, "Radar", 14, weight=700)
+                + text(M, y + s + 46, "New releases from your artists", 11, op=0.55),
+                "The Radar cover Aura made from this month's releases")
 
 
 def card_offline():
