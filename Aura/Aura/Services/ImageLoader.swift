@@ -1,6 +1,10 @@
 import SwiftUI
 import CryptoKit
 import ImageIO
+#if os(iOS)
+import AVFoundation
+import MediaPlayer
+#endif
 
 // MARK: - Image Cache
 
@@ -79,6 +83,31 @@ final class ArtworkCache: @unchecked Sendable {
 
     private let memoryCache = NSCache<NSString, PlatformImage>()
     private let diskCacheURL: URL
+
+    /// Navidrome names a song's cover "mf-<song>_<date>" and its album's "al-<album>_<date>":
+    /// the album page holds the second while the mini player, Now Playing and the lock screen
+    /// ask for the first, so the cover on screen was never found and a placeholder showed
+    /// until the song's own copy came back. Each album's cover id, by album id, lets the
+    /// album's picture stand in meanwhile.
+    private let albumCoversLock = NSLock()
+    private var albumCovers: [String: String] = [:]
+
+    private func noteAlbumCover(_ coverArt: String) {
+        guard coverArt.hasPrefix("al-") else { return }
+        let albumId = String(coverArt.dropFirst(3).prefix { $0 != "_" })
+        albumCoversLock.withLock { albumCovers[albumId] = coverArt }
+    }
+
+    /// The same, read from a cache key ("<coverArt>_<size>").
+    private func noteAlbumCover(key: String) {
+        guard key.hasPrefix("al-"), let cut = key.lastIndex(of: "_") else { return }
+        noteAlbumCover(String(key[..<cut]))
+    }
+
+    /// The cover id of the album `albumId` names, when one was seen this launch.
+    func albumCoverArt(forAlbumId albumId: String) -> String? {
+        albumCoversLock.withLock { albumCovers[albumId] }
+    }
     /// Permanent, non-evictable artwork store for downloaded/offline content.
     /// Lives in Application Support (unlike `diskCacheURL` which is in Caches and
     /// can be purged by iOS under storage pressure). One master image per coverArt id.
@@ -95,7 +124,7 @@ final class ArtworkCache: @unchecked Sendable {
         config.timeoutIntervalForRequest = 15
         config.waitsForConnectivity = false
         config.urlCache = nil // We use our own cache
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: ServerTrust.Delegate.shared, delegateQueue: nil)
     }()
 
     /// Ceiling on simultaneous artwork downloads.
@@ -244,9 +273,11 @@ final class ArtworkCache: @unchecked Sendable {
     /// Returns the permanently-stored master artwork for a coverArt id (any size). Offline-safe.
     func offlineArtwork(forCoverArt coverArt: String) -> PlatformImage? {
         let memKey = offlineMemKey(coverArt)
+        noteAlbumCover(coverArt)
         if let img = memoryCache.object(forKey: memKey) { return img }
         let url = offlineFileURL(forCoverArt: coverArt)
-        if let data = try? Data(contentsOf: url), let img = PlatformImage(data: data) {
+        if let data = try? Data(contentsOf: url), let raw = PlatformImage(data: data) {
+            let img = Self.decoded(raw)
             // Saved with a download before the server's placeholder was recognised: let it go.
             if GenericArtwork.isGeneric(img) {
                 try? FileManager.default.removeItem(at: url)
@@ -259,6 +290,7 @@ final class ArtworkCache: @unchecked Sendable {
     }
 
     func storeOfflineArtwork(_ image: PlatformImage, forCoverArt coverArt: String) {
+        noteAlbumCover(coverArt)
         memoryCache.setObject(image, forKey: offlineMemKey(coverArt))
         if let data = image.auraJPEGData(quality: 0.9) {
             try? data.write(to: offlineFileURL(forCoverArt: coverArt))
@@ -275,7 +307,7 @@ final class ArtworkCache: @unchecked Sendable {
         guard !hasOfflineArtwork(forCoverArt: coverArt) else { return }
         guard let url = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: ArtworkCache.fullSize) else { return }
         do {
-            let (data, _) = try await imageSession.data(for: ServerHeaders.request(url))
+            let (data, _, _) = try await wholeArtwork(coverArt, at: url, server: server, size: ArtworkCache.fullSize)
             if var img = PlatformImage(data: data) {
                 // The server has no picture: keep the one found for it, or none at all.
                 if GenericArtwork.isGeneric(img) {
@@ -328,17 +360,42 @@ final class ArtworkCache: @unchecked Sendable {
         normalizedSize(Int(pointSize * PlatformScreen.scale))
     }
 
-    func image(for key: String) -> PlatformImage? {
+    /// Decoded once, here, off the main thread. `UIImage(data:)` only unpacks the JPEG when
+    /// it is first drawn, which is on the main thread, mid-scroll: a screenful of covers
+    /// arriving at once cost a frame each and the lists stuttered.
+    static func decoded(_ image: PlatformImage) -> PlatformImage {
+        #if canImport(UIKit)
+        image.preparingForDisplay() ?? image
+        #else
+        image
+        #endif
+    }
+
+    /// The image if it is already in memory, and nothing else: safe from a view's body.
+    /// `image(for:)` also reads the disk and decodes, which belongs in a task.
+    func memoryImage(for key: String) -> PlatformImage? {
         if let pinned = pinnedImage(for: key) { return pinned }
+        return memoryCache.object(forKey: key as NSString)
+    }
+
+    func image(for key: String) -> PlatformImage? {
+        if let pinned = pinnedImage(for: key) { noteAlbumCover(key: key); return pinned }
         let nsKey = key as NSString
-        if let img = memoryCache.object(forKey: nsKey) { return img }
+        if let img = memoryCache.object(forKey: nsKey) { noteAlbumCover(key: key); return img }
         let hash = SHA256.hash(data: Data(key.utf8)).compactMap { String(format: "%02x", $0) }.joined()
         let fileURL = diskCacheURL.appendingPathComponent(hash)
-        if let data = try? Data(contentsOf: fileURL), let img = PlatformImage(data: data) {
+        if let data = try? Data(contentsOf: fileURL), let raw = PlatformImage(data: data) {
+            let img = Self.decoded(raw)
+            // An artist's ("ar-…", "artist_ext_…") kept before the server's star was known.
+            if key.hasPrefix("ar"), GenericArtwork.isGeneric(img) {
+                try? FileManager.default.removeItem(at: fileURL)
+                return nil
+            }
             // Same cost as `store`: an image promoted from disk occupies exactly as much
             // memory as one that arrived over the network, and cost 0 would exempt it.
             memoryCache.setObject(img, forKey: nsKey, cost: Self.decodedByteCost(img))
             pinIfLarge(img, for: key)
+            noteAlbumCover(key: key)
             return img
         }
         return nil
@@ -375,7 +432,12 @@ final class ArtworkCache: @unchecked Sendable {
             if let img = memoryCache.object(forKey: key as NSString) { return img }
         }
         // Permanent offline master (downloaded content) as the last in-memory resort.
-        return memoryCache.object(forKey: offlineMemKey(coverArt))
+        if let master = memoryCache.object(forKey: offlineMemKey(coverArt)) { return master }
+        // A song's album id: the album's own cover, as the album page holds it.
+        if let album = albumCoverArt(forAlbumId: coverArt), album != coverArt {
+            return cachedImageAnySize(forCoverArt: album)
+        }
+        return nil
     }
 
     func store(_ image: PlatformImage, for key: String) {
@@ -385,6 +447,7 @@ final class ArtworkCache: @unchecked Sendable {
         // are what they actually occupy.
         memoryCache.setObject(image, forKey: nsKey, cost: Self.decodedByteCost(image))
         pinIfLarge(image, for: key)
+        noteAlbumCover(key: key)
         let hash = SHA256.hash(data: Data(key.utf8)).compactMap { String(format: "%02x", $0) }.joined()
         let fileURL = diskCacheURL.appendingPathComponent(hash)
         Task.detached(priority: .utility) {
@@ -422,6 +485,28 @@ final class ArtworkCache: @unchecked Sendable {
 
     /// Resolve artwork: cache first, then network with in-flight deduplication.
     /// Offline mode and missing-server cases fall back to the permanent offline master.
+    /// The server's answer for a cover, asked again when it says 429: its artwork queue was
+    /// full for a moment, and a cover left on its placeholder until the next reconnection
+    /// looked missing. The gate is let go while waiting, so other covers keep moving.
+    private func artworkData(_ url: URL) async throws -> (Data, URLResponse) {
+        var wait: UInt64 = 500_000_000
+        for attempt in 0..<4 {
+            await downloadGate.acquire()
+            let answer: (Data, URLResponse)
+            do {
+                answer = try await imageSession.data(for: ServerHeaders.request(url))
+            } catch {
+                downloadGate.release()
+                throw error
+            }
+            downloadGate.release()
+            guard (answer.1 as? HTTPURLResponse)?.statusCode == 429, attempt < 3 else { return answer }
+            try? await Task.sleep(nanoseconds: wait)
+            wait *= 2
+        }
+        return try await imageSession.data(for: ServerHeaders.request(url))
+    }
+
     func fetchImage(coverArt: String, requestSize: Int, key: String) async -> PlatformImage? {
         if let cached = image(for: key) { return cached }
         // Already established that the server has nothing for this one. Asking again would
@@ -434,7 +519,10 @@ final class ArtworkCache: @unchecked Sendable {
         // because artwork alone refused a network the rest of the app was already using.
         // Artwork now follows the same rule as the metadata beside it.
         if isArtworkOffline {
+            // Another size of it seen while online comes next: a list's thumbnail beats none.
             let local = offlineArtwork(forCoverArt: coverArt)
+                ?? cachedImage(forCoverArt: coverArt, atLeast: 0)?.image
+                ?? albumCoverArt(forAlbumId: coverArt).flatMap { offlineArtwork(forCoverArt: $0) }
             if local == nil {
                 // Never let this path be silent again: its silence is exactly why a
                 // screenful of placeholders produced zero diagnostic output.
@@ -457,23 +545,29 @@ final class ArtworkCache: @unchecked Sendable {
             // 4-CPU box) behind a bounded queue. 147 parallel covers overran that queue and
             // it answered 429 to EVERYTHING — including Navidrome's own web UI. Fewer
             // requests in flight is strictly faster: the queue drains instead of overflowing.
-            await self.downloadGate.acquire()
-            defer { self.downloadGate.release() }
             do {
-                let (data, resp) = try await self.imageSession.data(for: ServerHeaders.request(url))
+                let (data, resp, size) = try await self.wholeArtwork(coverArt, at: url, server: server, size: requestSize)
                 if let http = resp as? HTTPURLResponse, http.statusCode == 429 {
                     // Throttled, not missing. Nothing is cached, so the next appearance or
                     // an ArtworkRetry bump refetches instead of pinning a placeholder.
                     AppLogger.shared.log("⏳ Cover art throttled 429 id=\(coverArt)", level: .debug)
                     return nil
                 }
-                guard let img = PlatformImage(data: data) else {
+                // A cover that moves is shown by its first frame. Navidrome can't resize one,
+                // which would pass for a generic picture below, and UIKit swaps the red and
+                // the blue of an animated WebP it prepares for display.
+                if let still = Self.stillFrame(ofAnimated: data, size: requestSize) {
+                    self.store(still, for: key)
+                    return still
+                }
+                guard let raw = PlatformImage(data: data) else {
                     // A 404 / error body decodes as no image — log the details so missing
                     // art is diagnosable (this path was previously silent).
                     let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
                     AppLogger.shared.log("❌ Cover art undecodable id=\(coverArt) http=\(code) bytes=\(data.count)")
                     return nil
                 }
+                let img = Self.decoded(raw)
                 // An album with no cover art does not come back empty: the server answers
                 // with its own generic image — a vinyl record with the server's name
                 // printed on it. Showing that would put another product's branding in the
@@ -493,7 +587,7 @@ final class ArtworkCache: @unchecked Sendable {
                     return nil
                 }
                 let width = Int(img.size.width.rounded())
-                var verdict = self.classifyArtwork(data: data, width: width, coverArt: coverArt, size: requestSize)
+                var verdict = self.classifyArtwork(data: data, width: width, coverArt: coverArt, size: size)
                 if verdict == .undecided {
                     // Still inside the download gate on purpose: the proof is a 64-pixel
                     // thumbnail, and taking a second slot for it could deadlock the gate.
@@ -530,8 +624,9 @@ final class ArtworkCache: @unchecked Sendable {
         guard let server = ServerManager.shared.currentServer,
               let url = await CoverFinder.shared.coverURL(for: coverArt, server: server, pixels: requestSize),
               let (data, _) = try? await imageSession.data(for: ServerHeaders.request(url)),
-              let image = PlatformImage(data: data)
+              let raw = PlatformImage(data: data)
         else { return nil }
+        let image = Self.decoded(raw)
         if let key { store(image, for: key) }
         return image
     }
@@ -544,7 +639,7 @@ final class ArtworkCache: @unchecked Sendable {
     }
 
     /// Whether `coverArt` is already known to have no artwork on the server.
-    private func hasNoArtwork(_ coverArt: String) -> Bool {
+    func hasNoArtwork(_ coverArt: String) -> Bool {
         placeholderLock.lock(); defer { placeholderLock.unlock() }
         return missingArtCovers.contains(coverArt)
     }
@@ -555,9 +650,46 @@ final class ArtworkCache: @unchecked Sendable {
         missingArtCovers.removeAll()
     }
 
+    /// The server's picture for a cover, and the size it was asked at. Navidrome keeps a
+    /// picture it was interrupted while making and serves it cut short from then on, its
+    /// lower part grey, which was then saved here for good: one pixel more makes a new one.
+    private func wholeArtwork(_ coverArt: String, at url: URL, server: ServerConfig, size: Int) async throws -> (Data, URLResponse, Int) {
+        let (data, resp) = try await artworkData(url)
+        guard Self.isCutShort(data),
+              let larger = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: size + 1),
+              let (whole, answer) = try? await artworkData(larger), !Self.isCutShort(whole) else { return (data, resp, size) }
+        return (whole, answer, size + 1)
+    }
+
+    /// A JPEG or PNG without its end. ImageIO calls it complete and draws the rest grey.
+    static func isCutShort(_ data: Data) -> Bool {
+        let end = data.suffix(64)
+        if data.starts(with: [0xFF, 0xD8, 0xFF]) { return end.range(of: Data([0xFF, 0xD9])) == nil }
+        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return end.range(of: Data("IEND".utf8)) == nil }
+        return false
+    }
+
     /// Whether a downloaded image is this cover's artwork, the server's generic "no
     /// artwork" picture, or not yet decidable without asking the server again.
     private enum ArtworkVerdict { case artwork, generic, undecided }
+
+    private static func isAnimated(_ data: Data) -> Bool {
+        CGImageSourceCreateWithData(data as CFData, nil).map { CGImageSourceGetCount($0) > 1 } ?? false
+    }
+
+    /// The first frame of a cover that moves, no larger than `size`, or nil for a still one.
+    static func stillFrame(ofAnimated data: Data, size: Int) -> PlatformImage? {
+        guard isAnimated(data), let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let frame = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                  kCGImageSourceThumbnailMaxPixelSize: size
+              ] as CFDictionary) else { return nil }
+        #if canImport(UIKit)
+        return UIImage(cgImage: frame)
+        #else
+        return NSImage(cgImage: frame, size: NSSize(width: frame.width, height: frame.height))
+        #endif
+    }
 
     /// Decides what came back, from the one thing a server cannot fake: the size.
     ///
@@ -715,6 +847,9 @@ struct CoverArtImage: View {
     /// The cache key the current `image` was resolved for — lets a retry bump tell
     /// "already loaded" apart from "still a placeholder".
     @State private var loadedKey: String?
+    /// The server answered and has no picture for it. Only then the coloured placeholder:
+    /// while the cover is on its way the square stays quiet, as in a streaming app.
+    @State private var missing = false
 
     private var requestSize: Int {
         ArtworkCache.normalizedSize(Int(size * PlatformScreen.scale))
@@ -730,7 +865,9 @@ struct CoverArtImage: View {
     private var resolvedImage: PlatformImage? {
         if let image { return image }
         guard let coverArt, let key = cacheKey else { return nil }
-        if let exact = ArtworkCache.shared.image(for: key) { return exact }
+        // Memory only: this runs in the body, on every frame of a scroll. The disk is read
+        // by the task, which then sets `image`.
+        if let exact = ArtworkCache.shared.memoryImage(for: key) { return exact }
         // Progressive: reuse any already-cached size (upscaled) until the exact one arrives.
         if let any = ArtworkCache.shared.cachedImageAnySize(forCoverArt: coverArt, cacheToken: cacheToken) { return any }
         if let fb = fallbackCoverArt { return ArtworkCache.shared.cachedImageAnySize(forCoverArt: fb, cacheToken: cacheToken) }
@@ -743,10 +880,14 @@ struct CoverArtImage: View {
                 Image(platformImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-            } else {
+            } else if coverArt == nil || missing {
                 placeholderView
+            } else {
+                Color.primary.opacity(0.07)
             }
         }
+        // A cover that lands after the row is on screen fades in rather than popping.
+        .animation(.easeOut(duration: 0.25), value: resolvedImage != nil)
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         // A hairline edge, so a dark cover keeps its shape on the black background.
@@ -790,22 +931,28 @@ struct CoverArtImage: View {
             }
         }
         if let result = await ArtworkCache.shared.fetchImage(coverArt: coverArt, requestSize: requestSize, key: key) {
-            await MainActor.run { self.image = result; self.loadedKey = key }
+            await MainActor.run { self.image = result; self.loadedKey = key; self.missing = false }
         } else if let fb = fallbackCoverArt, fb != coverArt {
             // Primary id had no art — try the album cover.
             let fbKey = cacheToken.map { "\(fb)_\($0)_\(requestSize)" } ?? "\(fb)_\(requestSize)"
             if let result = await ArtworkCache.shared.fetchImage(coverArt: fb, requestSize: requestSize, key: fbKey) {
-                await MainActor.run { self.image = result; self.loadedKey = key }
+                await MainActor.run { self.image = result; self.loadedKey = key; self.missing = false }
+            } else if !Task.isCancelled, resolvedImage == nil {
+                await MainActor.run { self.missing = true }
             }
+        } else if !Task.isCancelled, resolvedImage == nil {
+            await MainActor.run { self.missing = true }
         }
     }
 
     /// The corner in proportion to the cover, about 8% of its side as Apple Music does: a
     /// fixed 10 pt on a 60 pt thumbnail ate the corners of the art. Circles stay circles.
-    private var radius: CGFloat {
+    static func radius(_ cornerRadius: CGFloat, on size: CGFloat) -> CGFloat {
         guard cornerRadius > 0, cornerRadius * 2 < size else { return cornerRadius }
         return min(cornerRadius, max(3, size * 0.08))
     }
+
+    private var radius: CGFloat { Self.radius(cornerRadius, on: size) }
 
     private var placeholderView: some View {
         PlaceholderCoverView(seed: placeholderName ?? coverArt ?? "music",
@@ -831,6 +978,8 @@ struct CoverArtAsyncImage: View {
     /// 44-point header beside the lyrics, so its requested size changes under it — and
     /// without this, whichever size happened to load first was kept forever.
     @State private var loadedSize: Int = 0
+    /// The server has no picture for it: only then the coloured placeholder.
+    @State private var missing = false
 
     /// Whichever bucket this view's size falls in — grid cards land in the middle one,
     /// anything near full width in the hero one.
@@ -864,14 +1013,20 @@ struct CoverArtAsyncImage: View {
     var body: some View {
         Group {
             if let img = resolvedImage {
+                // Filled, as the small covers are: a cover a little off square (a scanned
+                // sleeve) left the rounded corners on empty space and showed square ones.
                 Image(platformImage: img)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
-            } else {
+                    .aspectRatio(contentMode: .fill)
+            } else if coverArt == nil || missing {
                 PlaceholderCoverView(seed: placeholderName ?? coverArt ?? "music",
                                      kind: placeholderKind, size: size, cornerRadius: cornerRadius)
+            } else {
+                // On its way: a quiet square, not a coloured stand-in that changes under the eye.
+                Color.primary.opacity(0.07)
             }
         }
+        .animation(.easeOut(duration: 0.25), value: resolvedImage != nil)
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .onAppear { loadFromCacheSync() }
@@ -939,12 +1094,16 @@ struct CoverArtAsyncImage: View {
                     self.loadedCoverArt = coverArt
                     self.loadedSize = requestSize
                 }
+            } else if !Task.isCancelled, resolvedImage == nil {
+                await MainActor.run { self.missing = true }
             }
+        } else if !Task.isCancelled, resolvedImage == nil {
+            await MainActor.run { self.missing = true }
         }
     }
 }
 
-/// The pictures a server shows for an album that has none, recognised by how they look.
+/// The pictures a server shows for an album or an artist that has none, recognised by how they look.
 ///
 /// Their bytes can't be trusted to repeat: Navidrome resizes its placeholder to whatever
 /// size is asked, as it does real covers. What survives any resize is the picture itself,
@@ -955,17 +1114,18 @@ struct CoverArtAsyncImage: View {
 enum GenericArtwork {
     private static let side = 16
     private static let drawn = 128
-    private static let tolerance: Double = 8
-
     /// Navidrome's "no artwork" record (resources/album-placeholder.webp, 0.63), as
     /// `thumbnail(of:)` reduces it. Only the thumbnail is kept, not the picture.
-    private static let known: [[UInt8]] = [
-        "//////////v8///////////////nnm5bXHKj6v////////+8XVpaW1xdYXjI///////AXVtZW1xdXm55bcf////tZF1dW1taW2N4a2Vt8f//rFxcXlxHM0NoZ2RlZrX//4BbXF5JRlJjV1RlZ2aM//9rWVtcNh8dJCA+Zmtnev//blhZWzspOyEeQ2VnZX3//4pVV1lVUzciL1tlZWOW///CVVVfcVxMTVtiY2Nhyv///HVccWlZWlxdX2Bggv3////odWxYVlhZWlxdcev//////+yIU1VWV1lai+///////////9yoj5Cq3v///////////////////////////w==",
-    ].compactMap { Data(base64Encoded: $0).map(Array.init) }
+    private static let album = reference("//////////v8///////////////nnm5bXHKj6v////////+8XVpaW1xdYXjI///////AXVtZW1xdXm55bcf////tZF1dW1taW2N4a2Vt8f//rFxcXlxHM0NoZ2RlZrX//4BbXF5JRlJjV1RlZ2aM//9rWVtcNh8dJCA+Zmtnev//blhZWzspOyEeQ2VnZX3//4pVV1lVUzciL1tlZWOW///CVVVfcVxMTVtiY2Nhyv///HVccWlZWlxdX2Bggv3////odWxYVlhZWlxdcev//////+yIU1VWV1lai+///////////9yoj5Cq3v///////////////////////////w==")
+    /// Its star for an artist without a photo. A paler, flatter picture: a cover in one light
+    /// grey comes within 3 levels of it, its own copies within 0.3.
+    private static let artist = reference("6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6urr6+vr6+vr6+vr6+vr6/Ly6+vr6+vr6+vr6+vr6+v6+err6+vr6+vr6+vr6+vs/v7s6+vr6+vr6+vq9ff3+f//+fj49urr6+vr6/D9/////////fDq6+vr6+vr7fn/////+e3r6+vr6+vr6+vy//////Lr6+vr6+vr6+vr+P/8/P/46+vr6+vr6+vr6/747Oz4/uzr6+vr6+vr6+zy6+vr6/Hs6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6w==")
+
+    private static func reference(_ base64: String) -> [UInt8] { Data(base64Encoded: base64).map(Array.init) ?? [] }
 
     static func isGeneric(_ image: PlatformImage) -> Bool {
         guard let thumbnail = thumbnail(of: image) else { return false }
-        return known.contains { reference in
+        return [(album, 8.0), (artist, 1.5)].contains { reference, tolerance in
             let total = zip(reference, thumbnail).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) }
             return total / Double(reference.count) < tolerance
         }
@@ -1023,8 +1183,7 @@ extension ArtworkCache {
         defer { downloadGate.release() }
         guard let (data, resp) = try? await imageSession.data(for: ServerHeaders.request(url)),
               (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetCount(source) > 1 else {
+        guard Self.isAnimated(data) else {
             stillCoversLock.withLock { _ = stillCovers.insert(key as String) }
             return nil
         }
@@ -1032,6 +1191,153 @@ extension ArtworkCache {
         return data
     }
 }
+
+#if os(iOS)
+/// An animated cover on the Lock Screen, in StandBy and in Control Center. The system plays a
+/// looping video file there, 3:4 on an iPhone and square on an iPad, and ignores the other shape.
+@available(iOS 26.0, *)
+extension ArtworkCache {
+    /// The Now Playing key and artwork for a cover that moves, or nil for a still. The video
+    /// is made when the system asks for it, which is once someone looks: it takes seconds.
+    func lockScreenCover(forCoverArt coverArt: String) async -> (key: String, artwork: MPMediaItemAnimatedArtwork)? {
+        let keys = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
+        let isTall = keys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork)
+        guard isTall || keys.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork),
+              // The size Now Playing plays: the two share one request, and a still cover is
+              // asked for once.
+              let data = await animatedData(forCoverArt: coverArt, requestSize: Self.playedSize),
+              let preview = CoverLoop.firstFrame(of: data, isTall: isTall) else { return nil }
+        let video = CoverVideo(coverArt: coverArt, isTall: isTall)
+        let artwork = MPMediaItemAnimatedArtwork(artworkID: "\(coverArt)_\(isTall)") { _ in preview }
+            videoAssetFileURLRequestHandler: { _ in await video.file() }
+        return (isTall ? MPNowPlayingInfoProperty3x4AnimatedArtwork : MPNowPlayingInfoProperty1x1AnimatedArtwork, artwork)
+    }
+
+    /// The video of an animated cover, kept with the other covers.
+    fileprivate func loop(of coverArt: String, isTall: Bool) async -> URL? {
+        let name = Self.sha256Hex(Data("\(coverArt)_loop\(isTall)".utf8)) + ".mp4"
+        let file = diskCacheURL.appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+        guard var data = await animatedData(forCoverArt: coverArt, requestSize: Self.playedSize) else { return nil }
+        // It fills the screen there. A cover the server resizes is asked for again, larger;
+        // one it can't resize is already whole.
+        if let width = CoverLoop.firstFrame(of: data, isTall: false)?.size.width, Int(width) <= Self.playedSize {
+            data = await animatedData(forCoverArt: coverArt, requestSize: Self.heroSize) ?? data
+        }
+        let start = Date()
+        let isWritten = await CoverLoop.write(data, isTall: isTall, to: file)
+        AppLogger.shared.log(isWritten ? "🎞 Lock Screen: animated cover \(coverArt) made in \(Int(Date().timeIntervalSince(start)))s"
+                                       : "⚠️ Lock Screen: couldn't make a video of the animated cover \(coverArt)")
+        return isWritten ? file : nil
+    }
+
+    private static var playedSize: Int { 600 }
+}
+
+/// Makes a cover's video once, however often it is asked for. The system gives up after half
+/// a minute: the work goes on, and the next time it asks the video is there.
+@available(iOS 26.0, *)
+private actor CoverVideo {
+    let coverArt: String
+    let isTall: Bool
+    private var making: Task<URL?, Never>?
+
+    init(coverArt: String, isTall: Bool) { (self.coverArt, self.isTall) = (coverArt, isTall) }
+
+    func file() async -> URL? {
+        if let making { return await making.value }
+        let task = Task { [coverArt, isTall] in await ArtworkCache.shared.loop(of: coverArt, isTall: isTall) }
+        making = task
+        let file = await task.value
+        // A failure, or a cache since emptied, is tried again next time.
+        making = nil
+        return file
+    }
+}
+
+/// An animated image as a looping video, cut to its middle in the shape asked for.
+enum CoverLoop {
+    static func firstFrame(of data: Data, isTall: Bool) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let frame = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let cut = frame.cropping(to: middle(of: frame, isTall: isTall)) else { return nil }
+        return UIImage(cgImage: cut)
+    }
+
+    /// Whether the video was written. Half a minute at most and 60 frames a second, past
+    /// which the system may not play it.
+    static func write(_ data: Data, isTall: Bool, to file: URL) async -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let first = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
+        let cut = middle(of: first, isTall: isTall)
+        let (width, height) = (Int(cut.width), Int(cut.height))
+        let draft = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        defer { try? FileManager.default.removeItem(at: draft) }
+        guard width > 0, height > 0, let writer = try? AVAssetWriter(outputURL: draft, fileType: .mp4) else { return false }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 5_000_000]
+        ])
+        let frames = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height
+        ])
+        writer.add(input)
+        guard writer.startWriting() else { return false }
+        writer.startSession(atSourceTime: .zero)
+        var time = 0.0
+        var lastShown = -1.0
+        for index in 0..<CGImageSourceGetCount(source) where time < 30 {
+            if time - lastShown >= 1.0 / 60 {
+                while !input.isReadyForMoreMediaData {
+                    guard writer.status == .writing else { return false }
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+                let isWritten = autoreleasepool {
+                    guard let frame = CGImageSourceCreateImageAtIndex(source, index, nil), let pool = frames.pixelBufferPool,
+                          let buffer = draw(frame, cut: cut, in: pool) else { return false }
+                    return frames.append(buffer, withPresentationTime: CMTime(seconds: time, preferredTimescale: 600))
+                }
+                guard isWritten else { writer.cancelWriting(); return false }
+                lastShown = time
+            }
+            time += frameDelay(source, index)
+        }
+        input.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(seconds: time, preferredTimescale: 600))
+        await writer.finishWriting()
+        guard writer.status == .completed else { return false }
+        try? FileManager.default.removeItem(at: file)
+        return (try? FileManager.default.moveItem(at: draft, to: file)) != nil
+    }
+
+    /// The largest 3:4 or square cut from the middle of a frame, in even pixels as video needs.
+    private static func middle(of frame: CGImage, isTall: Bool) -> CGRect {
+        let ratio = isTall ? 0.75 : 1
+        let height = Int(min(Double(frame.height), Double(frame.width) / ratio)) / 8 * 8
+        let width = Int(Double(height) * ratio)
+        return CGRect(x: (frame.width - width) / 2, y: (frame.height - height) / 2, width: width, height: height)
+    }
+
+    private static func draw(_ frame: CGImage, cut: CGRect, in pool: CVPixelBufferPool) -> CVPixelBuffer? {
+        var made: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
+        guard let buffer = made else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: Int(cut.width), height: Int(cut.height),
+                                      bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        // The buffers come back used: what a see-through frame doesn't cover would show the last one.
+        context.setFillColor(.init(gray: 0, alpha: 1))
+        context.fill(CGRect(origin: .zero, size: cut.size))
+        context.draw(frame, in: CGRect(x: -cut.minX, y: -cut.minY, width: CGFloat(frame.width), height: CGFloat(frame.height)))
+        return buffer
+    }
+}
+#endif
 
 /// Plays an animated cover over the still one, or shows nothing for a still cover.
 struct AnimatedCoverOverlay: View {

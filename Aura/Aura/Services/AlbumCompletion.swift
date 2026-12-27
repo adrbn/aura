@@ -57,7 +57,8 @@ enum AlbumCompletion {
             guard let found = await RadarCatalog.search(query) else { return .failed }
             hits = found.albums.filter { hit in
                 baseTitle(hit.title) == title
-                    && (RadarRules.credits(hit.artist.name, artist) || RadarRules.credits(artist, hit.artist.name))
+                    && (RadarRules.credits(hit.artist.name, artist) || RadarRules.credits(artist, hit.artist.name)
+                        || isVariousArtists(hit.artist))
             }
         }
         var best: (score: Int, edition: Edition)?
@@ -74,6 +75,18 @@ enum AlbumCompletion {
         }
         return best.map { .found($0.edition) } ?? .none
     }
+
+    /// A soundtrack or a compilation, which Deezer credits to "Various Artists" (in the
+    /// listener's language) while the library files the songs under each one's artist: the
+    /// half-the-songs check still keeps another record of the same name out.
+    private static func isVariousArtists(_ artist: DeezerHit.Artist) -> Bool {
+        artist.id == 5080 || variousArtists.contains(RadarRules.normalized(artist.name))
+    }
+
+    private static let variousArtists: Set<String> = Set([
+        "Various Artists", "Artisti Vari", "Artistes Divers", "Verschiedene Interpreten", "Varios Artistas",
+        "Vários Artistas", "Artistas Varios", "Diverse Artiesten", "Diverse Artister", "Różni Wykonawcy",
+    ].map(RadarRules.normalized))
 
     /// A title without what it says of its edition: "AM (Deluxe) [Explicit]" is "am".
     private static func baseTitle(_ title: String) -> String {

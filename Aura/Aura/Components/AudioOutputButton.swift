@@ -34,6 +34,25 @@ final class AudioRouteMonitor {
         }
     }
 
+    /// Bluetooth tells an app the name of what it plays on, never that it is a car: a car is
+    /// told by its make, or by the words car kits go by. "Mini", "Smart" and "Seat" are left out:
+    /// more speakers and televisions than cars are named so.
+    static func isCar(_ name: String) -> Bool {
+        let words = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .split { !$0.isLetter }.map(String.init)
+        return words.contains { carWords.contains($0) }
+    }
+
+    private static let carWords: Set<String> = [
+        "car", "auto", "voiture", "carkit", "handsfreelink", "uconnect", "mmi", "carplay",
+        "abarth", "acura", "alfa", "audi", "bentley", "bmw", "buick", "byd", "cadillac", "chevrolet",
+        "chrysler", "citroen", "cupra", "dacia", "dodge", "ferrari", "fiat", "ford", "gmc",
+        "honda", "hyundai", "infiniti", "jaguar", "jeep", "kia", "lancia", "lexus", "lincoln", "lynk",
+        "maserati", "mazda", "mercedes", "mitsubishi", "nissan", "opel", "peugeot", "polestar",
+        "porsche", "renault", "rover", "skoda", "subaru", "suzuki", "tesla", "toyota",
+        "vauxhall", "volkswagen", "volvo", "vw",
+    ]
+
     func updateRoute() {
         let route = AVAudioSession.sharedInstance().currentRoute
         guard let output = route.outputs.first else {
@@ -47,6 +66,8 @@ final class AudioRouteMonitor {
             let name = output.portName.lowercased()
             if name.contains("airpod") {
                 routeIcon = "airpodspro"
+            } else if Self.isCar(output.portName) {
+                routeIcon = "car.fill"
             } else {
                 routeIcon = "hifispeaker.fill"
             }
@@ -56,6 +77,9 @@ final class AudioRouteMonitor {
             isExternalRoute = true
         case .airPlay:
             routeIcon = "airplayaudio"
+            isExternalRoute = true
+        case .carAudio:
+            routeIcon = "car.fill"
             isExternalRoute = true
         case .usbAudio:
             routeIcon = "cable.connector"

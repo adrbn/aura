@@ -66,7 +66,7 @@ struct MissingSongsSection: View {
     private func title(of fetch: ReleaseFetch?) -> String {
         if let fetch, fetch.isActive {
             guard fetch.stage == .downloading, fetch.progress > 0 else { return fetch.headline }
-            return "\(fetch.headline) · \(fetch.progress.formatted(.percent.precision(.fractionLength(0))))"
+            return "\(fetch.headline), \(fetch.progress.formatted(.percent.precision(.fractionLength(0))))"
         }
         if fetch?.stage == .failed { return String(localized: "Try Again") }
         return missing.count == 1 ? String(localized: "Get It") : String(localized: "Get All")
@@ -101,16 +101,21 @@ private struct MissingSongRow: View {
         HStack(spacing: 12) {
             HStack(spacing: 12) {
                 Text(track.track_position.map(String.init) ?? "")
-                    .font(.subheadline).foregroundStyle(.secondary).frame(width: 24)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .opacity(isCurrent ? 0 : 1)
+                    .overlay { if isCurrent { PlayingSign().foregroundStyle(accentColor.playing) } }
+                    .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor) : AnyShapeStyle(.primary))
-                        .lineLimit(1)
-                    Text(track.artist?.name ?? release.artist.name)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Marquee(key: track.title, alignment: .leading) {
+                        Text(track.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor.playing) : AnyShapeStyle(.primary))
+                    }
+                    Marquee(key: track.artist?.name ?? release.artist.name, alignment: .leading) {
+                        Text(track.artist?.name ?? release.artist.name)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: 8)
                 Text(length).font(.caption).foregroundStyle(.secondary)

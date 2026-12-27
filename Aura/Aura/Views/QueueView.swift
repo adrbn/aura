@@ -3,7 +3,6 @@ import SwiftUI
 struct QueueView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appAccentColor) private var accentColor
     @State private var undoQueue: [Song]?
     @State private var undoTimer: Timer?
     /// Rows have scrolled under the head: its fade shows. Flipped once, not set every frame —
@@ -20,22 +19,19 @@ struct QueueView: View {
         } else {
             NavigationStack {
                 queueList
-                    .background(Color.themeBg)
-                    .navigationTitle("")
+                    .listStyle(.plain)
+                    .auraSheet()
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text("Queue").font(.headline)
-                        }
-                    }
-                    .toolbar {
+                        // As the other sheets: close at the left, the sheet's action at the right.
                         ToolbarItem(placement: .topBarLeading) {
+                            Button { dismiss() } label: { Image(systemName: "xmark") }
+                                .accessibilityLabel(Text("Done"))
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
                             if !autoNextSongs.isEmpty || !player.userQueue.isEmpty {
                                 Button("Clear") { player.clearUpNext() }
                             }
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { dismiss() }
                         }
                     }
             }
@@ -44,29 +40,35 @@ struct QueueView: View {
 
     private var queueList: some View {
         List {
+            if !embedded {
+                SheetTitle("Queue")
+                    .padding(.horizontal, 16)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             Group {
                 // Now playing
                 if !embedded, let song = player.currentSong {
-                    Section("Now Playing") {
+                    Section {
                         HStack(spacing: 12) {
                             CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 50, cornerRadius: 6, fallbackCoverArt: song.albumId)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(song.title)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(accentColor)
-                                    .lineLimit(1)
-                                Text(song.artist ?? String(localized: "Unknown Artist"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                Marquee(key: song.displayTitle, alignment: .leading) {
+                                    Text(song.displayTitle)
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                Marquee(key: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"), alignment: .leading) {
+                                    Text(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                             Spacer()
-                            if player.isPlaying {
-                                Image(systemName: "waveform")
-                                    .foregroundStyle(accentColor)
-                                    .symbolEffect(.variableColor.iterative)
-                            }
+                            PlayingSign().foregroundStyle(.secondary)
                         }
+                    } header: {
+                        SheetSectionTitle("Now Playing")
                     }
                 }
 
@@ -80,13 +82,15 @@ struct QueueView: View {
                             HStack(spacing: 12) {
                                 CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 46, cornerRadius: 6, fallbackCoverArt: song.albumId)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(song.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .lineLimit(1)
-                                    Text(song.artist ?? String(localized: "Unknown Artist"))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                    Marquee(key: song.displayTitle, alignment: .leading) {
+                                        Text(song.displayTitle)
+                                            .font(.subheadline.weight(.medium))
+                                    }
+                                    Marquee(key: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"), alignment: .leading) {
+                                        Text(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                                 Spacer()
                                 Image(systemName: "line.3.horizontal")
@@ -94,10 +98,10 @@ struct QueueView: View {
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
                             }
+                            .opacity(player.isUnavailable(song) ? Self.unavailableOpacity : 1)
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                let song = player.userQueue.remove(at: index)
-                                player.playSong(song, fromQueue: player.queue, startIndex: player.queueIndex, source: .queue)
+                                player.playQueued(at: index)
                             }
                         }
                         .onDelete { indices in
@@ -111,12 +115,12 @@ struct QueueView: View {
                         }
                     } header: {
                         HStack {
-                            Text("Next in Queue")
+                            SheetSectionTitle("Next in Queue")
                             Spacer()
                             Button("Clear") {
                                 player.userQueue = []
                             }
-                            .font(.caption)
+                            .font(.subheadline.weight(.semibold))
                             .textCase(nil)
                         }
                     }
@@ -132,13 +136,15 @@ struct QueueView: View {
                             HStack(spacing: 12) {
                                 CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 46, cornerRadius: 6, fallbackCoverArt: song.albumId)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(song.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .lineLimit(1)
-                                    Text(song.artist ?? String(localized: "Unknown Artist"))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                    Marquee(key: song.displayTitle, alignment: .leading) {
+                                        Text(song.displayTitle)
+                                            .font(.subheadline.weight(.medium))
+                                    }
+                                    Marquee(key: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"), alignment: .leading) {
+                                        Text(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                                 Spacer()
                                 Image(systemName: "line.3.horizontal")
@@ -146,12 +152,10 @@ struct QueueView: View {
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
                             }
+                            .opacity(player.isUnavailable(song) ? Self.unavailableOpacity : 1)
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                let actualIndex = player.queueIndex + 1 + index
-                                if actualIndex < player.queue.count {
-                                    player.playSong(song, fromQueue: player.queue, startIndex: actualIndex, source: .autoplay)
-                                }
+                                player.playFromQueue(at: player.queueIndex + 1 + index)
                             }
                         }
                         .onDelete { indices in
@@ -168,7 +172,7 @@ struct QueueView: View {
                         }
                     } header: {
                         HStack {
-                            Text("Autoplay")
+                            SheetSectionTitle("Autoplay")
                             Spacer()
                             Button {
                                 if let old = player.shuffleUpNext() {
@@ -187,7 +191,7 @@ struct QueueView: View {
                         }
                     }
                 } else if player.userQueue.isEmpty {
-                    Section("Autoplay") {
+                    Section {
                         // The tail is fetched after playback starts, and the server's
                         // recommendation agent can take half a minute to answer. Say so,
                         // rather than claim there is nothing coming.
@@ -203,11 +207,13 @@ struct QueueView: View {
                                 .foregroundStyle(.secondary)
                                 .font(.subheadline)
                         }
+                    } header: {
+                        SheetSectionTitle("Autoplay")
                     }
                 }
             }
-            // Beside the player, the rows sit on its own background.
-            .listRowBackground(embedded ? Color.clear : nil)
+            // Rows on the page itself, as every 2.0 list; beside the player, without lines.
+            .listRowBackground(Color.clear)
             .listRowSeparator(embedded ? .hidden : .automatic)
         }
         // A song played leaves the top and the rest slide up; a new album's songs fade
@@ -263,10 +269,20 @@ struct QueueView: View {
         let id: String
     }
 
+    /// A song the queue skips for now, offline and not on this device: still in its place for
+    /// when the connection is back, but dimmed.
+    static let unavailableOpacity = 0.35
+
     private var autoNextSongs: [Song] {
         guard !player.queue.isEmpty, player.queueIndex + 1 < player.queue.count else { return [] }
-        return Array(player.queue[(player.queueIndex + 1)...])
+        return Array(player.queue[(player.queueIndex + 1)...].prefix(Self.shownRows))
     }
+
+    /// How many coming songs the queue lists. A song played from Songs queues the whole
+    /// library; listing and keying 22 000 rows on each redraw of Now Playing kept half the
+    /// phone busy while it was open.
+    /// ponytail: 200 rows; past them the queue still plays on, it just isn't listed.
+    static let shownRows = 200
 }
 
 // MARK: - Beside or under the player
@@ -276,39 +292,41 @@ struct QueueView: View {
 /// repeat, compact rows, and the autoplay tail under its own heading.
 extension QueueView {
     var embeddedQueue: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let rows = upcomingRows
+        return VStack(alignment: .leading, spacing: 0) {
             // The head sits 18pt above the first row; the fade under it only shows once the
             // rows scroll, so at rest it doesn't hold them away.
             embeddedHeader.padding(.top, 14).padding(.bottom, 6)
             List {
-                ForEach(Self.keyed(player.userQueue)) { row in
-                    embeddedRow(row.song)
-                        .onTapGesture {
-                            let song = player.userQueue.remove(at: row.index)
-                            player.playSong(song, fromQueue: player.queue, startIndex: player.queueIndex, source: .queue)
+                // One list of rows, autoplay's heading among them: a row only moves within its
+                // own ForEach, so with one per part an autoplay song could not be brought up
+                // above the playlist's.
+                ForEach(rows) { row in
+                    Group {
+                        if let song = row.song {
+                            embeddedRow(song).onTapGesture { play(row) }
+                        } else {
+                            autoplayHeading
                         }
+                    }
+                    .moveDisabled(row.song == nil)
+                    .deleteDisabled(row.song == nil)
                 }
                 .onDelete { indices in
-                    for i in indices.sorted().reversed() { player.userQueue.remove(at: i) }
-                }
-                .onMove { UIImpactFeedbackGenerator(style: .soft).impactOccurred(); player.userQueue.move(fromOffsets: $0, toOffset: $1) }
-
-                queueSection(fromSourceSongs, start: player.queueIndex + 1, source: player.playbackSource)
-
-                let autoplay = autoplaySongs
-                if !autoplay.isEmpty {
-                    // A small mark beside the word: as a Label's icon the infinity drew at the
-                    // full headline size and outweighed the heading itself.
-                    HStack(spacing: 6) {
-                        Image(systemName: "infinity").font(.footnote.weight(.bold))
-                        Text("Autoplay")
+                    for row in indices.map({ rows[$0] }).sorted(by: { $0.index > $1.index }) {
+                        if row.part == .queued { player.userQueue.remove(at: row.index) } else { player.removeFromQueue(at: row.index) }
                     }
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .padding(.top, 14)
-                        .embeddedRowStyle()
-                    queueSection(autoplay, start: autoplayStart, source: .autoplay)
-                } else if player.userQueue.isEmpty && fromSourceSongs.isEmpty {
+                }
+                .onMove { from, to in
+                    // One at a time, as a finger drags them.
+                    guard let row = from.first.map({ rows[$0] }), row.song != nil else { return }
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                    player.moveUpcoming(row.part, at: row.index,
+                                        to: AudioPlayer.queueDrop(at: to, queued: player.userQueue.count,
+                                                                  source: fromSourceSongs.count, byHand: row.part == .queued))
+                }
+
+                if rows.isEmpty {
                     Group {
                         if player.isBuildingQueue {
                             HStack(spacing: 10) {
@@ -348,8 +366,7 @@ extension QueueView {
                     Color.white
                 }
             }
-            .animation(.smooth(duration: 0.35), value: Self.keyed(player.userQueue).map(\.id))
-            .animation(.smooth(duration: 0.35), value: Self.keyed(autoNextSongs).map(\.id))
+            .animation(.smooth(duration: 0.35), value: rows.map(\.id))
             // Warm every row's cover up front — loading them as they scroll in shows placeholders.
             .task(id: upcomingCovers) {
                 ArtworkCache.shared.prefetch(coverArtIds: upcomingCovers, pointSize: 52)
@@ -397,39 +414,66 @@ extension QueueView {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// Rows of `player.queue` from `start` on, each played from where it stands.
-    @ViewBuilder
-    private func queueSection(_ songs: [Song], start: Int, source: PlaybackSource) -> some View {
-        ForEach(Self.keyed(songs)) { row in
-            embeddedRow(row.song)
-                .onTapGesture {
-                    let index = start + row.index
-                    if index < player.queue.count {
-                        player.playSong(row.song, fromQueue: player.queue, startIndex: index, source: source)
-                    }
-                }
+    /// A row of Playing Next: a song, or autoplay's heading (no song).
+    private struct UpcomingRow: Identifiable {
+        let id: String
+        var song: Song? = nil
+        let part: AudioPlayer.QueuePart
+        /// Its place in `userQueue` for a song queued by hand, in `queue` for the others.
+        var index = 0
+    }
+
+    private var upcomingRows: [UpcomingRow] {
+        let queued = player.userQueue, source = fromSourceSongs, autoplay = autoplaySongs
+        var rows = Self.keyed(queued + source + autoplay).map { row in
+            let past = row.index - queued.count
+            return if past < 0 {
+                UpcomingRow(id: row.id, song: row.song, part: .queued, index: row.index)
+            } else if past < source.count {
+                UpcomingRow(id: row.id, song: row.song, part: .source, index: player.queueIndex + 1 + past)
+            } else {
+                UpcomingRow(id: row.id, song: row.song, part: .autoplay, index: autoplayStart + past - source.count)
+            }
         }
-        .onDelete { indices in
-            for offset in indices.map({ $0 + start }).sorted().reversed() { player.removeFromQueue(at: offset) }
+        if !autoplay.isEmpty { rows.insert(UpcomingRow(id: "autoplay", part: .autoplay), at: queued.count + source.count) }
+        return rows
+    }
+
+    private func play(_ row: UpcomingRow) {
+        if row.part == .queued {
+            player.playQueued(at: row.index)
+        } else {
+            player.playFromQueue(at: row.index)
         }
-        .onMove { from, to in
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-            player.moveInQueue(from: IndexSet(from.map { $0 + start }), to: to + start)
+    }
+
+    /// A small mark beside the word: as a Label's icon the infinity drew at the full headline
+    /// size and outweighed the heading itself.
+    private var autoplayHeading: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "infinity").font(.footnote.weight(.bold))
+            Text("Autoplay")
         }
+        .font(.headline)
+        .foregroundStyle(.white)
+        .padding(.top, 14)
+        .embeddedRowStyle()
     }
 
     private func embeddedRow(_ song: Song) -> some View {
         HStack(spacing: 12) {
             CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 52, cornerRadius: 6, fallbackCoverArt: song.albumId)
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
-                    .font(.body)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text(song.artist ?? String(localized: "Unknown Artist"))
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
+                Marquee(key: song.displayTitle, alignment: .leading) {
+                    Text(song.displayTitle)
+                        .font(.body)
+                        .foregroundStyle(.white)
+                }
+                Marquee(key: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"), alignment: .leading) {
+                    Text(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"))
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.55))
+                }
             }
             Spacer(minLength: 8)
             Image(systemName: "line.3.horizontal")
@@ -437,6 +481,7 @@ extension QueueView {
                 .foregroundStyle(.white.opacity(0.35))
                 .accessibilityHidden(true)
         }
+        .opacity(player.isUnavailable(song) ? Self.unavailableOpacity : 1)
         .contentShape(Rectangle())
         // A held row lifts as a rounded tile; with the clear row background it lifted on black.
         .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -452,13 +497,13 @@ extension QueueView {
     private var fromSourceSongs: [Song] {
         let start = player.queueIndex + 1
         guard start < autoplayStart, autoplayStart <= player.queue.count else { return [] }
-        return Array(player.queue[start..<autoplayStart])
+        return Array(player.queue[start..<min(autoplayStart, start + Self.shownRows)])
     }
 
     /// Songs added after the source ran out, by autoplay.
     private var autoplaySongs: [Song] {
         guard autoplayStart < player.queue.count else { return [] }
-        return Array(player.queue[autoplayStart...])
+        return Array(player.queue[autoplayStart...].prefix(Self.shownRows))
     }
 }
 
@@ -470,3 +515,4 @@ private extension View {
             .listRowSeparator(.hidden)
     }
 }
+

@@ -97,6 +97,7 @@ final class ServerManager {
 
     private func refreshHeaders() {
         ServerHeaders.update(servers + [currentServer].compactMap { $0 })
+        ServerTrust.update(servers + [currentServer].compactMap { $0 })
     }
 
     func saveServers() {
@@ -119,6 +120,10 @@ final class ServerManager {
         if currentServer == nil {
             currentServer = server
             saveCurrentServer()
+            // The first server, added to an app already open on the songs of the device: its
+            // start had nothing to watch.
+            startMonitoring()
+            Task { await testConnection() }
         }
     }
 
@@ -147,6 +152,29 @@ final class ServerManager {
             // immediately, not one refresh later.
             MixGenerator.shared.restoreForServer(currentServer?.id)
         }
+        if let certificate = server.clientCertificate { forgetIfUnused(certificate) }
+    }
+
+    /// Puts a client certificate on a saved server, or takes it off, in the list and in the
+    /// current selection; an old one no server uses any more leaves the Keychain.
+    func setClientCertificate(_ certificate: ClientCertificate?, for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        let old = servers[index].clientCertificate
+        servers[index].clientCertificate = certificate
+        saveServers()
+        if currentServer?.id == id {
+            currentServer?.clientCertificate = certificate
+            saveCurrentServer()
+        }
+        if let old, old != certificate { forgetIfUnused(old) }
+    }
+
+    /// Deletes a client certificate from the Keychain unless a saved server still uses it:
+    /// importing the same file for two servers gives both the same one.
+    func forgetIfUnused(_ certificate: ClientCertificate) {
+        let inUse = (servers + [currentServer].compactMap { $0 })
+            .contains { $0.clientCertificate?.reference == certificate.reference }
+        if !inUse { certificate.deleteFromKeychain() }
     }
 
     @MainActor
@@ -233,7 +261,7 @@ final class ServerManager {
         } catch {
             await MainActor.run {
                 self.isConnected = false
-                self.connectionError = error.localizedDescription
+                self.connectionError = (error as? URLError).flatMap(ClientCertificate.message(for:)) ?? error.localizedDescription
                 self.consecutiveFailures += 1
                 self.enableAutoOfflineIfNeeded()
             }
@@ -387,7 +415,13 @@ final class ServerManager {
 
             DispatchQueue.main.async {
                 self.hasNetwork = isReachable
-                self.isExpensiveNetwork = path.isExpensive
+                // iOS calls 5G inexpensive, like Wi-Fi, when "Allow More Data on 5G" is on: the
+                // interface is asked too, or the cellular quality would never apply there.
+                let metered = path.isExpensive || path.usesInterfaceType(.cellular)
+                if metered != self.isExpensiveNetwork {
+                    AppLogger.shared.log("📶 Cellular quality \(metered ? "on" : "off") (expensive: \(path.isExpensive))")
+                }
+                self.isExpensiveNetwork = metered
                 self.pathKnown = true
 
                 if !isReachable {
@@ -404,7 +438,7 @@ final class ServerManager {
                 if prev != .satisfied {
                     AppLogger.shared.log("📡 Network restored — testing server")
                 }
-                Task { await self.testConnection() }
+                if self.hasServer { Task { await self.testConnection() } }
 
                 // Restart timer with base interval after a state change
                 if self.connectivityTimer != nil {
@@ -464,6 +498,8 @@ final class ServerManager {
 
     func startMonitoring() {
         stopMonitoring()
+        // Nothing to watch with no server: the online app starts it again once one is added.
+        guard hasServer else { return }
         scheduleNextCheck()
     }
 
@@ -490,6 +526,17 @@ final class ServerManager {
     }
 
     var hasServer: Bool { currentServer != nil }
+
+    /// Chosen in the onboarding instead of a server (issue 67): Aura on the songs imported
+    /// from Files. With no server set up, `AppSettings.offlineMode` is on, so the app is its
+    /// offline self; a server added later brings the online app back, the imports kept.
+    var usesLocalLibrary = UserDefaults.standard.bool(forKey: "aura_local_library") {
+        didSet { UserDefaults.standard.set(usesLocalLibrary, forKey: "aura_local_library") }
+    }
+
+    /// Something to open the app on: a server, or the songs on this iPhone. Otherwise the
+    /// onboarding's server page.
+    var hasLibrary: Bool { hasServer || usesLocalLibrary }
 }
 
 // MARK: - Offline Scrobble Queue
@@ -563,6 +610,18 @@ final class ScrobbleQueue {
     private func save(_ queue: [String]) {
         UserDefaults.standard.set(queue, forKey: key)
     }
+}
+
+// MARK: - Favourites
+
+/// Songs favourited or not since the app opened. A list holds copies of its songs, so its hearts
+/// would otherwise stay as they were when it loaded. Read and set on the main thread.
+@Observable final class SongStars {
+    static let shared = SongStars()
+    private var changed: [String: Bool] = [:]
+
+    func isStarred(_ song: Song) -> Bool { changed[song.id] ?? song.isStarred }
+    func set(_ id: String, _ starred: Bool) { changed[id] = starred }
 }
 
 // MARK: - Offline Favourites
@@ -769,7 +828,9 @@ final class SongRatings {
 
     /// `rating` 0 clears it.
     func set(_ rating: Int, for song: Song) {
-        guard !song.isPreview else { return }
+        // An imported song's rating could never reach the server, and a pending one that
+        // can't be sent stops every rating queued behind it.
+        guard !song.isPreview, !song.isLocal else { return }
         local[song.id] = rating
         var pending = loadPending()
         pending[song.id] = rating

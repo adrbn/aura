@@ -2,6 +2,22 @@ import SwiftUI
 
 // MARK: - Song Info Sheet
 
+/// A part of a sheet, named as the 2.0 sheets do: bold, in the text's colour, not the
+/// system's small grey capitals.
+struct SheetSectionTitle: View {
+    let text: LocalizedStringKey
+    init(_ text: LocalizedStringKey) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.title3.bold())
+            // The colour itself: in a List's header, `.primary` is the header's own grey.
+            .foregroundStyle(Color.primary)
+            .textCase(nil)
+    }
+}
+
+
 #if os(iOS)
 struct SongInfoSheet: View {
     let song: Song
@@ -9,30 +25,32 @@ struct SongInfoSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Track Info") {
+                SheetTitle("File Info")
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
+                Section {
                     infoRow("Title", song.title)
-                    infoRow("Artist", song.artist ?? String(localized: "Unknown"))
+                    infoRow("Artist", song.artist?.displayCredit ?? String(localized: "Unknown"))
                     infoRow("Album", song.album ?? String(localized: "Unknown"))
                     if let track = song.track { infoRow("Track #", "\(track)") }
                     if let year = song.year { infoRow("Year", "\(year)") }
-                    if let genre = song.genre { infoRow("Genre", genre) }
+                    if !song.genreNames.isEmpty { infoRow("Genre", song.genreNames.joined(separator: ", ")) }
                     infoRow("Duration", song.durationFormatted)
                     if let bpm = song.bpm, bpm > 0 { infoRow("BPM", "\(bpm)") }
                     if let pc = song.playCount { infoRow("Play Count", "\(pc)") }
+                } header: {
+                    SheetSectionTitle("Track Info")
                 }
                 SongRatingSection(song: song)
                 SongFileSections(song: song)
             }
             .scrollIndicators(.hidden)
             .auraSheet()
-            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("File Info").font(.headline)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(Text("Done"))
                 }
             }
         }
@@ -86,8 +104,10 @@ struct SongFileSections: View {
 
     var body: some View {
         ForEach(Array(Self.groups(for: song).enumerated()), id: \.offset) { _, group in
-            Section(group.title) {
+            Section {
                 ForEach(Array(group.rows.enumerated()), id: \.offset) { _, row in infoRow(row.label, row.value) }
+            } header: {
+                SheetSectionTitle(group.title)
             }
         }
     }
@@ -159,7 +179,7 @@ struct SongRatingSection: View {
         if !song.isPreview {
             let ratings = SongRatings.shared
             let rating = ratings.rating(for: song)
-            Section("Rating") {
+            Section {
                 HStack(spacing: 16) {
                     ForEach(1...5, id: \.self) { star in
                         Button {
@@ -185,8 +205,38 @@ struct SongRatingSection: View {
                     @unknown default: break
                     }
                 }
+            } header: {
+                SheetSectionTitle("Rating")
             }
         }
     }
 }
 
+
+// MARK: - Go to Artist
+
+/// "Go to Artist" in a context menu: one item, or a submenu naming each artist when the
+/// server credits several (OpenSubsonic `artists`). Without those credits the single id,
+/// as before.
+struct GoToArtistItems: View {
+    let credits: [ArtistRef]?
+    let artistId: String?
+    var systemImage = "person"
+
+    var body: some View {
+        let linked = ArtistRef.openable(credits)
+        if linked.count > 1 {
+            Menu {
+                ForEach(linked) { artist in
+                    Button(artist.name) { AudioPlayer.shared.pendingArtistId = artist.id }
+                }
+            } label: {
+                Label("Go to Artist", systemImage: systemImage)
+            }
+        } else if let artistId {
+            Button { AudioPlayer.shared.pendingArtistId = artistId } label: {
+                Label("Go to Artist", systemImage: systemImage)
+            }
+        }
+    }
+}

@@ -10,7 +10,7 @@ actor SubsonicClient {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
         config.httpMaximumConnectionsPerHost = 10
-        self.session = URLSession(configuration: config)
+        self.session = URLSession(configuration: config, delegate: ServerTrust.Delegate.shared, delegateQueue: nil)
     }
 
     /// Query-value character set: urlQueryAllowed minus characters that are
@@ -48,6 +48,9 @@ actor SubsonicClient {
     #endif
 
     private func buildURL(server: ServerConfig, endpoint: String, params: [String: String] = [:], musicFolderIds: [Int] = []) -> URL? {
+        // A song imported from Files has no counterpart on the server: no request is made for
+        // it, and the caller gets the same invalidURL it would for any id it can't send.
+        if params.values.contains(where: Song.isLocalId) { return nil }
         var urlString = "\(server.baseURL)/rest/\(endpoint)?\(Self.authQuery(for: server))"
         for (key, value) in params {
             urlString += "&\(key)=\(value.addingPercentEncoding(withAllowedCharacters: Self.queryValueAllowed) ?? value)"
@@ -63,8 +66,21 @@ actor SubsonicClient {
         }
         var request = ServerHeaders.request(url, server: server)
         if let timeout { request.timeoutInterval = timeout }
-        let (data, _) = try await session.data(for: request)
-        let response = try JSONDecoder().decode(SubsonicResponse<EmptyContent>.self, from: data)
+        let (data, response) = try await session.data(for: request)
+        // nginx turns away a missing or refused client certificate with a 400 page rather
+        // than in the handshake: said the way Traefik and Caddy say it.
+        if (response as? HTTPURLResponse)?.statusCode == 400 {
+            let page = String(decoding: data, as: UTF8.self)
+            if page.contains("No required SSL certificate") { throw URLError(.clientCertificateRequired) }
+            if page.contains("SSL certificate error") { throw URLError(.clientCertificateRejected) }
+        }
+        // Anything but a Subsonic answer, typically a web page: a proxy's error page, an
+        // http:// request sent to an https-only port, a dynamic-DNS forwarding page. The
+        // decoder's own "isn't in the correct format" told the user nothing (issue 63).
+        guard let response = try? JSONDecoder().decode(SubsonicResponse<EmptyContent>.self, from: data) else {
+            throw SubsonicClientError.notMusicServer
+        }
+        AudioCacheManager.shared.note(server, type: response.subsonicResponse.type)
         return response.subsonicResponse.status == "ok"
     }
 
@@ -86,6 +102,29 @@ actor SubsonicClient {
         return named
     }
 
+    // MARK: Covers ahead of the rows
+
+    /// Every list the server sends has its first covers fetched as it arrives, before any
+    /// row asks: a row then finds its picture already there instead of loading it in view.
+    /// Covers show any size already cached while their own loads, so one size each is
+    /// enough. The first 40 only: past those the lists prefetch as they scroll.
+    private static let warmCount = 40
+
+    private func warm(songs: [Song]?) {
+        guard let songs else { return }
+        ArtworkCache.shared.prefetch(coverArtIds: songs.prefix(Self.warmCount).compactMap { $0.coverArt ?? $0.albumId }, pointSize: 50)
+    }
+
+    private func warm(albums: [Album]?) {
+        guard let albums else { return }
+        ArtworkCache.shared.prefetch(coverArtIds: albums.prefix(Self.warmCount).compactMap(\.coverArt), pointSize: 160)
+    }
+
+    private func warm(artists: [String?]?) {
+        guard let artists else { return }
+        ArtworkCache.shared.prefetch(coverArtIds: artists.prefix(Self.warmCount).compactMap { $0 }, pointSize: 120)
+    }
+
     func getAlbumList2(server: ServerConfig, type: String, size: Int = 20, offset: Int = 0, musicFolderId: Int? = nil) async throws -> [Album] {
         let params = ["type": type, "size": String(size), "offset": String(offset)]
         let folders = musicFolderId.map { [$0] } ?? AppSettings.shared.selectedMusicFolderIds
@@ -95,6 +134,7 @@ actor SubsonicClient {
 
         let data = try await fetchData(from: url)
         let wrapper = try decodeSubsonic(data: data, key: "albumList2", as: AlbumList2.self)
+        warm(albums: wrapper.album)
         return wrapper.album ?? []
     }
 
@@ -103,7 +143,16 @@ actor SubsonicClient {
             throw SubsonicClientError.invalidURL
         }
         let data = try await fetchData(from: url)
-        let wrapper = try decodeSubsonic(data: data, key: "album", as: AlbumWithSongs.self)
+        var wrapper = try decodeSubsonic(data: data, key: "album", as: AlbumWithSongs.self)
+        // In disc and track order: the server sent GTA VI's disc 2 opener, whose date tag
+        // holds only a year, after the whole album.
+        if let songs = wrapper.song, songs.allSatisfy({ $0.track != nil }) {
+            wrapper.song = songs.enumerated().sorted {
+                ($0.element.discNumber ?? 1, $0.element.track ?? 0, $0.offset)
+                    < ($1.element.discNumber ?? 1, $1.element.track ?? 0, $1.offset)
+            }.map(\.element)
+        }
+        warm(songs: wrapper.song)
         return wrapper
     }
 
@@ -122,7 +171,9 @@ actor SubsonicClient {
             throw SubsonicClientError.invalidURL
         }
         let data = try await fetchData(from: url)
-        return try decodeSubsonic(data: data, key: "artist", as: ArtistWithAlbums.self)
+        let artist = try decodeSubsonic(data: data, key: "artist", as: ArtistWithAlbums.self)
+        warm(albums: artist.album)
+        return artist
     }
 
     func getPlaylists(server: ServerConfig) async throws -> [Playlist] {
@@ -151,6 +202,7 @@ actor SubsonicClient {
         }
         let data = try await fetchData(from: url)
         let playlist = try decodeSubsonic(data: data, key: "playlist", as: PlaylistWithSongs.self)
+        warm(songs: playlist.entry)
         PlaylistOwners.remember([(playlist.id, playlist.owner)])
         return playlist
     }
@@ -167,7 +219,7 @@ actor SubsonicClient {
             throw SubsonicClientError.invalidURL
         }
         var items = components.queryItems ?? []
-        for id in songIds {
+        for id in songIds where !Song.isLocalId(id) {
             items.append(URLQueryItem(name: "songId", value: id))
         }
         components.queryItems = items
@@ -188,7 +240,12 @@ actor SubsonicClient {
         guard let url = buildURL(server: server, endpoint: "search3", params: params, musicFolderIds: folders) else { throw SubsonicClientError.invalidURL }
 
         let data = try await fetchData(from: url)
-        return try decodeSubsonic(data: data, key: "searchResult3", as: SearchResult3.self)
+        let result = try decodeSubsonic(data: data, key: "searchResult3", as: SearchResult3.self)
+        // The first page only: reading a whole library page by page asked for 40 covers each.
+        if songOffset == 0 {
+            warm(albums: result.album); warm(songs: result.song); warm(artists: result.artist?.map(\.coverArt))
+        }
+        return result
     }
 
     func getRandomSongs(server: ServerConfig, size: Int = 20, musicFolderId: Int? = nil) async throws -> [Song] {
@@ -200,6 +257,7 @@ actor SubsonicClient {
 
         let data = try await fetchData(from: url)
         let wrapper = try decodeSubsonic(data: data, key: "randomSongs", as: RandomSongsContainer.self)
+        warm(songs: wrapper.song)
         return wrapper.song ?? []
     }
 
@@ -208,10 +266,18 @@ actor SubsonicClient {
             throw SubsonicClientError.invalidURL
         }
         let data = try await fetchData(from: url)
-        return try decodeSubsonic(data: data, key: "starred2", as: Starred2.self)
+        let starred = try decodeSubsonic(data: data, key: "starred2", as: Starred2.self)
+        warm(albums: starred.album); warm(songs: starred.song); warm(artists: starred.artist?.map(\.coverArt))
+        return starred
     }
 
     func star(server: ServerConfig, id: String, type: StarType = .song) async throws {
+        if type == .song { await MainActor.run { SongStars.shared.set(id, true) } }
+        // No connection: kept for later without waiting half a minute for the request to fail.
+        if type == .song, AppSettings.shared.offlineMode || !ServerManager.shared.hasNetwork {
+            StarQueue.shared.enqueue(id, starred: true)
+            return
+        }
         var params: [String: String] = [:]
         switch type {
         case .song: params["id"] = id
@@ -237,6 +303,13 @@ actor SubsonicClient {
     }
 
     func unstar(server: ServerConfig, id: String, type: StarType = .song) async throws {
+        if type == .song { await MainActor.run { SongStars.shared.set(id, false) } }
+        // No connection: kept for later without waiting half a minute for the request to fail.
+        if type == .song, AppSettings.shared.offlineMode || !ServerManager.shared.hasNetwork {
+            StarQueue.shared.enqueue(id, starred: false)
+            await MainActor.run { NotificationCenter.default.post(name: .unstarred, object: id) }
+            return
+        }
         var params: [String: String] = [:]
         switch type {
         case .song: params["id"] = id
@@ -253,11 +326,20 @@ actor SubsonicClient {
             // The server can't be reached: the song is a favourite here, and there once it's back.
             StarQueue.shared.enqueue(id, starred: false)
         }
+        // Whoever unstarred it, the lists of favourites on screen let it go.
+        await MainActor.run { NotificationCenter.default.post(name: .unstarred, object: id) }
     }
 
     /// Saves the queue on the server, so another client can pick it up where Aura left it.
     /// `position` is in milliseconds.
     func savePlayQueue(server: ServerConfig, ids: [String], current: String, position: Int) async throws {
+        // Songs imported from Files stay out of the server's copy of the queue: it can't hold
+        // ids it doesn't know.
+        let ids = ids.filter { !Song.isLocalId($0) }
+        guard let first = ids.first else { return }
+        // Another song stands in for a local one: from its start, not from this one's position.
+        let position = Song.isLocalId(current) ? 0 : position
+        let current = Song.isLocalId(current) ? first : current
         var urlString = "\(server.baseURL)/rest/savePlayQueue?\(Self.authQuery(for: server))"
         for id in ids {
             urlString += "&id=\(id.addingPercentEncoding(withAllowedCharacters: Self.queryValueAllowed) ?? id)"
@@ -298,6 +380,8 @@ actor SubsonicClient {
     /// to ListenBrainz or Last.fm); true counts the listen.
     /// `time`, when the listen happened: an offline play sent later keeps its own moment.
     func scrobble(server: ServerConfig, id: String, submission: Bool = true, time: Date? = nil) async throws {
+        // Returns rather than throws: a failed scrobble is queued to be sent again, forever.
+        guard !Song.isLocalId(id) else { return }
         var params = ["id": id, "submission": submission ? "true" : "false"]
         if let time { params["time"] = String(Int64(time.timeIntervalSince1970 * 1000)) }
         guard let url = buildURL(server: server, endpoint: "scrobble", params: params) else {
@@ -312,6 +396,7 @@ actor SubsonicClient {
         ]) else { throw SubsonicClientError.invalidURL }
         let data = try await fetchData(from: url)
         let wrapper = try decodeSubsonic(data: data, key: "topSongs", as: TopSongsContainer.self)
+        warm(songs: wrapper.song)
         return wrapper.song ?? []
     }
 
@@ -321,6 +406,7 @@ actor SubsonicClient {
         ]) else { throw SubsonicClientError.invalidURL }
         let data = try await fetchData(from: url)
         let wrapper = try decodeSubsonic(data: data, key: "similarSongs2", as: SimilarSongsContainer.self)
+        warm(songs: wrapper.song)
         return wrapper.song ?? []
     }
 
@@ -330,7 +416,9 @@ actor SubsonicClient {
             "includeNotPresent": includeNotPresent ? "true" : "false"
         ]) else { throw SubsonicClientError.invalidURL }
         let data = try await fetchData(from: url)
-        return try decodeSubsonic(data: data, key: "artistInfo2", as: ArtistInfo2Container.self)
+        let info = try decodeSubsonic(data: data, key: "artistInfo2", as: ArtistInfo2Container.self)
+        warm(artists: info.similarArtist?.map(\.coverArt))
+        return info
     }
 
     func getAlbumInfo2(server: ServerConfig, id: String) async throws -> AlbumInfo {
@@ -356,6 +444,7 @@ actor SubsonicClient {
         let data = try await fetchData(from: url)
         struct Container: Decodable { let song: [Song]? }
         let wrapper = try decodeSubsonic(data: data, key: "songsByGenre", as: Container.self)
+        warm(songs: wrapper.song)
         return wrapper.song ?? []
     }
 
@@ -477,9 +566,10 @@ actor SubsonicClient {
         return total
     }
 
-    /// Navidrome native full scan (POST /api/scan?full=true)
+    /// A full scan rereads every file, not only the changed ones: Navidrome's `fullScan`
+    /// on startScan. Without it this was the quick scan under another name.
     func startFullScan(server: ServerConfig) async throws {
-        guard let url = URL(string: "\(server.baseURL)/rest/startScan?\(Self.authQuery(for: server))") else {
+        guard let url = URL(string: "\(server.baseURL)/rest/startScan?fullScan=true&\(Self.authQuery(for: server))") else {
             throw SubsonicClientError.invalidURL
         }
         _ = try await fetchData(from: url)
@@ -557,14 +647,14 @@ actor SubsonicClient {
             guard !unique.isEmpty else { throw SubsonicClientError.serverError }
             offset += songs.count
         }
-        return tree.contents(sourceID: sourceID)
+        return tree.top.contents(sourceID: sourceID)
     }
 
     private func folderContents(directories: [IndexedFolder] = [], children: [Song]) -> LibraryFolderContents {
-        let entries = directories + children.filter { $0.isDir == true }.map { IndexedFolder(id: $0.id, name: $0.title) }
+        let entries = directories + children.filter { $0.isDir == true }.map { IndexedFolder(id: $0.id, name: $0.title, created: $0.created) }
         var seen = Set<String>()
         let folders = entries.filter { seen.insert($0.id).inserted }
-            .map { LibraryFolder(id: .directory($0.id), name: $0.name) }
+            .map { LibraryFolder(id: .directory($0.id), name: $0.name, added: $0.created) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let songs = children.filter { $0.isDir != true && seen.insert($0.id).inserted }
         return LibraryFolderContents(folders: folders, songs: songs)
@@ -573,6 +663,7 @@ actor SubsonicClient {
     private struct IndexedFolder: Decodable {
         let id: String
         let name: String
+        var created: String? = nil
     }
 
     private struct FolderIndexes: Decodable {
@@ -621,7 +712,7 @@ actor SubsonicClient {
             throw SubsonicClientError.invalidURL
         }
         var items = components.queryItems ?? []
-        items += songIds.map { URLQueryItem(name: "songIdToAdd", value: $0) }
+        items += songIds.filter { !Song.isLocalId($0) }.map { URLQueryItem(name: "songIdToAdd", value: $0) }
         components.queryItems = items
         guard let url = components.url else { throw SubsonicClientError.invalidURL }
         _ = try await fetchData(from: url)
@@ -706,6 +797,7 @@ enum SubsonicClientError: LocalizedError {
     case serverError
     case decodingError
     case apiError(String)
+    case notMusicServer
 
     var errorDescription: String? {
         switch self {
@@ -713,6 +805,8 @@ enum SubsonicClientError: LocalizedError {
         case .serverError: return String(localized: "Server returned an error")
         case .decodingError: return String(localized: "Failed to decode response")
         case .apiError(let msg): return msg
+        case .notMusicServer:
+            return String(localized: "The server answered, but not as a music server. Check the address and port, and whether it only accepts https://.")
         }
     }
 }
@@ -728,6 +822,8 @@ extension SubsonicClient {
     nonisolated func coverArtURL(server: ServerConfig, id: String, size: Int = 300) -> URL? {
         // A song from outside the server — a release's preview — names its cover by address.
         if id.hasPrefix("https://") { return URL(string: id) }
+        // An imported song's cover is only ever the one saved from its file.
+        if Song.isLocalId(id) { return nil }
         let urlString = "\(server.baseURL)/rest/getCoverArt?\(SubsonicClient.authQuery(for: server))&id=\(id)&size=\(size)"
         return URL(string: urlString)
     }
@@ -736,6 +832,8 @@ extension SubsonicClient {
     nonisolated static let unplayableSuffixes: Set<String> = ["ogg", "opus", "wma", "ape", "wv", "tta", "mpc", "dsf", "dff"]
 
     nonisolated func streamURL(server: ServerConfig, id: String, maxBitRate: Int? = nil, songSuffix: String? = nil, songContentType: String? = nil) -> URL? {
+        // An imported song plays from its file or not at all.
+        if Song.isLocalId(id) { return nil }
         var urlString = "\(server.baseURL)/rest/stream?\(SubsonicClient.authQuery(for: server))&id=\(id)"
 
         let suffix = songSuffix?.lowercased() ?? ""
@@ -777,6 +875,7 @@ extension SubsonicClient {
     }
 
     nonisolated func downloadURL(server: ServerConfig, id: String) -> URL? {
+        if Song.isLocalId(id) { return nil }
         let urlString = "\(server.baseURL)/rest/download?\(SubsonicClient.authQuery(for: server))&id=\(id)&format=raw"
         return URL(string: urlString)
     }
@@ -797,4 +896,13 @@ enum PlaylistOwners {
         for case let (id, owner?) in owners { all[id] = owner }
         if all != before { UserDefaults.standard.set(all, forKey: key) }
     }
+}
+
+extension Notification.Name {
+    /// Posted on the main actor with the id of a song, album or artist that is no longer a
+    /// favourite.
+    static let unstarred = Notification.Name("unstarred")
+    /// Posted on the main actor when a playlist's picture is set or removed: the lists keyed
+    /// on its old `changed` token kept drawing the old one.
+    static let playlistCoverChanged = Notification.Name("playlistCoverChanged")
 }

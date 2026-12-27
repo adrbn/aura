@@ -21,9 +21,7 @@
 "Shuffle ${applicationName}" = "Lecture aléatoire sur ${applicationName}";
 "Toggle shuffle in ${applicationName}" = "Change la lecture aléatoire sur ${applicationName}";
 
-"Repeat in ${applicationName}" = "Répétition sur ${applicationName}";
-"Change repeat in ${applicationName}" = "Change la répétition sur ${applicationName}";
-
+"Play ${song} in ${applicationName}" = "Joue ${song} sur ${applicationName}";
 "Play ${playlist} in ${applicationName}" = "Joue ${playlist} sur ${applicationName}";
 "Play the ${playlist} playlist in ${applicationName}" = "Joue la playlist ${playlist} sur ${applicationName}";
 

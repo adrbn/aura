@@ -1,6 +1,5 @@
 #if os(iOS)
-import Foundation
-import UIKit
+import SwiftUI
 
 /// The library as the watch and the car browse it: what the phone's Home makes for you, the
 /// playlists, search, and what's in each — answered from what the phone already has where it
@@ -24,6 +23,7 @@ enum LibraryCatalog {
         case .open(let item): return reply(await listing(of: item))
         case .search(let query): return reply(await search(query))
         case .covers(let ids): return [WatchLinkKey.covers: await covers(ids)]
+        case .devices: return reply(await devices())
         }
     }
 
@@ -55,16 +55,27 @@ enum LibraryCatalog {
         }
     }
 
+    /// Queues all of `item`, right after the song playing or after everything queued so far.
+    static func queue(_ item: WatchItem, next: Bool) async {
+        let songs = await songs(of: item)
+        guard let first = songs.first else { return }
+        switch (next, songs.count) {
+        case (true, 1): player.playNext(first)
+        case (true, _): player.playNext(songs, name: item.title)
+        case (false, 1): player.addToQueue(first)
+        case (false, _): player.addToQueue(songs)
+        }
+    }
+
     /// Plays a song from Up Next: one queued by hand leaves the queue as it plays, one from
     /// the rest plays from where it stands. Checked first, in case the queue moved on.
     static func playUpcoming(_ songId: String, slot: Int, queued: Bool) {
         if queued {
             guard player.userQueue.indices.contains(slot), player.userQueue[slot].id == songId else { return }
-            let song = player.userQueue.remove(at: slot)
-            player.playSong(song, fromQueue: player.queue, startIndex: player.queueIndex, source: .queue)
+            player.playQueued(at: slot)
         } else {
             guard player.queue.indices.contains(slot), player.queue[slot].id == songId else { return }
-            player.playSong(player.queue[slot], fromQueue: player.queue, startIndex: slot, source: .autoplay)
+            player.playFromQueue(at: slot)
         }
     }
 
@@ -79,23 +90,138 @@ enum LibraryCatalog {
     /// favourites and the playlists.
     private static func shelf() async -> WatchShelf {
         await MixGenerator.shared.generateIfNeeded()
-        var mixes = MixGenerator.shared.mixes.map { Self.item($0) }
-        if AppSettings.shared.radarEnabled, let radar = RadarService.shared.current, !radar.releases.isEmpty {
-            let cover = radar.releases.lazy.compactMap(\.cover).first
-            mixes.insert(WatchItem(kind: .mix, id: "radar", title: radar.mix.title,
-                                   subtitle: radar.mix.subtitle, coverArt: cover), at: 0)
-        }
-        let favourites = WatchItem(kind: .favorites, id: "favorites", title: String(localized: "Favorites"),
-                                   subtitle: String(localized: "Your starred songs"), coverArt: nil)
         var playlists = [favourites]
         if let server = ServerManager.shared.currentServer {
             do {
-                playlists += try await SubsonicClient.shared.getPlaylists(server: server).map { Self.item($0) }
+                playlists += ordered(try await SubsonicClient.shared.getPlaylists(server: server)).map { Self.item($0) }
             } catch {
                 AppLogger.shared.log("📚 Playlists not loaded: \(error.localizedDescription)")
             }
         }
-        return WatchShelf(mixes: mixes, playlists: playlists)
+        return WatchShelf(mixes: mixes.map(watchItem), playlists: playlists, resume: resume)
+    }
+
+    private static let resumeKey = "watch_resume_v1"
+    /// Kept in memory: `note` is called at every tick of the song.
+    private static var past: [WatchResume] = UserDefaults.standard.data(forKey: resumeKey)
+        .flatMap { try? JSONDecoder().decode([WatchResume].self, from: $0) } ?? []
+
+    /// Remembers what's playing, and where it's at, to offer it again on the watch.
+    static func note(_ resume: WatchResume) {
+        guard past.first != resume else { return }
+        past = WatchResume.noting(resume, in: past)
+        UserDefaults.standard.set(try? JSONEncoder().encode(past), forKey: resumeKey)
+    }
+
+    /// What was on before, or what's on now when it's paused.
+    private static var resume: WatchResume? {
+        let playing = player.isPlaying
+            ? player.currentSong.flatMap { item(player.playbackSource, playing: $0) } : nil
+        return WatchResume.offered(from: past, playing: playing)
+    }
+
+    /// Goes on where it stopped: the player itself when it still holds it, or the collection
+    /// again from that song — from the top if the song has since left it.
+    static func play(_ resume: WatchResume) async {
+        if let song = player.currentSong, song.id == resume.songId,
+           let held = item(player.playbackSource, playing: song), resume.isSame(as: held) {
+            if !player.isPlaying { player.togglePlayPause() }
+            return
+        }
+        let songs = await songs(of: resume.item)
+        await play(songs, of: resume.item, at: songs.firstIndex { $0.id == resume.songId } ?? 0, shuffled: false)
+    }
+
+    /// The radar once it has found something, then the Home's mixes.
+    private static var mixes: [Mix] {
+        let radar = AppSettings.shared.radarEnabled ? RadarService.shared.current : nil
+        return (radar.map { $0.releases.isEmpty ? [] : [$0.mix] } ?? []) + MixGenerator.shared.mixes
+    }
+
+    private static var favourites: WatchItem {
+        WatchItem(kind: .favorites, id: "favorites", title: String(localized: "Favorites"),
+                  subtitle: String(localized: "Your starred songs"), coverArt: nil)
+    }
+
+    private static func watchItem(_ mix: Mix) -> WatchItem {
+        WatchItem(kind: .mix, id: mix.id, title: mix.title, subtitle: mix.subtitle, coverArt: coverId(mix))
+    }
+
+    /// The sort chosen on the phone's Playlists tab.
+    static var playlistOrder: PlaylistSortOrder {
+        UserDefaults.standard.string(forKey: "playlists_sort").flatMap(PlaylistSortOrder.init) ?? .recentlyChanged
+    }
+
+    /// The pinned playlists, in the order they were pinned in.
+    static func pinned(_ playlists: [Playlist]) -> [Playlist] {
+        let settings = AppSettings.shared
+        let order = settings.pinnedPlaylistOrder
+        return playlists.filter { settings.isPinned($0.id) }.sorted {
+            (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max)
+        }
+    }
+
+    /// As the phone's Playlists tab lists them: the pinned ones first while they stay on top.
+    static func ordered(_ playlists: [Playlist]) -> [Playlist] {
+        let onTop = UserDefaults.standard.object(forKey: "playlists_pinned_on_top") as? Bool ?? true
+        let first = onTop ? pinned(playlists) : []
+        let ids = Set(first.map(\.id))
+        return first + playlistOrder.sorted(playlists.filter { !ids.contains($0.id) })
+    }
+
+    // MARK: - Where it plays
+
+    /// The phone, then the other Auras and the Cast speakers in reach. Asleep, the phone has
+    /// stopped looking for them: it looks again for a moment before it answers.
+    private static func devices() async -> [WatchDevice] {
+        let link = RemoteLink.shared, cast = CastLink.shared
+        if UIApplication.shared.applicationState == .background {
+            link.start()
+            cast.start()
+            try? await Task.sleep(for: .seconds(2.5))
+        }
+        let isHere = link.connected == nil && cast.connected == nil
+        return [WatchDevice(kind: .phone, name: UIDevice.current.model, symbol: "iphone", isPlaying: isHere)]
+            + link.devices.map {
+                WatchDevice(kind: .aura, name: $0.name, symbol: $0.symbol, isPlaying: $0 == link.connected)
+            }
+            + cast.devices.map {
+                WatchDevice(kind: .cast, name: $0.name, symbol: $0.isGroup ? "hifispeaker.2" : "hifispeaker",
+                            isPlaying: $0 == cast.connected)
+            }
+    }
+
+    static func play(on device: WatchDevice) {
+        let link = RemoteLink.shared, cast = CastLink.shared
+        switch device.kind {
+        case .phone:
+            link.playHere()
+            cast.disconnect()
+        case .aura:
+            if let found = link.devices.first(where: { $0.name == device.name }) { link.connect(to: found, bringing: true) }
+        case .cast:
+            if let found = cast.devices.first(where: { $0.name == device.name }) { cast.connect(to: found) }
+        }
+    }
+
+    /// As the phone's own sheet adds: at once here, on the server once it's in reach.
+    static func add(_ item: WatchItem, to playlist: WatchItem) async {
+        let songs = await songs(of: item)
+        do {
+            try await PlaylistEditQueue.shared.add(songs, to: playlist.id)
+            for song in songs { PlaylistMembershipCache.shared.markSongInPlaylist(songId: song.id, playlistId: playlist.id) }
+            AppLogger.shared.log("⌚️ Added \(songs.count) songs to \(playlist.title)")
+        } catch {
+            AppLogger.shared.log("⌚️ Not added to \(playlist.title): \(error.localizedDescription)")
+        }
+    }
+
+    /// A mix's cover is drawn here, not fetched. Its name says what it's drawn from, so the
+    /// watch asks again once the mix has changed, and names a file with it.
+    private static func coverId(_ mix: Mix) -> String {
+        let spec = MixCoverSpec(mix)
+        return "mix-3-\(mix.id)-\((spec.artists.first?.id ?? "").suffix(40))-\((spec.fallbackCoverArt ?? "").suffix(40))"
+            .replacingOccurrences(of: "/", with: "_")
     }
 
     private static func listing(of item: WatchItem) async -> WatchListing {
@@ -109,6 +235,8 @@ enum LibraryCatalog {
             } catch {
                 AppLogger.shared.log("📚 Artist not loaded: \(error.localizedDescription)")
             }
+        } else if item.kind != .favorites {
+            listing.coverArt = songs.first?.coverArt
         }
         return listing
     }
@@ -133,10 +261,14 @@ enum LibraryCatalog {
     private static func covers(_ ids: [String]) async -> [String: Data] {
         guard let server = ServerManager.shared.currentServer else { return [:] }
         let side = coverSide
-        let urls = ids.prefix(8).compactMap { id in
+        let ids = ids.prefix(8)
+        let drawn = mixes.filter { ids.contains(coverId($0)) }.map { mix in
+            (coverId(mix), Task { await mixCover(mix) })
+        }
+        let urls = ids.filter { !$0.hasPrefix("mix-") }.compactMap { id in
             SubsonicClient.shared.coverArtURL(server: server, id: id, size: Int(side)).map { (id, $0) }
         }
-        return await withTaskGroup(of: (String, Data?).self) { group in
+        var found = await withTaskGroup(of: (String, Data?).self) { group in
             for (id, url) in urls {
                 group.addTask { (id, await thumbnail(url, side: side)) }
             }
@@ -146,10 +278,31 @@ enum LibraryCatalog {
             }
             return found
         }
+        for (id, cover) in drawn { found[id] = await cover.value }
+        return found
+    }
+
+    /// A mix's cover as the Home shows it. A portrait slow to come is left out: the cover is
+    /// complete without it, and the others wait in the same answer.
+    private static func mixCover(_ mix: Mix) async -> Data? {
+        let spec = MixCoverSpec(mix)
+        // The Home's own drawing of it, when it has one.
+        if let drawn = MixCoverSnapshots.image(mix.id, key: spec.taskKey), !CarPlayArtwork.isBlack(drawn) {
+            return CarPlayArtwork.square(drawn, side: coverSide * 2)?.jpegData(compressionQuality: 0.7)
+        }
+        let portrait = Task { await MixCoverArt.load(spec) }
+        let limit = Task {
+            try await Task.sleep(for: .seconds(4))
+            portrait.cancel()
+        }
+        let art = await portrait.value
+        limit.cancel()
+        // Twice a row's: the library shows them large.
+        return CarPlayArtwork.draw(spec, art, side: coverSide * 2, scale: 1)?.jpegData(compressionQuality: 0.7)
     }
 
     private nonisolated static func thumbnail(_ url: URL, side: CGFloat) async -> Data? {
-        guard let (data, _) = try? await URLSession.shared.data(for: ServerHeaders.request(url)),
+        guard let (data, _) = try? await ServerTrust.session.data(for: ServerHeaders.request(url)),
               let image = UIImage(data: data) else { return nil }
         // At one pixel a point, as the Now Playing cover is sent.
         let format = UIGraphicsImageRendererFormat()
@@ -230,6 +383,20 @@ enum LibraryCatalog {
         }
     }
 
+    /// The page to go back to for what's playing; nil when the watch has none for it.
+    static func item(_ source: PlaybackSource, playing song: Song) -> WatchItem? {
+        switch source {
+        case .album(let id, let name):
+            return WatchItem(kind: .album, id: id, title: name, subtitle: song.artist?.displayCredit ?? "", coverArt: song.coverArt)
+        case .playlist(let id, let name): return WatchItem(kind: .playlist, id: id, title: name, subtitle: "", coverArt: nil)
+        case .artist(let id, let name):
+            return WatchItem(kind: .artist, id: id, title: name, subtitle: String(localized: "Artist"), coverArt: nil)
+        case .mix(let id, _): return mixes.first { $0.id == id }.map(watchItem)
+        case .favorites: return favourites
+        default: return nil
+        }
+    }
+
     // MARK: - Items
 
     static func item(_ mix: Mix) -> WatchItem {
@@ -243,7 +410,7 @@ enum LibraryCatalog {
     }
 
     static func item(_ album: Album) -> WatchItem {
-        WatchItem(kind: .album, id: album.id, title: album.name, subtitle: album.artist ?? "",
+        WatchItem(kind: .album, id: album.id, title: album.name, subtitle: album.artist?.displayCredit ?? "",
                   coverArt: album.coverArt)
     }
 
@@ -253,8 +420,8 @@ enum LibraryCatalog {
     }
 
     static func item(_ song: Song) -> WatchItem {
-        WatchItem(kind: .song, id: song.id, title: song.title, subtitle: song.artist ?? String(localized: "Unknown Artist"),
-                  coverArt: song.coverArt)
+        WatchItem(kind: .song, id: song.id, title: song.title, subtitle: song.artist?.displayCredit ?? String(localized: "Unknown Artist"),
+                  coverArt: song.coverArt, albumId: song.albumId, albumTitle: song.album, artistId: song.artistId)
     }
 }
 #endif

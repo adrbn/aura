@@ -12,6 +12,12 @@ struct AddServerView: View {
     @State private var useAPIKey = false
     @State private var isTesting = false
     @State private var error: String?
+    /// A certificate the system refused, offered to the user to trust (issue 63).
+    @State private var refusedCertificate: RefusedCertificate?
+    /// The certificate the user chose to trust, saved with the server once it signs in.
+    @State private var trustedCertificate: String?
+    /// A client certificate (mutual TLS) imported for this server, saved with it once it signs in.
+    @State private var clientCertificate: ClientCertificate?
 
     private var formValid: Bool {
         !url.isEmpty && (useAPIKey || !username.isEmpty) && !password.isEmpty && !friendlyName.isEmpty
@@ -24,6 +30,7 @@ struct AddServerView: View {
     var body: some View {
         NavigationStack {
             Form {
+                SettingsPageTitle("Add New Server")
                 Section {
                     TextField("http:// example.com:4533", text: $url)
                         .textInputAutocapitalization(.never)
@@ -54,6 +61,12 @@ struct AddServerView: View {
                     Text("Custom Headers")
                 } footer: {
                     Text("Optional. Sent with every request to this server, for a reverse proxy or a sign-in gateway in front of it.")
+                }
+
+                ClientCertificateSection(certificate: clientCertificate) { imported in
+                    clientCertificate = imported
+                } onRemove: {
+                    discardClientCertificate()
                 }
 
                 if isInsecureURL {
@@ -91,11 +104,16 @@ struct AddServerView: View {
             }
             .auraSheet()
             .auraSettingsRowHeight()
-            .navigationTitle("add new server")
-            .navigationBarTitleDisplayMode(.inline)
+            .trustCertificateAlert($refusedCertificate) { fingerprint in
+                trustedCertificate = fingerprint
+                Task { await addServer() }
+            }
+            // A certificate trusted for one address is no answer for another.
+            .onChange(of: url) { trustedCertificate = nil }
+            .settingsPageBar("Add New Server")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { discardClientCertificate(); dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await addServer() } }
@@ -126,6 +144,9 @@ struct AddServerView: View {
         var server = ServerConfig(url: serverURL, username: useAPIKey ? "" : username, password: password, friendlyName: name)
         server.headers = ServerHeaders.parse(headers)
         server.useAPIKey = useAPIKey
+        server.trustedCertificate = trustedCertificate
+        server.clientCertificate = clientCertificate
+        ServerTrust.allow(server)
 
         do {
             let ok = try await withThrowingTaskGroup(of: Bool.self) { group in
@@ -158,6 +179,8 @@ struct AddServerView: View {
             await MainActor.run {
                 self.error = Self.friendlyMessage(for: urlError)
                 isTesting = false
+                refusedCertificate = ServerTrust.refusedCertificate(in: urlError)
+                    .map { RefusedCertificate(host: host, fingerprint: $0) }
             }
         } catch {
             await MainActor.run {
@@ -167,7 +190,14 @@ struct AddServerView: View {
         }
     }
 
+    /// Drops the imported certificate from the Keychain, unless a saved server shares it.
+    private func discardClientCertificate() {
+        if let clientCertificate { serverManager.forgetIfUnused(clientCertificate) }
+        clientCertificate = nil
+    }
+
     private static func friendlyMessage(for error: URLError) -> String {
+        if let message = ClientCertificate.message(for: error) { return message }
         switch error.code {
         case .notConnectedToInternet:
             return String(localized: "No internet connection")
@@ -189,4 +219,28 @@ struct AddServerView: View {
 
 private enum ConnectionError: Error {
     case timeout
+}
+
+/// A certificate the system refused at sign-in, and the server that presented it.
+struct RefusedCertificate {
+    let host: String
+    let fingerprint: String
+}
+
+extension View {
+    /// Asks whether to trust a certificate the system refused, naming the server and the
+    /// certificate's fingerprint so the user can check it against their own. Shared by
+    /// Add Server and onboarding, the two places a server is first signed in to.
+    func trustCertificateAlert(_ certificate: Binding<RefusedCertificate?>,
+                               onTrust: @escaping (String) -> Void) -> some View {
+        alert("Trust This Certificate?",
+              isPresented: Binding(get: { certificate.wrappedValue != nil },
+                                   set: { if !$0 { certificate.wrappedValue = nil } }),
+              presenting: certificate.wrappedValue) { refused in
+            Button("Trust This Certificate") { onTrust(refused.fingerprint) }
+            Button("Cancel", role: .cancel) {}
+        } message: { refused in
+            Text("\(refused.host) uses a certificate your device doesn't trust, such as a self-signed one. Trust it only if this is your own server: Aura will then accept this exact certificate from it, and no other.\n\nSHA-256: \(refused.fingerprint)")
+        }
+    }
 }

@@ -2,6 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @AppStorage("lyricsBlurNeighbours") private var blurLyricNeighbours = true
+    @AppStorage(AudioPlayer.autoplayKey) private var autoplay = true
     @Environment(ServerManager.self) private var serverManager
     @State private var showAddServer = false
     @AppStorage(ServerManager.autoSwitchKey) private var autoSwitch = false
@@ -13,12 +15,12 @@ struct SettingsView: View {
     @State private var showDeleteConfirmation = false
     @State private var musicFolders: [MusicFolder] = []
 
-    /// "1.0.0 · build 181": the version the App Store shows, then the build — the number of
+    /// "1.0.0 (181)": the version the App Store shows, then the build — the number of
     /// commits it was made from (scripts/set-build-number.sh), so it grows with the work.
     static var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         guard let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String else { return version }
-        return String(localized: "\(version) · build \(build)")
+        return "\(version) (\(build))"
     }
 
     struct ServerStats {
@@ -46,7 +48,11 @@ struct SettingsView: View {
     @State private var lfValidating = false
     @State private var lfResult: LastfmValidation?
     @State private var lbCheck: ListenBrainz.Check?
-    @State private var wrappedPeriod: WrappedPeriod?
+    #if !APPSTORE_BUILD
+    @State private var slskdCheck: KeyStatusBanner.State?
+    @State private var slskdCheckedAt: Date?
+    #endif
+    @AppStorage(WrappedAvailability.offSeasonPreviewKey) private var offSeasonPreview = false
     /// Listens on the account, or still looking: either way no import to offer yet.
     private var lbHasListens: Bool {
         if case .listens(let count) = lbCheck { return count > 0 }
@@ -65,24 +71,26 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            settingsList
+            settingsListContent
                 // Grouped-list page: grey in light so the white section cards stand out.
                 .tabRootGlass(scrollY: $scrollY, page: .themeGroupedPageBg)
-                .sheet(isPresented: $showAddServer) { AddServerView() }
-                .sheet(isPresented: $showDownloadManager) {
-                    NavigationStack { DownloadManagerView() }
-                }
                 .task {
                     await loadServerStats()
                     await loadMusicFolders()
                 }
         }
+        // On the stack, not the list: these open from the pages pushed on it too.
+        .sheet(isPresented: $showAddServer) { AddServerView() }
+        .sheet(isPresented: $showDownloadManager) {
+            NavigationStack { DownloadManagerView() }
+        }
+        .sheet(isPresented: $showEqualizer) {
+            EqualizerView()
+                .presentationDetents([.large])
+        }
+        .confirmsCacheClear($pendingCacheClear, isClearing: $isClearingCache)
+        .onChangeSettings()
         .tint(accentColor)
-    }
-
-    private var settingsList: some View {
-        settingsListContent
-            .onChangeSettings()
     }
 
     @State private var scrollToEqualizer = false
@@ -134,6 +142,8 @@ struct SettingsView: View {
                 quickTile(icon: "arrow.triangle.2.circlepath", label: "Scan", color: .mint) {
                     Task { await quickScan() }
                 }
+                .disabled(!canScan)
+                .opacity(canScan ? 1 : 0.4)
 
                 quickTile(icon: "xmark.bin.fill", label: "Clear Cache", color: .red) {
                     pendingCacheClear = CacheAudit.measure()
@@ -176,68 +186,127 @@ struct SettingsView: View {
                 .padding(.top, Pad.titleTop)
                 .padding(.bottom, Pad.titleBottom)
                 .scrollEnter()
+                // The title is on the page itself, not on a card.
+                .environment(\.scrollEnterCards, false)
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             quickAccessGrid
             EnterRows {
-                customiseSection
-                serversSection
-                homeCustomiseSection
-                lyricsSection
-                playbackSection
-                equalizerSection
-                listeningHistorySection
-                madeForYouSection
-                if WrappedAvailability.released { wrappedSection }
-                radarSection
+                Section {
+                    AccentColourPicker(accent: $appSettings.appAccentColor,
+                                       customRGB: $appSettings.customAccentRGB)
+                }
+                Section {
+                    pageRow("Appearance", icon: "paintbrush.fill",
+                            value: Text(LocalizedStringKey(appSettings.appearanceMode.rawValue))) { appearanceSections }
+                    pageRow("Home", icon: "house.fill") {
+                        homeCustomiseSection
+                        madeForYouSection
+                        radarSection
+                    }
+                    pageRow("Playback", icon: "play.fill",
+                            value: appSettings.streamingQuality.bitRate.map { Text(verbatim: "\($0) kbps") }
+                                ?? Text("Lossless")) { playbackSection }
+                    pageRow("Lyrics", icon: "quote.bubble.fill") { lyricsSection }
+                }
+                Section {
+                    pageRow("Server", icon: "server.rack",
+                            value: Text(serverManager.isConnected && !appSettings.offlineMode ? "Online" : "Offline")) {
+                        serversSection
+                        musicFolderSection
+                        libraryScanSection
+                        serverStatsSection
+                        logOutSection
+                    }
+                    pageRow("Downloads", icon: "arrow.down.circle.fill",
+                            value: downloadManager.downloadedSongs.isEmpty
+                                ? nil : Text(verbatim: downloadManager.totalDownloadSize)) {
+                        downloadsSection
+                        storageCacheSection
+                    }
+                    pageRow("Listening History", icon: "chart.bar.fill") { listeningHistorySection }
+                    auraNavigationLink {
+                        ConcertsSettingsView()
+                    } label: {
+                        pageLabel("Concerts", icon: "ticket.fill",
+                                  value: Concerts.isConfigured ? Text(verbatim: "Ticketmaster") : nil)
+                    }
+                }
+                Section {
+                    #if !APPSTORE_BUILD
+                    pageRow("Developer", icon: "hammer.fill") {
+                        betaFeaturesSection
+                        if appSettings.betaFeaturesEnabled {
+                            externalServiceSection
+                        }
+                    }
+                    #endif
+                    auraNavigationLink {
+                        AboutView()
+                    } label: {
+                        pageLabel("About", icon: "info.circle.fill", value: nil)
+                    }
+                }
             }
             // The system's grouped rows are the canvas's own shade in dark mode; lift them.
-            .listRowBackground(Color.themeGroupedBg)
-            EnterRows {
-                downloadsSection
-                storageCacheSection
-            }
-            .listRowBackground(Color.themeGroupedBg)
-            EnterRows {
-                musicFolderSection
-                libraryScanSection
-            }
-            .listRowBackground(Color.themeGroupedBg)
-            EnterRows {
-                #if !APPSTORE_BUILD
-                betaFeaturesSection
-                if appSettings.betaFeaturesEnabled {
-                    externalServiceSection
-                }
-                #endif
-                serverStatsSection
-                aboutSection
-                logOutSection
-            }
             .listRowBackground(Color.themeGroupedBg)
             versionFooter
         }
         .listSectionSpacing(.compact)
+        // Section names bolder, as Apple Music sets its own.
+        .headerProminence(.increased)
         .scrollIndicators(.hidden)
         .auraSettingsRowHeight()
         .scrollContentBackground(.hidden)
+        .environment(\.scrollEnterCards, true)
         // A grouped list keeps its own side margin: on an iPad the cards and title stand
         // as far in as the other tabs' rows.
         .padding(.horizontal, BottomChrome.isPad ? 12 : 0)
         // Reserve room for the floating mini-player so the bottom version footer isn't
         // hidden behind it (matches LibraryView's convention).
-        .safeAreaInset(edge: .bottom) { ListEndSpacer() }
+        .endsAboveBottomChrome()
         // The page is painted by `tabRootGlass`, under its glow — see `body`.
         // Rebuilt on a theme change. Not on an accent change: the accent reaches every row
         // through the environment, and a rebuild would close the colour picker the moment
         // it first sets a custom colour.
         .id(appSettings.activeTheme.rawValue)
-        .sheet(isPresented: $showEqualizer) {
-            EqualizerView()
-                .presentationDetents([.large])
+    }
+
+    // MARK: - Pages
+
+    private func pageLabel(_ title: LocalizedStringKey, icon: String, value: Text?) -> some View {
+        LabeledContent {
+            value.lineLimit(1)
+        } label: {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: icon).foregroundStyle(.primary)
+            }
         }
-        .confirmsCacheClear($pendingCacheClear, isClearing: $isClearingCache)
+    }
+
+    /// A row of the first page, and the page of settings it opens. The page is erased: spelled
+    /// out in the row's type, the ten of them made one so deep that reading it overflowed the
+    /// iPhone's 1 MB main stack (the simulator has 8, and never showed it).
+    private func pageRow<Content: View>(_ title: LocalizedStringKey, icon: String, value: Text? = nil,
+                                        @ViewBuilder content: () -> Content) -> AnyView {
+        let sections = AnyView(content())
+        return AnyView(auraNavigationLink {
+            List {
+                SettingsPageTitle(title)
+                EnterRows { sections }
+                    .listRowBackground(Color.themeGroupedBg)
+            }
+            .listSectionSpacing(.compact)
+            .scrollIndicators(.hidden)
+            .auraSettingsRowHeight()
+            .endsAboveBottomChrome()
+            .settingsPageBar(title)
+        } label: {
+            pageLabel(title, icon: icon, value: value)
+        })
     }
 
     // MARK: - Sections
@@ -396,11 +465,13 @@ struct SettingsView: View {
                 } label: {
                     Label("Quick Scan", systemImage: "arrow.clockwise")
                 }
+                .disabled(!canScan)
                 Button {
                     Task { await fullScan() }
                 } label: {
                     Label("Full Scan", systemImage: "arrow.triangle.2.circlepath")
                 }
+                .disabled(!canScan)
             }
             if let made = MixGenerator.shared.generatedAt {
                 LabeledContent {
@@ -435,6 +506,12 @@ struct SettingsView: View {
                     }
                 }
 
+                Picker("Songs Loaded Ahead", selection: $appSettings.songsLoadedAhead) {
+                    Text("None").tag(0)
+                    Text(verbatim: "1").tag(1)
+                    Text(verbatim: "2").tag(2)
+                }
+
                 // Lossless never converts, so the format only matters below it.
                 Picker("Transcode Format", selection: $appSettings.transcodeFormat) {
                     ForEach(TranscodeFormat.allCases, id: \.self) { f in
@@ -452,6 +529,7 @@ struct SettingsView: View {
             }
 
             Section {
+                equalizerRow
                 Toggle("ReplayGain", isOn: $appSettings.replayGain)
 
                 // No Gapless switch: with Crossfade off the player lines the next song up
@@ -472,6 +550,9 @@ struct SettingsView: View {
                     }
                 }
 
+                Toggle("Autoplay", isOn: $autoplay)
+                    .onChange(of: autoplay) { AudioPlayer.shared.applyAutoplaySetting() }
+
                 // Short on both sides, or the row broke onto two lines.
                 Picker("Lock Screen", selection: $appSettings.lockScreenSkip) {
                     Text("Previous / Next").tag(false)
@@ -482,8 +563,9 @@ struct SettingsView: View {
                     AudioPlayer.shared.applyLockScreenButtons()
                 }
             } header: {
-                Text("Playback")
+                Text("Sound")
             } footer: {
+                Text("Autoplay goes on with similar songs once an album or a playlist ends.")
                 if appSettings.replayGain {
                     Text("ReplayGain turns loud tracks down to a common level, using the tags on your server. Quiet tracks are not boosted.")
                 }
@@ -503,6 +585,7 @@ struct SettingsView: View {
 
     /// Both services on one level, each set on its own page, so the forms don't sit among
     /// the rows of this list.
+    @ViewBuilder
     private var listeningHistorySection: some View {
         Section {
             Toggle("Scrobble", isOn: $appSettings.scrobbleEnabled)
@@ -520,66 +603,55 @@ struct SettingsView: View {
             auraNavigationLink {
                 WrappedView(statsMode: true)
             } label: {
-                Label("Listening Stats", systemImage: "chart.bar.fill")
+                Text("Listening Stats")
             }
+        }
+        Section {
             auraNavigationLink {
-                Form { lastfmSection }
-                    .navigationTitle("Last.fm")
-                    .navigationBarTitleDisplayMode(.inline)
+                Form { SettingsPageTitle("Last.fm"); lastfmSection }
+                    .endsAboveBottomChrome()
+                    .settingsPageBar("Last.fm")
             } label: {
                 LabeledContent("Last.fm") {
                     if appSettings.lastfmConfigured {
                         Label(appSettings.lastfmUsername, systemImage: "checkmark.seal.fill")
                             .labelStyle(SealLabelStyle())
-                    } else {
-                        Text("Off")
                     }
                 }
             }
             auraNavigationLink {
-                Form { listenbrainzSection }
-                    .navigationTitle("ListenBrainz")
-                    .navigationBarTitleDisplayMode(.inline)
+                Form { SettingsPageTitle("ListenBrainz"); listenbrainzSection }
+                    .endsAboveBottomChrome()
+                    .settingsPageBar("ListenBrainz")
             } label: {
                 LabeledContent("ListenBrainz") {
-                    if appSettings.listenbrainzUsername.isEmpty {
-                        Text("Off")
-                    } else {
+                    if !appSettings.listenbrainzUsername.isEmpty {
                         Label(appSettings.listenbrainzUsername, systemImage: "checkmark.seal.fill")
                             .labelStyle(SealLabelStyle())
                     }
                 }
             }
         } header: {
-            Text("Listening History")
+            Text("Accounts")
         } footer: {
             Text("Your server sends your scrobbles itself; these accounts only feed your Wrapped. ListenBrainz is free and the better choice: from 1 December 2026, a Last.fm API key only works with a Last.fm Pro subscription, paid to Last.fm.")
         }
     }
 
-    private var lastfmSection: some View {
+    @ViewBuilder private var lastfmSection: some View {
         Section {
             if lastfmShowsAccount {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(appSettings.lastfmUsername)
-                        if case .ok(_, let scrobbles?) = lfResult {
-                            Text("\(scrobbles) scrobbles").font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text("Connected — powers your Wrapped").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Button("Change") {
-                        lfUser = appSettings.lastfmUsername
-                        lfKey = ""
-                        lfResult = nil
-                        lfEditing = true
-                    }
-                    .foregroundStyle(accentColor)
-                    .buttonStyle(.borderless)
+                KeyStatusBanner(state: .valid, label: "\(appSettings.lastfmUsername)",
+                                note: { if case .ok(_, let scrobbles?) = lfResult {
+                                            return String(localized: "\(scrobbles) scrobbles") }
+                                        return String(localized: "Connected — powers your Wrapped") }())
+                Button("Change") {
+                    lfUser = appSettings.lastfmUsername
+                    lfKey = ""
+                    lfResult = nil
+                    lfEditing = true
                 }
+                .foregroundStyle(.primary)
                 Button("Disconnect", role: .destructive) {
                     appSettings.lastfmUsername = ""
                     appSettings.lastfmApiKey = ""
@@ -589,40 +661,18 @@ struct SettingsView: View {
                     lfResult = nil
                 }
             } else {
+                if lfValidating {
+                    KeyStatusBanner(state: .checking)
+                } else if case .failed(let message) = lfResult {
+                    KeyStatusBanner(state: .refused(message))
+                }
                 TextField("Username", text: $lfUser)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 // Hidden as it's typed, like any key. Changing an account leaves it empty, and
                 // the saved key is kept unless another is pasted.
-                SecureField("API Key", text: $lfKey,
-                            prompt: Text(appSettings.lastfmConfigured ? "Keep the saved key" : "API Key"))
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-
-                Button {
-                    Task { await saveLastfm() }
-                } label: {
-                    HStack {
-                        if lfValidating {
-                            ProgressView().controlSize(.small)
-                            Text("Checking…")
-                        } else {
-                            Text("Connect")
-                        }
-                        Spacer()
-                    }
-                    .foregroundStyle(lastfmCanSave ? accentColor : .secondary)
-                }
-                .disabled(!lastfmCanSave)
-
-                if case .failed(let message) = lfResult {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                if lfEditing {
-                    Button("Cancel") { lfEditing = false; lfResult = nil }
-                        .foregroundStyle(.secondary)
+                KeyField(prompt: appSettings.lastfmConfigured ? "Keep the saved key" : "API Key", text: $lfKey) {
+                    if lastfmCanSave { Task { await saveLastfm() } }
                 }
             }
         } header: {
@@ -637,14 +687,37 @@ struct SettingsView: View {
             lfUser = appSettings.lastfmUsername
             lfDraftLoaded = true
         }
+        if !lastfmShowsAccount {
+            Section {
+                KeyPrimaryButton(title: "Connect", disabled: !lastfmCanSave || lfValidating) {
+                    Task { await saveLastfm() }
+                }
+                if lfEditing {
+                    Button("Cancel") { lfEditing = false; lfResult = nil }
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                }
+            }
+        }
     }
 
     private var listenbrainzSection: some View {
         Section {
+            switch lbCheck {
+            case .listens(let count) where count > 0:
+                KeyStatusBanner(state: .valid, label: "\(count) listens")
+            case .listens:
+                KeyStatusBanner(state: .warning, label: "No listens on this account yet")
+            case .missing:
+                KeyStatusBanner(state: .refused(nil), label: "No ListenBrainz account with this name")
+            case .offline, nil:
+                EmptyView()
+            }
             TextField("Username", text: $appSettings.listenbrainzUsername)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-                // Saved as typed; what the name finds shows under it.
+                // Saved as typed; what the name finds shows above it.
                 .task(id: appSettings.listenbrainzUsername) {
                     lbCheck = nil
                     let name = appSettings.listenbrainzUsername.trimmingCharacters(in: .whitespaces)
@@ -653,22 +726,9 @@ struct SettingsView: View {
                     guard !Task.isCancelled else { return }
                     lbCheck = await ListenBrainz.check(name)
                 }
-            switch lbCheck {
-            case .listens(let count) where count > 0:
-                Label("\(count) listens", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-            case .listens:
-                Label("No listens on this account yet", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
-            case .missing:
-                Label("No ListenBrainz account with this name", systemImage: "xmark.circle").foregroundStyle(.red)
-            case .offline, nil:
-                EmptyView()
-            }
             // Offered only while the account is empty: once it has listens, the import is done.
             if !lbHasListens {
-                Link(destination: WrappedView.listenbrainzImport) {
-                    Label("Import Last.fm History", systemImage: "square.and.arrow.down")
-                }
-                .foregroundStyle(accentColor)
+                KeyGetLink(title: "Import Last.fm History", url: WrappedView.listenbrainzImport)
             }
         } header: {
             Text("ListenBrainz")
@@ -695,26 +755,6 @@ struct SettingsView: View {
         }
     }
 
-    // Wrapped's permanent home: reachable any time from here; Home only has the gift
-    // at the top right through the year's season.
-    private var wrappedSection: some View {
-        Section {
-            // The story straight away, over Settings: no page pushed in first.
-            Button {
-                wrappedPeriod = WrappedAvailability.defaultYear
-            } label: {
-                Label("Open your Wrapped", systemImage: "sparkles")
-            }
-            .wrappedStory($wrappedPeriod)
-        } header: {
-            Text("Wrapped")
-        } footer: {
-            Text(appSettings.lastfmConfigured
-                 ? "Your year & month in music, from your Last.fm scrobbles."
-                 : "Your year & month in music. Connect Last.fm above for full history, or it uses this device's play log.")
-        }
-    }
-
     private var radarSection: some View {
         Section {
             Toggle(isOn: $appSettings.radarEnabled) {
@@ -725,6 +765,13 @@ struct SettingsView: View {
                     Text("\(watched.count)")
                 } label: {
                     Label("Followed with SoulSync", systemImage: "arrow.down.circle")
+                }
+            }
+            auraNavigationLink { LidarrSettingsView() } label: {
+                LabeledContent {
+                    Text(Lidarr.isConfigured ? String(localized: "Connected") : String(localized: "Not set"))
+                } label: {
+                    Label("Lidarr", systemImage: "arrow.down.circle")
                 }
             }
             if !RadarService.shared.unfollowed.isEmpty {
@@ -742,10 +789,23 @@ struct SettingsView: View {
             if RadarService.shared.watched != nil {
                 Text("The radar follows SoulSync's watchlist, and adds your favourite and most-played artists to it. SoulSync downloads their new releases by itself once a day; Get It fetches one at once.")
             } else {
-                Text("New releases from the artists you play most, found in Deezer's public catalogue. Only artist names are sent.")
+                Text("New releases from the artists you play most, found in Deezer's public catalogue, or Apple's when Deezer doesn't answer. Only artist names are sent.")
             }
         }
     }
+
+    #if !APPSTORE_BUILD
+    private func checkSlskd() async {
+        slskdCheck = .checking
+        do {
+            try await SlskdClient.shared.authenticate()
+            slskdCheck = .valid
+            slskdCheckedAt = Date()
+        } catch {
+            slskdCheck = .refused((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+    #endif
 
     private func saveLastfm() async {
         lfValidating = true
@@ -770,39 +830,40 @@ struct SettingsView: View {
 
     @State private var showEqualizer = false
 
-    private var equalizerSection: some View {
-        Section("Equalizer") {
-            Button {
-                showEqualizer = true
-            } label: {
-                HStack {
-                    Label("Equalizer", systemImage: "slider.vertical.3")
-                    Spacer()
-                    Text(LocalizedStringKey(appSettings.eqPreset.rawValue))
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+    private var equalizerRow: some View {
+        Button {
+            showEqualizer = true
+        } label: {
+            HStack {
+                Text("Equalizer")
+                Spacer()
+                Group {
+                    if let profile = appSettings.eqActiveProfile {
+                        Text(verbatim: profile.name)
+                    } else {
+                        Text(LocalizedStringKey(appSettings.eqPreset.rawValue))
+                    }
                 }
+                .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
             }
-            .foregroundStyle(.primary)
         }
+        .foregroundStyle(.primary)
     }
 
     @ViewBuilder
     private var downloadsSection: some View {
         Section {
-            auraNavigationLink {
-                DownloadManagerView()
-            } label: {
-                Label("Download Manager", systemImage: "arrow.down.circle")
-            }
-        } header: {
-            Text("Downloads")
-        }
-        Section {
             Picker("Download Quality", selection: $appSettings.downloadQuality) {
                 ForEach(DownloadQuality.allCases, id: \.self) { q in
+                    Text(LocalizedStringKey(q.rawValue)).tag(q)
+                }
+            }
+            // Lossless left out: eight times the size, for the watch's small storage.
+            Picker("Apple Watch Quality", selection: $appSettings.watchQuality) {
+                ForEach([DownloadQuality.low, .medium, .high], id: \.self) { q in
                     Text(LocalizedStringKey(q.rawValue)).tag(q)
                 }
             }
@@ -909,8 +970,9 @@ struct SettingsView: View {
         }
     }
 
-    private var customiseSection: some View {
-        Section("Appearance") {
+    @ViewBuilder
+    private var appearanceSections: some View {
+        Section {
             Picker(selection: $appSettings.appearanceMode) {
                 // Text, not Label: a Label renders its icon in the collapsed row too,
                 // which crowds the value and squeezes the rows below.
@@ -935,6 +997,10 @@ struct SettingsView: View {
             }
             .foregroundStyle(.primary)
 
+            Toggle("Landscape Mode", isOn: $appSettings.landscapeClockEnabled)
+            Toggle("Hearts on Favorites", isOn: $appSettings.showSongHearts)
+        }
+        Section {
             auraNavigationLink("Tab Bar Order") {
                 TabOrderView()
             }
@@ -943,17 +1009,9 @@ struct SettingsView: View {
                 PlayerButtonsView()
             }
 
-            Toggle("Landscape Clock", isOn: $appSettings.landscapeClockEnabled)
-            if #available(iOS 26.1, *), !BottomChrome.isPad {
-                Toggle("Compact Player (Beta)", isOn: $appSettings.compactMiniPlayer)
-                if appSettings.compactMiniPlayer {
-                    Toggle("Classic Until Scrolling", isOn: $appSettings.compactUntilScroll)
-                    Toggle("Larger Compact Player", isOn: $appSettings.compactLarge)
-                }
+            auraNavigationLink("App Icon") {
+                AppIconView()
             }
-
-            AccentColourPicker(accent: $appSettings.appAccentColor,
-                               customRGB: $appSettings.customAccentRGB)
         }
     }
 
@@ -967,6 +1025,7 @@ struct SettingsView: View {
                 LabeledContent("Translation", value: GeminiLyricsTranslator.isConfigured ? "Gemini" : String(localized: "Off"))
             }
             Toggle("Word-by-Word Highlight", isOn: $appSettings.betaKaraokeLyrics)
+            Toggle("Blur Other Lines", isOn: $blurLyricNeighbours)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text("Timing")
@@ -985,13 +1044,11 @@ struct SettingsView: View {
                 LyricsOnServerRows()
             }
             #endif
-        } header: {
-            Text("Lyrics")
         }
     }
 
     private var homeCustomiseSection: some View {
-        Section("Home Screen") {
+        Section {
             Picker("Title", selection: $appSettings.homeTitleStyle) {
                 ForEach(HomeTitleStyle.allCases, id: \.self) { style in
                     Text(LocalizedStringKey(style.rawValue)).tag(style)
@@ -1024,9 +1081,10 @@ struct SettingsView: View {
                 Button { NotificationCenter.default.post(name: .replayWelcome, object: nil) } label: {
                     Label("Replay Welcome", systemImage: "sparkles.rectangle.stack")
                 }
+                Toggle(isOn: $offSeasonPreview) {
+                    Label("Wrapped Out of Season", systemImage: "gift")
+                }
             }
-        } header: {
-            Label("Developer", systemImage: "hammer.fill")
         } footer: {
             Text("The logs, and what only this build has: Soulseek, Get It and lyrics saved to the server.")
         }
@@ -1058,7 +1116,12 @@ struct SettingsView: View {
     }
 
     private var slskdConnectionForm: some View {
-        Form {
+        Form { SettingsPageTitle("slskd Connection")
+            if let slskdCheck {
+                Section { KeyStatusBanner(state: slskdCheck, checkedAt: slskdCheckedAt,
+                                          label: slskdCheck.isValid ? "Connected" : nil) }
+            }
+            EnterRows {
             Section {
                 LabeledContent("Host") {
                     TextField("IP address", text: $appSettings.externalServiceURL)
@@ -1090,9 +1153,18 @@ struct SettingsView: View {
             } footer: {
                 Text("slskd's own web sign-in, not your Soulseek account.")
             }
+            }
+            Section {
+                KeyPrimaryButton(title: "Test Connection", disabled: appSettings.externalServiceURL.isEmpty) {
+                    Task { await checkSlskd() }
+                }
+            }
         }
-        .navigationTitle("slskd Connection")
-        .navigationBarTitleDisplayMode(.inline)
+        .endsAboveBottomChrome()
+        .settingsPageBar("slskd Connection")
+        .task { if !appSettings.externalServiceURL.isEmpty, slskdCheck == nil { await checkSlskd() } }
+        .onChange(of: appSettings.externalServiceURL) { _, _ in slskdCheck = nil }
+        .onChange(of: appSettings.slskdPassword) { _, _ in slskdCheck = nil }
     }
     #endif
 
@@ -1124,26 +1196,18 @@ struct SettingsView: View {
         }
     }
 
-    private var aboutSection: some View {
-        Section("About") {
-            auraNavigationLink("About Aura") {
-                AboutView()
-            }
-        }
-    }
-
     /// Bottom-of-page version footer — the app's "signature" line, replacing the old
     /// App Version row and GitHub link (both moved into / removed from the About page).
     private var versionFooter: some View {
         Section {
             VStack(spacing: 4) {
-                Text("aura")
+                Text("Aura")
                     .font(AppTypography.display(20, relativeTo: .headline))
                     .foregroundStyle(.secondary)
                 Text("Version \(Self.appVersion)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("© 2026 · Crafted with care in Italy")
+                Text("© 2026, crafted with care in Italy")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -1229,6 +1293,9 @@ struct SettingsView: View {
         isDownloadingLibrary = progress != nil
         libraryDownloadProgress = progress
     }
+
+    /// The server does the scan: out of reach, the buttons are greyed instead of doing nothing.
+    private var canScan: Bool { serverManager.isConnected && !appSettings.offlineMode }
 
     private func quickScan() async {
         guard let server = serverManager.currentServer else { return }
@@ -1367,16 +1434,16 @@ private struct LyricsOnServerRows: View {
             // beside it. Its address and sign-in default to the server's, so there's nothing to
             // type when they match; the fields stay one tap away for when they don't.
             auraNavigationLink {
-                Form {
+                Form { SettingsPageTitle("File Browser Sign-In"); EnterRows {
                     Section {
                         fields
                     } footer: {
                         Text("Navidrome can't write files, so the lyrics go through File Browser on the same machine. Aura uses your server's address and sign-in unless you set others.")
                     }
                     Section { result }
-                }
-                .navigationTitle("File Browser Sign-In")
-                .navigationBarTitleDisplayMode(.inline)
+                } }
+                .endsAboveBottomChrome()
+                .settingsPageBar("File Browser Sign-In")
             } label: {
                 LabeledContent("File Browser Sign-In") {
                     switch testResult {
@@ -1460,20 +1527,3 @@ private struct SealLabelStyle: LabelStyle {
     }
 }
 
-/// Each row of the sections it holds slides and fades in at the screen's edges, as the rows of
-/// the other tabs do. Rebuilt section by section: wrapped whole, a section stops being one.
-private struct EnterRows<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        ForEach(sections: content) { section in
-            Section {
-                ForEach(section.content) { $0.scrollEnter() }
-            } header: {
-                section.header
-            } footer: {
-                section.footer
-            }
-        }
-    }
-}

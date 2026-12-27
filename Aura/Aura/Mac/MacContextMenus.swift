@@ -135,9 +135,9 @@ struct MacAlbumMenuItems: View {
                 }
             } label: { Label("Download Album", systemImage: "arrow.down.circle") }
         }
-        if let artistId = album.artistId {
+        if album.artistId != nil {
             Divider()
-            Button("Go to Artist", systemImage: "music.mic") { AudioPlayer.shared.pendingArtistId = artistId }
+            GoToArtistItems(credits: album.artists, artistId: album.artistId, systemImage: "music.mic")
         }
     }
 }

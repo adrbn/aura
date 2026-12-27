@@ -325,6 +325,38 @@ enum LocalSearch {
         for (i, doc) in docs.enumerated() {
             if let s = score(query, doc) { hits.append((i, s)) }
         }
-        return hits.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.prefix(limit).map(\.0)
+        let exact = hits.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map(\.0)
+        guard exact.count < 3 else { return Array(exact.prefix(limit)) }
+        return Array((exact + nearly(query, in: docs, skipping: Set(exact))).prefix(limit))
+    }
+
+    /// Whether a typed word is one slip from the start of one of the doc's words.
+    private static func near(_ typed: [Character], _ doc: Doc) -> Bool {
+        let allowed = typed.count >= 5 ? 2 : 1
+        return doc.fields.values.joined().contains { word in
+            let w = Array(word)
+            return distance(typed, Array(w.prefix(typed.count)), limit: allowed) <= allowed
+                || distance(typed, w, limit: allowed) <= allowed
+        }
+    }
+
+    /// Few or no results: those that match every word but one, after the full matches.
+    /// "self ada" (the end of "aware" typed wrong) still finds Self Aware, as Deezer does.
+    private static func nearly(_ query: Query, in docs: [Doc], skipping found: Set<Int>) -> [Int] {
+        guard query.alternatives.count == 1, let terms = query.alternatives.first,
+              terms.count >= 2, !terms.contains(where: \.negated) else { return [] }
+        var hits: [Int: Double] = [:]
+        for left in terms.indices {
+            var rest = query
+            rest.alternatives = [terms.enumerated().filter { $0.offset != left }.map(\.element)]
+            // The word left out must still be close to one of the song's: without that,
+            // "self" alone brought every song with "self" in it.
+            let typed = terms[left].words.map(Array.init)
+            for (i, doc) in docs.enumerated() where !found.contains(i) {
+                guard let s = score(rest, doc), typed.allSatisfy({ near($0, doc) }) else { continue }
+                hits[i] = max(hits[i] ?? 0, s)
+            }
+        }
+        return hits.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
     }
 }

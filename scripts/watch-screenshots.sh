@@ -16,12 +16,12 @@ cd "$(dirname "$0")/.."
 WORK="${TMPDIR:-/tmp}/aura-watch-shots"
 rm -rf "$WORK" && mkdir -p "$WORK"
 
-cp Aura/AuraWatch/WatchProtocol.swift Aura/AuraWatch/Backdrop.swift Aura/Aura/Components/MarqueeText.swift \
-   Aura/Aura/Components/DayGlow.swift scripts/watch-screenshots/Shims.swift scripts/watch-screenshots/main.swift "$WORK/"
+cp Aura/AuraWatch/WatchProtocol.swift Aura/AuraWatch/Backdrop.swift Aura/Aura/Components/MarqueeText.swift Aura/Aura/Services/LyricWordTiming.swift \
+   Aura/Aura/Components/DayGlow.swift Aura/AuraWatch/WatchFace.swift scripts/watch-screenshots/Shims.swift scripts/watch-screenshots/main.swift "$WORK/"
 
 # The pages, with what only a watch has taken out and the watch's type sizes put in.
 python3 - "$WORK" Aura/AuraWatch/NowPlayingPage.swift Aura/AuraWatch/LyricsPage.swift \
-  Aura/AuraWatch/UpNextPage.swift Aura/AuraWatch/LibraryPage.swift <<'PY'
+  Aura/AuraWatch/UpNextPage.swift Aura/AuraWatch/LibraryPage.swift Aura/AuraWatchFace/FaceViews.swift <<'PY'
 import re, sys, os
 work, *pages = sys.argv[1:]
 sizes = {"headline": "17, .semibold", "footnote": "14", "title3": "20", "title2": "22"}
@@ -30,7 +30,10 @@ for page in pages:
     s = re.sub(r"(?:Font)?\.system\(size: (\d+), weight: \.(\w+)\)", r"compact(\1, .\2)", s)
     s = re.sub(r"(?:Font)?\.system\(size: (\w+)\)", r"compact(\1)", s)
     s = re.sub(r"(font: |\.font\()\.(%s)\b" % "|".join(sizes), lambda m: m.group(1) + "compact(%s)" % sizes[m.group(2)], s)
+    s = s.replace(".progressViewStyle(.circular)", ".progressViewStyle(HarnessRing())").replace(".progressViewStyle(.linear)", ".progressViewStyle(HarnessBar())")
     # Liquid Glass renders only on screen; the shims draw a likeness of it.
+    # macOS has no paged tabs; each page is drawn on its own.
+    s = s.replace(".tabViewStyle(.page)", "")
     s = re.sub(r"\.watchGlass\(in: \.circle\)", ".harnessGlass(in: Circle())", s)
     s = re.sub(r"\.watchGlass\(in: \.capsule\)", ".harnessGlass(in: Capsule())", s)
     s = re.sub(r"\.watchGlassButton\(\.prominent[^)]*\)", ".buttonStyle(HarnessProminent())", s)

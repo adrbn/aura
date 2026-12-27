@@ -4,9 +4,29 @@ import PhotosUI
 struct PlaylistDetailView: View {
     let playlistId: String
 
+    /// `seed` is the playlist as the list tapped showed it: the page opens on its cover, its
+    /// name and its colour on the first frame, the songs coming in under them, instead of a
+    /// dark placeholder page the cover then lands on.
+    init(playlistId: String, seed: Playlist? = nil) {
+        self.playlistId = playlistId
+        let kept = Self.shown[playlistId]
+        let first = kept?.playlist ?? seed.map {
+            PlaylistWithSongs(id: $0.id, name: $0.name, songCount: $0.songCount, duration: $0.duration,
+                              coverArt: $0.coverArt, owner: $0.owner, entry: nil, comment: $0.comment,
+                              public: $0.public, changed: $0.changed)
+        }
+        _playlist = State(initialValue: first)
+        _suggestions = State(initialValue: kept?.suggestions ?? [])
+        // Each playlist keeps its own.
+        _sortOrder = AppStorage(wrappedValue: .none, "playlistSort.\(playlistId)")
+        _sortAscending = AppStorage(wrappedValue: true, "playlistSortAscending.\(playlistId)")
+    }
+
     @Environment(ServerManager.self) private var serverManager
     @Environment(AudioPlayer.self) private var player
     @Environment(\.appAccentColor) private var accentColor
+    @AppStorage private var sortOrder: SongSortOrder
+    @AppStorage private var sortAscending: Bool
     @State private var playlist: PlaylistWithSongs?
     @State private var isLoading = true
     @State private var showEditSheet = false
@@ -22,113 +42,30 @@ struct PlaylistDetailView: View {
     @State private var showSmartEditor = false
     @State private var suggestions: [Song] = []
     @State private var suggesting = false
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    private var wide: Bool { horizontalSizeClass == .regular }
-    private var headerLayout: AnyLayout {
-        wide ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 24)) : AnyLayout(VStackLayout(spacing: 16))
-    }
+    @State private var heroScroll = CoverHeroScroll()
+    /// The colour of the cover's foot, which the whole page takes on the iPhone.
+    @State private var footTint: (key: String, color: UIColor)?
+    @State private var footMissing: String?
 
     var body: some View {
         Group {
             if let playlist = playlist {
                 List {
-                    // Header. On an iPhone Duo's wide screen the cover stands at the left and
-                    // the name and buttons sit beside it, at its foot, as on an album page.
-                    headerLayout {
-                        // Cover + name sit at the top; the song list follows directly
-                        // below the buttons rather than being pushed to mid-screen.
-                        headerCover
-                        // The cover is drawn at 200 × Pad.scale; a 200 pt frame let it spill
-                        // over the title and the buttons on an iPad.
-                        .frame(width: 200 * Pad.scale, height: 200 * Pad.scale)
-                        .coverMenu(cornerRadius: 12, actions: [
-                            CoverMenuAction(title: String(localized: "Change Cover Art"), systemImage: "photo") {
-                                showCoverPicker = true
-                            },
-                            CoverMenuAction(title: String(localized: "Save Cover Art"), systemImage: "square.and.arrow.down") {
-                                if let period = WrappedCovers.period(for: playlistId) {
-                                    CoverArtSaver.save(rendering: GeneratedCoverView(nature: .retrospective(period.coverLabel),
-                                                                                     size: 400, cornerRadius: 0))
-                                } else {
-                                    CoverArtSaver.save(coverArt: playlist.coverArt)
-                                }
-                            },
-                            CoverMenuAction(title: String(localized: "Remove Cover Art"), systemImage: "trash",
-                                            isDestructive: true) {
-                                Task { await removePlaylistCoverArt() }
-                            },
-                        ])
+                    // The album's opening: a playlist reads as the same kind of page.
+                    playlistHero(playlist)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
 
-                        VStack(alignment: wide ? .leading : .center, spacing: 16) {
-                        VStack(alignment: wide ? .leading : .center, spacing: 4) {
-                            Text(playlist.name)
-                                .font(wide ? .title.bold() : .title2.bold())
-                                .multilineTextAlignment(wide ? .leading : .center)
-                                .lineLimit(2)
-                                .padding(.horizontal, wide ? 0 : 24)
-
-                            // Show the description in place of the author when one is set.
-                            if let comment = playlist.comment,
-                               !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text(comment)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(wide ? .leading : .center)
-                                    .padding(.horizontal, wide ? 0 : 24)
-                            } else {
-                                // The line is held even before the server names the author: the
-                                // saved copy shown first has none, and the name arriving a moment
-                                // later pushed the title and everything below it up.
-                                Text(playlist.owner ?? PlaylistOwners.owner(of: playlistId) ?? " ").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-
-                        HStack(spacing: 12) {
-                            Button {
-                                if let songs = playlist.entry, !songs.isEmpty {
-                                    player.playSong(songs[0], fromQueue: songs, source: .playlist(id: playlistId, name: playlist.name))
-                                }
-                            } label: {
-                                Label("Play", systemImage: "play.fill")
-                                    .lineLimit(1).minimumScaleFactor(0.8)
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                    .background(accentColor).foregroundStyle(.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-                            .buttonStyle(.borderless)
-                            Button {
-                                if let songs = playlist.entry, !songs.isEmpty {
-                                    player.playShuffled(songs, source: .playlist(id: playlistId, name: playlist.name))
-                                }
-                            } label: {
-                                Label("Shuffle", systemImage: "shuffle")
-                                    .lineLimit(1).minimumScaleFactor(0.8)
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                    .background(Color.primary.opacity(0.08)).foregroundStyle(.primary)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                        .frame(maxWidth: wide ? 360 : nil)
-                        .padding(.horizontal, wide ? 0 : 16)
-                        }
-                        .frame(maxWidth: wide ? .infinity : nil, alignment: .leading)
-                    }
-                    .padding(.horizontal, wide ? 16 : 0)
-                    .padding(.top, 12)
-                    .padding(.bottom, DetailListLayout.gap)
-                    .frame(maxWidth: .infinity)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-
-                    if let songs = playlist.entry {
-                        ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+                    if let entry = playlist.entry {
+                        let rows = SongSortOrder.rows(entry, by: sortOrder, ascending: sortAscending)
+                        let songs = rows.map(\.element)
+                        ForEach(Array(rows.enumerated()), id: \.element.offset) { row, place in
+                            let (index, song) = place
                             SongRowView(song: song, tappableArtist: false, disableSwipeActions: true,
+                                        scrollsTitle: songs.count <= 300,
                                         onRemove: { removeSong(song: song, at: index) }) {
-                                player.playSong(song, fromQueue: songs, startIndex: index, source: .playlist(id: playlistId, name: playlist.name))
+                                player.playSong(song, fromQueue: songs, startIndex: row, source: .playlist(id: playlistId, name: playlist.name))
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
@@ -160,7 +97,15 @@ struct PlaylistDetailView: View {
                             ListSummaryRow(text: Self.summary(of: songs))
                         }
                     }
-                    if playlist.entry?.isEmpty ?? true {
+                    if playlist.entry == nil {
+                        // The songs on their way, on the page's colour under the cover.
+                        ForEach(0..<8, id: \.self) { _ in
+                            SkeletonSongRow()
+                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                        }
+                    } else if playlist.entry?.isEmpty ?? true {
                         emptyPlaylistPrompt
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -174,9 +119,12 @@ struct PlaylistDetailView: View {
                         .listRowBackground(Color.clear)
                 }
                 .listStyle(.plain)
+                .followsFetchCard()
                 .scrollContentBackground(.hidden)
-                .background(ArtworkCanvas(coverArt: playlist.coverArt))
                 .scrollIndicators(.hidden)
+                .modifier(AlbumPageChrome(title: playlist.name,
+                                          page: pageColor, scroll: heroScroll))
+                .environment(\.appAccentColor, CoverHeroKit.highlight(on: footColor) ?? accentColor)
             } else if isLoading {
                 List {
                     SkeletonPlaylistHeader()
@@ -206,7 +154,7 @@ struct PlaylistDetailView: View {
                         Label(isStarred ? "Unpin" : "Pin", systemImage: isStarred ? "pin.slash" : "pin")
                     }
                     Button {
-                        if let songs = playlist?.entry { player.playNext(songs, name: playlist?.name ?? "") }
+                        if !shownSongs.isEmpty { player.playNext(shownSongs, name: playlist?.name ?? "") }
                     } label: {
                         Label("Play Next", systemImage: "text.insert")
                     }
@@ -217,6 +165,13 @@ struct PlaylistDetailView: View {
                         }
                     } label: {
                         Label("Add to Queue", systemImage: "text.append")
+                    }
+                    if let songs = playlist?.entry, songs.count > 1 {
+                        Menu {
+                            SongSortMenu(songs: songs, order: $sortOrder, ascending: $sortAscending)
+                        } label: {
+                            Label("Sort By", systemImage: "arrow.up.arrow.down")
+                        }
                     }
                     downloadMenuButton
                     Toggle(isOn: Binding(
@@ -249,7 +204,9 @@ struct PlaylistDetailView: View {
                 }
                 // In the back button's colour, not the accent: the pair frames the page.
                 .tint(.primary)
+                .coverDisc(true)
             }
+            .coverGlass(true)
         }
         .auraSettleTopBar()
         .confirmationDialog("Download Playlist?", isPresented: $showDownloadConfirm, titleVisibility: .visible) {
@@ -271,6 +228,15 @@ struct PlaylistDetailView: View {
         .task {
             isStarred = AppSettings.shared.isPinned(playlistId)
             await loadPlaylist()
+        }
+        .task(id: playlist?.coverArt) {
+            guard let key = playlist?.coverArt, footColor == nil else { return }
+            // From the small copy, as on the album page: the page waits for this colour.
+            let color = await PageTint.foot(key, cacheToken: playlist?.changed)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) {
+                if let color { footTint = (key, color) } else { footMissing = key }
+            }
         }
         // Edits made here are what a reopen shows first.
         .onDisappear { if let playlist { Self.shown[playlistId] = (playlist, suggestions) } }
@@ -353,6 +319,11 @@ struct PlaylistDetailView: View {
         }
     }
 
+    /// The songs in the order the page shows them, which is the order it plays them in.
+    private var shownSongs: [Song] {
+        SongSortOrder.rows(playlist?.entry ?? [], by: sortOrder, ascending: sortAscending).map(\.element)
+    }
+
     /// Every copy after a song's first, by position.
     private var duplicateIndexes: [Int] {
         let songs = playlist?.entry ?? []
@@ -420,6 +391,7 @@ struct PlaylistDetailView: View {
                 Task { await loadPlaylist() }
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.appAccent.onFill)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.themeBg)
@@ -429,6 +401,27 @@ struct PlaylistDetailView: View {
     /// one comes back whole at once while the server is asked again.
     @MainActor private static var shown: [String: (playlist: PlaylistWithSongs, suggestions: [Song])] = [:]
 
+    /// The last copy of each playlist, kept on disk, so a page opened again after a relaunch
+    /// shows its songs at once instead of grey rows fading into them.
+    private static func keptURL(_ id: String) -> URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("playlists", isDirectory: true)
+            .appendingPathComponent(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id)
+    }
+
+    private static func kept(_ id: String) -> PlaylistWithSongs? {
+        guard let url = keptURL(id), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(PlaylistWithSongs.self, from: data)
+    }
+
+    private static func keep(_ playlist: PlaylistWithSongs) {
+        guard let url = keptURL(playlist.id), let data = try? JSONEncoder().encode(playlist) else { return }
+        Task.detached(priority: .utility) {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
     private func loadPlaylist() async {
         // The copy saved for offline shows at once, so a slow mobile network only delays the
         // refresh, not the page.
@@ -437,14 +430,17 @@ struct PlaylistDetailView: View {
                 playlist = last.playlist
                 suggestions = last.suggestions
             }
-            if playlist == nil,
+            if playlist?.entry == nil, let kept = Self.kept(playlistId) {
+                playlist = kept
+            }
+            if playlist?.entry == nil,
                let saved = OfflinePlaylistsStore.shared.playlists.first(where: { $0.id == playlistId }) {
                 playlist = PlaylistWithSongs(id: saved.id, name: saved.name, songCount: saved.songCount,
                                              duration: saved.songs.compactMap(\.duration).reduce(0, +),
                                              coverArt: saved.coverArt, owner: nil, entry: saved.songs,
                                              comment: saved.comment, public: nil)
             }
-            isLoading = playlist == nil
+            isLoading = playlist?.entry == nil
         }
         guard let server = serverManager.currentServer else {
             await MainActor.run { isLoading = false }
@@ -457,12 +453,20 @@ struct PlaylistDetailView: View {
                 result = try await SubsonicClient.shared.getPlaylist(server: server, id: playlistId)
             }
             await MainActor.run {
+                // The cover is rebuilt only when it changed on the server: rebuilt on every
+                // load, it blinked each time the page opened.
+                let coverChanged = playlist.map { $0.coverArt != result.coverArt || $0.changed != result.changed } ?? false
                 playlist = result
+                WrappedCovers.remember(playlistId: playlistId, songs: result.entry ?? [])
                 isLoading = false
-                coverArtRefreshId = UUID()
+                if coverChanged { coverArtRefreshId = UUID() }
+                Self.keep(result)
             }
-            // Warm song thumbnails so rows don't pop in while scrolling.
-            // Capped: huge playlists shouldn't trigger hundreds of fetches at once.
+            // Warm song thumbnails so rows don't pop in while scrolling — at once, not after
+            // the suggestions are worked out. Capped: huge playlists shouldn't trigger
+            // hundreds of fetches at once.
+            let thumbIds = (result.entry ?? []).prefix(300).compactMap(\.displayCoverArt)
+            ArtworkCache.shared.prefetch(coverArtIds: Array(thumbIds), pointSize: 50)
             await MainActor.run { Self.shown[playlistId] = (result, suggestions) }
             if suggestions.isEmpty {
                 await MainActor.run { suggesting = true }
@@ -473,11 +477,13 @@ struct PlaylistDetailView: View {
                     Self.shown[playlistId] = (result, picked)
                 }
             }
-            let thumbIds = (result.entry ?? []).prefix(300).compactMap(\.displayCoverArt)
-            ArtworkCache.shared.prefetch(coverArtIds: Array(thumbIds), pointSize: 50)
         } catch {
             AppLogger.shared.log("❌ Playlist load error: \(error.localizedDescription)")
-            await MainActor.run { isLoading = false }
+            await MainActor.run {
+                // Only the list's copy and no songs: the failure page, not an empty playlist.
+                if playlist?.entry == nil { playlist = nil }
+                isLoading = false
+            }
         }
     }
 
@@ -513,7 +519,8 @@ struct PlaylistDetailView: View {
             Text("Suggestions").font(.title3.bold()).scrollEnter()
             Spacer()
             if suggesting {
-                ProgressView()
+                // A fresh one each time: a list row's spinner, reused, came back blank.
+                ProgressView().id(UUID())
             } else {
                 Button {
                     Task {
@@ -647,21 +654,82 @@ struct PlaylistDetailView: View {
 
     /// Pulled out of the header: inlined, the surrounding expression stopped
     /// type-checking in reasonable time.
-    @ViewBuilder private var headerCover: some View {
-        ZStack {
-            PlaylistCoverView(playlistId: playlistId, coverArt: playlist?.coverArt,
-                              cacheToken: playlist?.changed, size: 200 * Pad.scale, cornerRadius: 12,
-                              placeholderName: playlist?.name)
-                .id(coverArtRefreshId)
-                .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+    private func coverActions(_ playlist: PlaylistWithSongs) -> [CoverMenuAction] {
+        [
+            CoverMenuAction(title: String(localized: "Change Cover Art"), systemImage: "photo") {
+                showCoverPicker = true
+            },
+            CoverMenuAction(title: String(localized: "Save Cover Art"), systemImage: "square.and.arrow.down") {
+                if let period = WrappedCovers.period(for: playlistId) {
+                    let artists = WrappedCovers.artists(for: playlistId)
+                    if artists.isEmpty {
+                        CoverArtSaver.save(rendering: GeneratedCoverView(nature: .retrospective(period.coverLabel),
+                                                                         size: 400, cornerRadius: 0))
+                    } else {
+                        // The cover as it's drawn: the lead artist's photo, "Wrapped" over the year.
+                        Task {
+                            let mix = WrappedCovers.coverMix(playlistId: playlistId, period: period, artists: artists)
+                            if let jpeg = await EditorialMixCover.jpeg(of: mix), let image = UIImage(data: jpeg) {
+                                await CoverArtSaver.save(image)
+                            }
+                        }
+                    }
+                } else {
+                    CoverArtSaver.save(coverArt: playlist.coverArt)
+                }
+            },
+            CoverMenuAction(title: String(localized: "Remove Cover Art"), systemImage: "trash",
+                            isDestructive: true) {
+                Task { await removePlaylistCoverArt() }
+            },
+        ]
+    }
 
-            if isProcessingPhoto {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.ultraThinMaterial)
-                    .frame(width: 200 * Pad.scale, height: 200 * Pad.scale)
-                ProgressView()
-                    .scaleEffect(1.5)
-                    .tint(.primary)
+    // MARK: Cover hero
+
+    private var footColor: UIColor? {
+        guard let key = playlist?.coverArt else { return nil }
+        if let tint = footTint, tint.key == key { return tint.color }
+        return PageTint.footNow(key, cacheToken: playlist?.changed)
+    }
+
+    private var pageColor: Color { footColor.map { Color(uiColor: $0) } ?? Color.themeBg }
+
+    private var coverReady: Bool {
+        guard let key = playlist?.coverArt else { return true }
+        return footColor != nil || footMissing == key
+    }
+
+    private func playlistHero(_ playlist: PlaylistWithSongs) -> some View {
+        let songs = shownSongs
+        let source = PlaybackSource.playlist(id: playlistId, name: playlist.name)
+        let comment = playlist.comment?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return CoverHero(page: pageColor, scroll: heroScroll, ready: coverReady,
+                         coverActions: coverActions(playlist)) { side in
+            ZStack {
+                PlaylistCoverView(playlistId: playlistId, coverArt: playlist.coverArt, cacheToken: playlist.changed,
+                                  size: side, cornerRadius: 0, placeholderName: playlist.name, photoOnly: true)
+                    .id(coverArtRefreshId)
+                if isProcessingPhoto { ProgressView().tint(.white).scaleEffect(1.5) }
+            }
+        } titles: {
+            CoverHeroKit.name(playlist.name)
+            // The description in place of the author when one is set.
+            if !comment.isEmpty {
+                Text(comment).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(3)
+            } else {
+                Text(playlist.owner ?? PlaylistOwners.owner(of: playlistId) ?? " ")
+                    .font(.title3).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
+            }
+        } buttons: {
+            HStack(spacing: 16) {
+                CoverHeroKit.circle("shuffle") {
+                    if !songs.isEmpty { player.playShuffled(songs, source: source) }
+                }
+                CoverHeroKit.play(page: pageColor) {
+                    if let first = songs.first { player.playSong(first, fromQueue: songs, source: source) }
+                }
+                CoverHeroKit.circle(isStarred ? "pin.fill" : "pin") { togglePlaylistStar() }
             }
         }
     }
@@ -675,6 +743,7 @@ struct PlaylistDetailView: View {
         }
         await loadPlaylist()
         coverArtRefreshId = UUID()
+        NotificationCenter.default.post(name: .playlistCoverChanged, object: playlistId)
     }
 
     /// Remove a custom playlist cover via the Navidrome native API (reverts to the
@@ -690,6 +759,7 @@ struct PlaylistDetailView: View {
         }
         await loadPlaylist()
         coverArtRefreshId = UUID()
+        NotificationCenter.default.post(name: .playlistCoverChanged, object: playlistId)
         ToastManager.shared.show(String(localized: "Cover art removed"), icon: "checkmark")
     }
 }
@@ -745,7 +815,7 @@ struct AddSongsSheet: View {
         NavigationStack {
             List {
                 VStack(spacing: 12) {
-                    SheetTitle("add songs")
+                    SheetTitle("Add Songs")
                         .padding(.horizontal, 16)
                     SearchFieldBar(text: $query, prompt: "Songs, artists, albums")
                 }

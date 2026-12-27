@@ -243,3 +243,198 @@ struct MixCacheTests {
         }
     }
 }
+
+/// Shuffle turned on while autoplay has already lined up songs behind the album.
+@Suite("Shuffle and autoplay")
+struct ShuffleAutoplayTests {
+    private let queue: [Song] = (0..<20).compactMap {
+        try? JSONDecoder().decode(Song.self, from: Data(#"{"id":"\#($0)","title":"Track"}"#.utf8))
+    }
+
+    @Test("the album's own songs all come before autoplay's")
+    func albumFirst() {
+        // 8 songs of an album, 12 from autoplay, the third playing.
+        let drawn = AudioPlayer.shuffled(queue, played: Array(queue[..<2]), current: queue[2], autoplayFrom: 8)
+        #expect(drawn.queue[..<3].map(\.id) == ["0", "1", "2"])
+        #expect(Set(drawn.queue[..<8].map(\.id)) == Set(queue[..<8].map(\.id)))
+        #expect(Set(drawn.queue.map(\.id)).count == 20 && drawn.queue.count == 20)
+        #expect(drawn.autoplayFrom == 8)
+    }
+
+    @Test("already in autoplay's songs, or with none lined up, nothing is lost")
+    func noneLost() {
+        let inside = AudioPlayer.shuffled(queue, played: Array(queue[..<10]), current: queue[10], autoplayFrom: 8)
+        #expect(inside.queue.count == 20 && inside.autoplayFrom == 8)
+        let without = AudioPlayer.shuffled(queue, played: [], current: queue[5], autoplayFrom: nil)
+        #expect(without.queue.count == 20 && without.queue[0].id == "5" && without.autoplayFrom == 20)
+    }
+
+    @Test("a song added by hand, playing over the album, leaves the album's last song its own")
+    func songFromOutside() throws {
+        let guest = try JSONDecoder().decode(Song.self, from: Data(#"{"id":"guest","title":"Track"}"#.utf8))
+        let drawn = AudioPlayer.shuffled(queue, played: [], current: guest, autoplayFrom: 8)
+        #expect(drawn.queue.count == 21 && drawn.autoplayFrom == 9)
+        #expect(Set(drawn.queue[1..<9].map(\.id)) == Set(queue[..<8].map(\.id)))
+    }
+
+    @Test("songs dragged across the line change sides, the others don't move it")
+    func dragged() {
+        #expect(AudioPlayer.autoplayStart(8, moving: [2, 9], to: 12) == 7)
+        #expect(AudioPlayer.autoplayStart(8, moving: [2, 9], to: 5) == 9)
+        #expect(AudioPlayer.autoplayStart(8, moving: [2], to: 8) == 8)
+        #expect(AudioPlayer.autoplayStart(8, moving: [12], to: 8) == 8)
+    }
+
+    @Test("Repeat goes round the playlist alone, without the songs autoplay added (#87)")
+    func repeated() {
+        #expect(AudioPlayer.repeatCut(autoplayFrom: 8, index: 2) == 8)
+        // Among autoplay's songs: this one ends, the ones behind it leave.
+        #expect(AudioPlayer.repeatCut(autoplayFrom: 8, index: 10) == 11)
+        // A lone song has no playlist to go round, and a plain queue nothing to lose.
+        #expect(AudioPlayer.repeatCut(autoplayFrom: 1, index: 0) == nil)
+        #expect(AudioPlayer.repeatCut(autoplayFrom: nil, index: 3) == nil)
+    }
+
+    @Test("Repeat goes round an album, never round the songs autoplay found for a lone one")
+    func round() {
+        #expect(!AudioPlayer.goesRound(.all, autoplays: true, autoplayFrom: 1))
+        #expect(AudioPlayer.goesRound(.all, autoplays: true, autoplayFrom: 8))
+        #expect(AudioPlayer.goesRound(.all, autoplays: true, autoplayFrom: nil))
+        #expect(AudioPlayer.goesRound(.all, autoplays: false, autoplayFrom: 1))
+        #expect(!AudioPlayer.goesRound(.off, autoplays: true, autoplayFrom: nil))
+    }
+
+    @Test("a row dropped above autoplay's heading joins the source, under it autoplay, at the top the hand-queued")
+    func dropped() {
+        // Two queued by hand, three of the playlist, the heading, then autoplay.
+        func drop(_ to: Int, byHand: Bool = false) -> String {
+            let drop = AudioPlayer.queueDrop(at: to, queued: 2, source: 3, byHand: byHand)
+            return "\(drop.part) \(drop.offset)"
+        }
+        #expect(drop(0) == "queued 0")
+        #expect(drop(2) == "source 0" && drop(2, byHand: true) == "queued 2")
+        #expect(drop(5) == "source 3")
+        #expect(drop(6) == "autoplay 0" && drop(8) == "autoplay 2")
+    }
+
+    @Test("the playlist played last comes first, those never played after, the last edited first")
+    func playlistsByLastPlay() {
+        func playlist(_ id: String, _ changed: String) -> OfflinePlaylistSnapshot {
+            OfflinePlaylistSnapshot(id: id, name: id, songCount: 0, coverArt: nil, songs: [], changed: changed)
+        }
+        func play(_ id: String, _ at: Double) -> PlayHistory.PlayRecord {
+            PlayHistory.PlayRecord(songId: "s", title: "", artist: "", album: nil, genre: nil, coverArt: nil, durationSeconds: 1,
+                                   playedAt: Date(timeIntervalSince1970: at), source: .playlist(id: id, name: id))
+        }
+        let sorted = OfflineLibrary.byLastPlay(
+            [playlist("a", "2026-01"), playlist("b", "2026-03"), playlist("c", "2026-02"), playlist("d", "2026-01")],
+            plays: [play("d", 1), play("a", 2), play("d", 3)])
+        #expect(sorted.map(\.id) == ["d", "a", "b", "c"])
+    }
+
+    @Test("a cover that stops before its end is told apart from a whole one")
+    func cutShortCover() {
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 7, count: 200)
+        #expect(ArtworkCache.isCutShort(jpeg))
+        #expect(!ArtworkCache.isCutShort(jpeg + Data([0xFF, 0xD9])))
+        let png = Data([0x89, 0x50, 0x4E, 0x47]) + Data(repeating: 7, count: 200)
+        #expect(ArtworkCache.isCutShort(png))
+        #expect(!ArtworkCache.isCutShort(png + Data("IEND".utf8) + Data(repeating: 1, count: 4)))
+        #expect(!ArtworkCache.isCutShort(Data("not found".utf8)))
+    }
+}
+
+/// A list keeps the copy of a song it loaded: its heart still follows what was just done to it.
+@Suite("Hearts in lists")
+struct SongStarsTests {
+    @Test("the last change wins over the song's own copy")
+    func lastChangeWins() throws {
+        let song = try JSONDecoder().decode(Song.self, from: Data(#"{"id":"s","title":"T","starred":"2026-12-25T00:00:00Z"}"#.utf8))
+        let stars = SongStars()
+        #expect(stars.isStarred(song))
+        stars.set("s", false)
+        #expect(!stars.isStarred(song))
+        stars.set("s", true)
+        #expect(stars.isStarred(song))
+    }
+}
+
+/// A genre left out of the mixes may still play in some months: Christmas in December.
+@Suite("Genres left out")
+struct LeftOutGenreTests {
+
+    @Test("a genre with months is only out the rest of the year")
+    func monthsLetItBackIn() {
+        let raw = MixPreferences.raw([.init(genre: "Christmas", months: [12, 1]), .init(genre: "Podcast")])
+        #expect(raw == "Christmas\t1,12\nPodcast")
+        #expect(MixPreferences.excluded(raw, in: 12) == ["podcast"])
+        #expect(MixPreferences.excluded(raw, in: 7) == ["christmas", "podcast"])
+        #expect(MixPreferences.leftOut(raw).first?.months == [1, 12])
+    }
+
+    @Test("genres left out before months existed stay out all year")
+    func oldListStillReads() {
+        #expect((1...12).allSatisfy { MixPreferences.excluded("Christmas\nJazz", in: $0) == ["christmas", "jazz"] })
+        #expect(MixPreferences.monthNames.count == 12)
+    }
+}
+
+@Suite("Lock Screen clock")
+struct LockScreenClockTests {
+    private func due(_ sent: Double, _ elapsed: Double, _ rate: Double, _ now: Double) -> Bool {
+        AudioPlayer.clockNeedsSending(sent: sent, elapsed: elapsed, rate: rate, now: now)
+    }
+
+    @Test("A song playing on says nothing until ten seconds have passed")
+    func quietWhilePlaying() {
+        #expect(!due(30, 0.1, 1, 30.1))
+        #expect(!due(30, 6, 1.5, 39))
+        #expect(due(30, 10, 1, 40))
+    }
+
+    @Test("A stall, a loop or a jump is told at once")
+    func saysWhenOff() {
+        #expect(due(30, 4, 1, 31))
+        #expect(due(200, 0.1, 1, 0))
+        #expect(due(30, 0.1, 0, 90))
+    }
+}
+
+@Suite("Lyrics sent to the server", .serialized)
+struct LyricsSentOnceTests {
+    @Test("a run cut short goes on from there: nothing is written twice")
+    func onceEach() async {
+        let key = LyricsOnServer.sentKeptKey
+        let before = UserDefaults.standard.stringArray(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+
+        var written: [String] = []
+        let failed = await LyricsOnServer.sendUnsent(["a", "b", "c"]) { id in
+            if id == "b" { throw URLError(.networkConnectionLost) }
+            written.append(id)
+        }
+        #expect(failed == 1)
+        #expect(await LyricsOnServer.sendUnsent(["a", "b", "c"]) { written.append($0) } == 0)
+        #expect(written == ["a", "c", "b"])
+    }
+}
+
+@Suite("Covers found elsewhere")
+struct FoundCoverTests {
+    @Test("a cover keeps its name when the server dates it again")
+    func undated() {
+        #expect(CoverFinder.undated("al-4GtoG1XuSpgCUpimNl7EqT_676c1a2b") == "al-4GtoG1XuSpgCUpimNl7EqT")
+        #expect(CoverFinder.undated("mf-9_0") == "mf-9")
+        // Other servers' ids are left whole: cut, they would all be the same cover.
+        #expect(CoverFinder.undated("al_12") == "al_12")
+    }
+
+    @Test("found covers carry over, old misses don't")
+    func carriedOver() {
+        let old = ["al-1_a": CoverFinder.Entry(url: "old", checked: .distantPast),
+                   "al-1_b": CoverFinder.Entry(url: "new", checked: .now),
+                   "al-2_a": CoverFinder.Entry(url: nil, checked: .now)]
+        #expect(CoverFinder.carriedOver(old).mapValues(\.url) == ["al-1": "new"])
+    }
+}

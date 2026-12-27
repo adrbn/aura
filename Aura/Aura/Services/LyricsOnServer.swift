@@ -47,6 +47,8 @@ enum LyricsOnServer {
     }
 
     static func save(_ lrc: String, for song: Song) async throws {
+        // An imported song has no file on the server to write beside.
+        guard !song.isLocal else { return }
         let session = try await signIn()
         let path = try await lyricsPath(for: song, session: session)
         var request = session.request("resources" + path + "?override=true")
@@ -95,19 +97,32 @@ enum LyricsOnServer {
         guard isEnabled, let server = ServerManager.shared.currentServer else { return }
         defer { Task { await sendFoundLyrics(server: server) } }
         guard !UserDefaults.standard.bool(forKey: backfilledKey) else { return }
+        let failed = await sendUnsent(LyricsOverrides.songIds) { id in
+            guard let lrc = LyricsOverrides.lrc(for: id) else { return }
+            try await save(lrc, for: SubsonicClient.shared.getSong(server: server, id: id))
+        }
+        // Tried again next time while any failed.
+        if failed == 0 { UserDefaults.standard.set(true, forKey: backfilledKey) }
+    }
+
+    static let sentKeptKey = "lyrics_on_server_sent_kept"
+
+    /// Writes each song once, noted the moment it's written: a run cut short (the app closed,
+    /// the network gone) goes on from there. Starting over wrote every file again, and a file
+    /// written in the music folder can make the server draw all of that folder's covers anew.
+    static func sendUnsent(_ ids: [String], write: (String) async throws -> Void) async -> Int {
+        var sent: [String] { UserDefaults.standard.stringArray(forKey: sentKeptKey) ?? [] }
         var failed = 0
-        for id in LyricsOverrides.songIds {
-            guard let lrc = LyricsOverrides.lrc(for: id) else { continue }
+        for id in ids where !sent.contains(id) {
             do {
-                let song = try await SubsonicClient.shared.getSong(server: server, id: id)
-                try await save(lrc, for: song)
+                try await write(id)
+                UserDefaults.standard.set(sent + [id], forKey: sentKeptKey)
             } catch {
                 failed += 1
                 AppLogger.shared.log("🎵 Kept lyrics timing not written (\(id)): \(error.localizedDescription)")
             }
         }
-        // Tried again next time while any failed: written files are simply overwritten.
-        if failed == 0 { UserDefaults.standard.set(true, forKey: backfilledKey) }
+        return failed
     }
 
     private static let sentFoundKey = "lyrics_on_server_sent_found"
@@ -122,9 +137,11 @@ enum LyricsOnServer {
         for song in songs where !song.isPreview && !sent.contains(song.id) && !overridden.contains(song.id) {
             guard let lrc = DownloadManager.shared.localLyrics(for: song.id),
                   lrc.range(of: #"(?m)^\[\d"#, options: .regularExpression) != nil else { continue }
+            defer { UserDefaults.standard.set(Array(sent), forKey: sentFoundKey) }
+            // No answer isn't « none »: the server's own copy would be written over.
+            guard let own = try? await SubsonicClient.shared.getLyricsBySongId(server: server, id: song.id) else { continue }
             // Already timed on the server: its own copy wins.
-            if let own = try? await SubsonicClient.shared.getLyricsBySongId(server: server, id: song.id),
-               own.contains(where: { $0.synced == true }) {
+            if own.contains(where: { $0.synced == true }) {
                 sent.insert(song.id)
                 continue
             }
@@ -136,7 +153,6 @@ enum LyricsOnServer {
                 AppLogger.shared.log("🎵 Found lyrics not written (\(song.title)): \(error.localizedDescription)")
             }
         }
-        UserDefaults.standard.set(Array(sent), forKey: sentFoundKey)
         AppLogger.shared.log("🎵 Found lyrics written to the server: \(written)")
     }
 

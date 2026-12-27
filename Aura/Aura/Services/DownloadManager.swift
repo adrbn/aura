@@ -3,6 +3,7 @@ import SwiftUI
 import CryptoKit
 #if os(iOS)
 import ActivityKit
+import AVFoundation
 #endif
 
 enum DownloadItemState: String {
@@ -56,7 +57,14 @@ final class DownloadManager: NSObject {
         }
     }
 
-    var downloadedSongs: [DownloadedSong] = []
+    var downloadedSongs: [DownloadedSong] = [] {
+        didSet { downloadedIndex = Dictionary(downloadedSongs.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a }) }
+    }
+    /// Each download's place in `downloadedSongs` by song id: song rows ask about every
+    /// song they draw, and a search through the whole list each time added up.
+    @ObservationIgnored private var downloadedIndex: [String: Int] = [:]
+    /// Set by the onboarding's "Use Without a Server": Home opens the Files picker once.
+    var importOnOpen = false
     var activeDownloads: Set<String> = []
     var downloadProgress: [String: Double] = [:]  // songId -> 0.0...1.0
     var currentDownloadTitle: String?
@@ -103,6 +111,12 @@ final class DownloadManager: NSObject {
     var hasPaused: Bool { queueItems.contains { $0.state == .paused } }
 
     var isDownloading: Bool { !activeDownloads.isEmpty }
+    /// Files coming in from the Files app: how many are done, of how many, and the one now.
+    var importProgress: (done: Int, total: Int, current: String)?
+    /// The progress card above the mini player: downloads, or files coming in.
+    var showsCard: Bool { isDownloading || importProgress != nil }
+    /// Set by a tap on a downloads notification: the app opens their list.
+    var listAsked = false
 
     private let metadataKey = "musika_downloaded_songs"
     private let queueKey = "musika_download_queue"
@@ -129,10 +143,11 @@ final class DownloadManager: NSObject {
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
-    private var downloadsDirectory: URL {
+    /// Made once, like the audio cache's: asked for per song row, it went to the disk each time.
+    @ObservationIgnored private lazy var downloadsDirectory: URL = {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return Self.backupExcludedDirectory(docs.appendingPathComponent("Downloads"))
-    }
+    }()
 
     /// Resume blobs for paused/interrupted transfers — kept outside the Downloads
     /// directory so the orphan cleanup never touches them. Survives relaunch.
@@ -410,7 +425,7 @@ final class DownloadManager: NSObject {
                 await progress(String(localized: "Exporting \(exported + 1)/\(allSongs.count): \(song.title)"))
                 do {
                     guard let url = buildExportURL(server: server, id: song.id) else { continue }
-                    let (data, _) = try await URLSession.shared.data(for: ServerHeaders.request(url))
+                    let (data, _) = try await ServerTrust.session.data(for: ServerHeaders.request(url))
                     let ext = song.suffix ?? "mp3"
                     let artist = song.artist ?? "Unknown Artist"
                     // Sanitize filename
@@ -511,6 +526,10 @@ final class DownloadManager: NSObject {
     }
 
     // MARK: - Public
+
+    /// Songs downloading side by side in a batch. One after another left the connection
+    /// mostly idle between files (#58); three keep it busy without crowding the server.
+    private static let parallelDownloads = 3
 
     @MainActor
     func downloadSong(_ song: Song, groupId: String? = nil) async {
@@ -971,18 +990,34 @@ final class DownloadManager: NSObject {
             }
         }
         if queueChanged { queueItems = updatedQueue }
-        for song in songs {
-            // Halting stops the whole driver, not just the active item.
-            if isHalted || activeGroupDownloads[gid] == nil { break }
-            if cancelledIds.contains(song.id) || pausedIds.contains(song.id) { continue }
-            await downloadSong(song, groupId: gid)
+        // Three workers taking the next song in order; all on the main actor, so they only
+        // take turns at their awaits and the shared position needs no lock.
+        final class Cursor: @unchecked Sendable { var next = 0 }
+        let cursor = Cursor()
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<Self.parallelDownloads {
+                group.addTask { @MainActor in
+                    while cursor.next < songs.count {
+                        // Halting stops the whole driver, not just the active items.
+                        if self.isHalted || self.activeGroupDownloads[gid] == nil { return }
+                        let song = songs[cursor.next]
+                        cursor.next += 1
+                        if self.cancelledIds.contains(song.id) || self.pausedIds.contains(song.id) { continue }
+                        await self.downloadSong(song, groupId: gid)
+                    }
+                }
+            }
         }
         activeGroupDownloads.removeValue(forKey: gid)
         groupNames.removeValue(forKey: gid)
     }
 
+    /// Songs added from Files: on this iPhone only, unknown to the server.
+    var importedSongs: [Song] { downloadedSongs.compactMap { $0.song.isLocal ? $0.song : nil } }
+
     func isDownloaded(_ songId: String) -> Bool {
-        downloadedSongs.contains { $0.id == songId }
+        _ = downloadedSongs  // observed, so a row redraws when its download lands
+        return downloadedIndex[songId] != nil
     }
 
     func allDownloaded(_ songIds: [String]) -> Bool {
@@ -990,8 +1025,9 @@ final class DownloadManager: NSObject {
     }
 
     func localURL(for songId: String) -> URL? {
-        guard let downloaded = downloadedSongs.first(where: { $0.id == songId }) else { return nil }
-        return downloadsDirectory.appendingPathComponent(downloaded.localPath)
+        let songs = downloadedSongs
+        guard let i = downloadedIndex[songId], i < songs.count, songs[i].id == songId else { return nil }
+        return downloadsDirectory.appendingPathComponent(songs[i].localPath)
     }
 
     /// Downloads made by 1.11 converted to AAC stop seconds short (the request carried
@@ -1002,7 +1038,7 @@ final class DownloadManager: NSObject {
         let key = "aura_cut_aac_downloads_repaired"
         guard !UserDefaults.standard.bool(forKey: key), !AppSettings.shared.offlineMode else { return }
         UserDefaults.standard.set(true, forKey: key)
-        let candidates = downloadedSongs.filter { $0.localPath.lowercased().hasSuffix(".aac") }
+        let candidates = downloadedSongs.filter { $0.localPath.lowercased().hasSuffix(".aac") && !$0.song.isLocal }
         let dir = downloadsDirectory
         Task.detached(priority: .utility) {
             let cut = candidates.filter { ADTS.isCut(dir.appendingPathComponent($0.localPath), for: $0.song) }
@@ -1053,7 +1089,13 @@ final class DownloadManager: NSObject {
         coverArts.formUnion(AudioCacheManager.shared.getCachedSongs().compactMap { $0.coverArt })
         // Playlists' own pictures too, or their pages show a placeholder offline.
         coverArts.formUnion(OfflinePlaylistsStore.shared.playlists.compactMap(\.coverArt))
-        for coverArt in coverArts where !ArtworkCache.shared.hasOfflineArtwork(forCoverArt: coverArt) {
+        // Which ones are missing, checked off the main thread: one disk check per download
+        // held the screen for a moment once the app was up.
+        let artwork = ArtworkCache.shared
+        let missing = await Task.detached(priority: .utility) {
+            coverArts.filter { !artwork.hasOfflineArtwork(forCoverArt: $0) }
+        }.value
+        for coverArt in missing {
             await ArtworkCache.shared.cacheOfflineArtwork(forCoverArt: coverArt, server: server)
         }
     }
@@ -1102,7 +1144,10 @@ final class DownloadManager: NSObject {
     }
 
     static func formatBytes(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let formatter = ByteCountFormatter()
+        // « 0 ko », not « Zéro ko ».
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: bytes)
     }
 
     var totalDownloadSize: String {
@@ -1265,9 +1310,342 @@ final class DownloadManager: NSObject {
     }
 }
 
+#if os(iOS)
+// MARK: - Import from Files (issue 67)
+
+extension DownloadManager {
+    /// Copies audio files picked in the Files app into the downloads folder and keeps each one
+    /// as a downloaded song, so the offline library, search, deletion and the player take it
+    /// exactly like a download. Returns how many came in and how many could not be played.
+    @MainActor
+    func importFiles(_ picked: [URL]) async -> (imported: Int, failed: Int) {
+        let dir = downloadsDirectory
+        var imported = 0, failed = 0
+        var added: [Song] = []
+        // A picked folder opens only while its own access is held: held for the whole import.
+        let scoped = picked.filter { $0.startAccessingSecurityScopedResource() }
+        defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
+        let urls = await Task.detached(priority: .userInitiated) { Self.audioFiles(in: picked) }.value
+        // Carries on for the minute or so iOS allows once the app goes to the background.
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Import") { }
+        defer {
+            importProgress = nil
+            UIApplication.shared.endBackgroundTask(background)
+        }
+        for (index, url) in urls.enumerated() {
+            importProgress = (index, urls.count, url.deletingPathExtension().lastPathComponent)
+            // The same room a download needs: a folder of FLACs can fill the phone.
+            guard hasSufficientDiskSpace() else { failed += 1; continue }
+            guard let file = await Task.detached(priority: .userInitiated, operation: {
+                await Self.importFile(url, into: dir)
+            }).value else { failed += 1; continue }
+            imported += 1
+            // Picked twice: the copy just made goes, the song already here stays.
+            if downloadedSongs.contains(where: { $0.song.isLocal && $0.song.path == file.record.song.path
+                                                 && $0.fileSize == file.record.fileSize }) {
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(file.record.localPath))
+                continue
+            }
+            if let coverArt = file.record.song.coverArt, let data = file.artwork,
+               !ArtworkCache.shared.hasOfflineArtwork(forCoverArt: coverArt),
+               let image = PlatformImage(data: data) {
+                ArtworkCache.shared.storeOfflineArtwork(image, forCoverArt: coverArt)
+            }
+            downloadedSongs.append(file.record)
+            saveMetadata()
+            added.append(file.record.song)
+            AppLogger.shared.log("📥 Imported from Files: \(file.record.song.title)")
+        }
+        ImportReview.shared.review(added)
+        return (imported, failed)
+    }
+
+    /// Songs imported before the Deezer lookup, missing their artist or album: offered once
+    /// each in the review, so a bare file can stop showing as "Unknown Artist".
+    @MainActor func completeImported() {
+        // The review skips what it has already shown.
+        ImportReview.shared.review(downloadedSongs.filter {
+            $0.song.isLocal && (($0.song.artist ?? "").isEmpty || ($0.song.album ?? "").isEmpty)
+        }.map(\.song))
+    }
+
+    /// Every song of one album shares a cover, kept once under a key the server never sees.
+    static func coverKey(artist: String?, album: String?, uuid: String) -> String {
+        Song.localPrefix + "cover:" + "\(artist ?? "")|\(album ?? uuid)"
+    }
+
+    /// An imported song's details, as reviewed or edited: the file itself is never rewritten.
+    func updateImported(_ song: Song, artwork: Data?) {
+        guard let index = downloadedSongs.firstIndex(where: { $0.id == song.id }) else { return }
+        if let coverArt = song.coverArt, let artwork, let image = PlatformImage(data: artwork) {
+            ArtworkCache.shared.storeOfflineArtwork(image, forCoverArt: coverArt)
+        }
+        let record = downloadedSongs[index]
+        downloadedSongs[index] = DownloadedSong(id: record.id, song: song, localPath: record.localPath,
+                                                downloadDate: record.downloadDate, fileSize: record.fileSize)
+        saveMetadata()
+    }
+
+    /// The song as its file's own tags describe it: what "Use the File's Tags" goes back to.
+    func fileTags(of songId: String) async -> (song: Song, artwork: Data?)? {
+        guard let record = downloadedSongs.first(where: { $0.id == songId }) else { return nil }
+        let url = downloadsDirectory.appendingPathComponent(record.localPath)
+        return await Self.readSong(at: url, uuid: String(songId.dropFirst(Song.localPrefix.count)),
+                                   originalName: record.song.path ?? record.localPath)
+    }
+
+    /// The audio files picked, a folder standing for every audio file inside it, at any depth,
+    /// in name order so an album comes in track by track.
+    nonisolated private static func audioFiles(in picked: [URL]) -> [URL] {
+        picked.flatMap { url -> [URL] in
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return [url] }
+            let found = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey],
+                                                       options: [.skipsHiddenFiles])
+            return (found?.allObjects as? [URL] ?? [])
+                .filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .audio) == true }
+                .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        }
+    }
+
+    /// One picked file, copied in and read: nil when it can't be copied or AVFoundation can't play it.
+    private static func importFile(_ url: URL, into dir: URL) async -> (record: DownloadedSong, artwork: Data?)? {
+        // Files hands out a security-scoped address: it opens only between these two calls.
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let uuid = UUID().uuidString
+        let ext = url.pathExtension.lowercased()
+        // The extension is kept: AVFoundation goes by it to pick a decoder.
+        let filename = "local-\(uuid).\(ext)"
+        let dest = dir.appendingPathComponent(filename)
+        do {
+            try FileManager.default.copyItem(at: url, to: dest)
+        } catch {
+            AppLogger.shared.log("❌ Import copy failed \(url.lastPathComponent): \(error.localizedDescription)")
+            return nil
+        }
+        guard let read = await readSong(at: dest, uuid: uuid, originalName: url.lastPathComponent) else {
+            AppLogger.shared.log("❌ Import: not playable \(url.lastPathComponent)")
+            try? FileManager.default.removeItem(at: dest)
+            return nil
+        }
+        let size = ((try? FileManager.default.attributesOfItem(atPath: dest.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        return (DownloadedSong(id: read.song.id, song: read.song, localPath: filename, downloadDate: Date(), fileSize: size),
+                read.artwork)
+    }
+
+    /// An imported file's song, from its own tags only. What Deezer adds is offered in the
+    /// review after the import, never written without it.
+    static func readSong(at dest: URL, uuid: String, originalName: String) async -> (song: Song, artwork: Data?)? {
+        let asset = AVURLAsset(url: dest)
+        guard (try? await asset.load(.isPlayable)) == true else { return nil }
+        let ext = dest.pathExtension.lowercased()
+        let tags = await LocalTags(asset: asset)
+        let size = ((try? FileManager.default.attributesOfItem(atPath: dest.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        let seconds = (try? await asset.load(.duration)).map(CMTimeGetSeconds) ?? 0
+        let album = await tags.string(.commonKeyAlbumName, ["©alb", "talb", "album"])
+        let albumArtist = await tags.string(nil, ["aart", "tpe2", "albumartist", "album artist"])
+        let artist = await tags.string(.commonKeyArtist, ["©art", "tpe1", "artist"]) ?? albumArtist
+        let year = await tags.string(.commonKeyCreationDate, ["©day", "tyer", "tdrc", "date", "year"])
+            .flatMap { Int($0.prefix(4)) }
+        let artwork = await tags.data(.commonKeyArtwork)
+        let coverArt = artwork == nil ? nil : Self.coverKey(artist: albumArtist ?? artist, album: album, uuid: uuid)
+        // Untagged files are named after themselves.
+        let name = await tags.string(.commonKeyTitle, ["©nam", "tit2", "title"])
+            ?? (originalName as NSString).deletingPathExtension
+        let track = await tags.number(["trkn", "trck", "tracknumber"])
+        let disc = await tags.number(["disk", "tpos", "discnumber"])
+        let genre = await tags.string(nil, ["©gen", "tcon", "genre"])
+        // No album or artist id: those would send the album and artist pages to the server.
+        let song = Song(
+            id: Song.localPrefix + uuid, title: name,
+            album: album, artist: artist, albumId: nil, artistId: nil, artists: nil,
+            track: track, discNumber: disc, year: year, genre: genre, coverArt: coverArt,
+            duration: seconds.isFinite ? Int(seconds.rounded()) : nil, bitRate: nil, suffix: ext,
+            contentType: nil, isDir: false, starred: nil,
+            // The original name: what tells a file picked twice from a new one.
+            size: Int(size), path: originalName, playCount: nil, mediaType: "song",
+            explicit: nil, created: ISO8601DateFormatter().string(from: Date()))
+        return (song, artwork)
+    }
+}
+
+/// An imported song looked up on Deezer, the way tagit does it: title and artist from the
+/// tags or the file name, the duration to tell versions apart. Only a close match counts.
+enum ImportMatch {
+    struct Found {
+        let title: String
+        let artist: String
+        let album: String
+        let year: Int?
+        let cover: Data?
+    }
+
+    /// One song Deezer knows, before its year and cover are fetched.
+    struct Candidate: Decodable, Identifiable, Hashable {
+        struct Artist: Decodable, Hashable { let name: String }
+        struct Album: Decodable, Hashable { let id: Int; let title: String; let cover_medium: String?; let cover_xl: String? }
+        let id: Int
+        let title: String
+        let duration: Int?
+        let artist: Artist
+        let album: Album
+    }
+
+    private static func candidate(_ hit: DeezerHit) -> Candidate {
+        Candidate(id: hit.id, title: hit.title, duration: hit.duration, artist: .init(name: hit.artist.name),
+                  album: .init(id: hit.album.id, title: hit.album.title, cover_medium: hit.album.cover_medium,
+                               cover_xl: hit.album.cover_medium.map(RadarCatalog.enlarged)))
+    }
+
+    private struct Page: Decodable { let data: [Candidate] }
+
+    /// The closest match, or nil: the title must agree and the length be within 4 seconds.
+    static func find(title: String?, artist: String?, fileName: String, seconds: Int?) async -> Found? {
+        let (wantedTitle, wantedArtist) = title.map { ($0, artist) } ?? guess(fileName)
+        // "En nuit (Instrumental)" is often only "En nuit" on Deezer: then the bare title, the
+        // file's own kept, and the length still has to agree.
+        let bare = wantedTitle.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: "",
+                                                     options: .regularExpression)
+        for searched in Set([wantedTitle, bare]).sorted(by: { $0.count > $1.count }) where !searched.isEmpty {
+            var query = "track:\"\(searched)\""
+            if let wantedArtist { query += " artist:\"\(wantedArtist)\"" }
+            let match = await candidates(query, seconds: seconds).first { hit in
+                let closeTitle = fold(hit.title).contains(fold(searched)) || fold(searched).contains(fold(hit.title))
+                let closeLength = seconds.flatMap { s in hit.duration.map { abs($0 - s) <= 4 } } ?? true
+                return closeTitle && closeLength
+            }
+            guard let match else { continue }
+            let found = await details(match)
+            return searched == wantedTitle ? found
+                : Found(title: wantedTitle, artist: found.artist, album: found.album, year: found.year, cover: found.cover)
+        }
+        return nil
+    }
+
+    /// What Deezer finds for a search, the closest in length to the file first.
+    static func candidates(_ query: String, seconds: Int?) async -> [Candidate] {
+        var components = URLComponents(string: "https://api.deezer.com/search")!
+        components.queryItems = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "limit", value: "15")]
+        var found: [Candidate] = []
+        if let page: Page = await decode(components.url) {
+            found = page.data
+        } else {
+            await DeezerWatch.shared.failed()
+            if await DeezerWatch.shared.isGone() { found = (await AppleCatalog.search(query)?.songs ?? []).map(candidate) }
+        }
+        guard let seconds else { return found }
+        return found.enumerated().sorted { a, b in
+            let da = abs((a.element.duration ?? .max / 2) - seconds), db = abs((b.element.duration ?? .max / 2) - seconds)
+            // Within a few seconds Deezer's own order (relevance) decides.
+            return min(da, 5) != min(db, 5) ? min(da, 5) < min(db, 5) : a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// A candidate's year and full-size cover.
+    static func details(_ hit: Candidate) async -> Found {
+        async let cover = data(hit.album.cover_xl.flatMap(URL.init(string:)))
+        async let released = RadarCatalog.releaseDate(albumId: String(hit.album.id))
+        let year = await released.flatMap { Int($0.prefix(4)) }
+        return Found(title: hit.title, artist: hit.artist.name, album: hit.album.title, year: year, cover: await cover)
+    }
+
+    /// "03 - Artist - Title", "Artist - Title", "01. Title": the parts a file name holds.
+    static func guess(_ name: String) -> (title: String, artist: String?) {
+        let bare = name.replacingOccurrences(of: #"^\d{1,3}[\s.\-_]+"#, with: "", options: .regularExpression)
+        let parts = bare.components(separatedBy: " - ").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard parts.count >= 2 else { return (bare.replacingOccurrences(of: "_", with: " "), nil) }
+        return (parts.dropFirst().joined(separator: " - "), parts[0])
+    }
+
+    static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .filter { $0.isLetter || $0.isNumber }
+    }
+
+    private static func decode<T: Decodable>(_ url: URL?) async -> T? {
+        guard let body = await data(url) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: body)
+    }
+
+    private static func data(_ url: URL?) async -> Data? {
+        guard let url, let (body, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return body
+    }
+}
+
+/// A file's tags, whatever the format wrote them as: iTunes atoms for M4A, ID3 frames for MP3,
+/// Vorbis comments for FLAC. Each is matched by its common key or by its own key name.
+private struct LocalTags {
+    let items: [AVMetadataItem]
+
+    init(asset: AVURLAsset) async {
+        let common = (try? await asset.load(.commonMetadata)) ?? []
+        let all = (try? await asset.load(.metadata)) ?? []
+        items = common + all
+    }
+
+    /// "itsk/%A9day" → "©day", "id3/TRCK" → "trck", a Vorbis "TRACKNUMBER" → "tracknumber".
+    private static func name(_ item: AVMetadataItem) -> String {
+        let raw = item.identifier.flatMap { $0.rawValue.split(separator: "/").last.map(String.init) }
+            ?? (item.key as? String) ?? ""
+        // The iTunes "©" is escaped as the lone MacRoman byte %A9, which isn't UTF-8.
+        let name = raw.replacingOccurrences(of: "%A9", with: "©")
+        return (name.removingPercentEncoding ?? name).lowercased()
+    }
+
+    private func matching(_ common: AVMetadataKey?, _ names: Set<String>) -> [AVMetadataItem] {
+        items.filter { item in
+            (common != nil && item.commonKey == common) || names.contains(Self.name(item))
+        }
+    }
+
+    func string(_ common: AVMetadataKey?, _ names: Set<String>) async -> String? {
+        for item in matching(common, names) {
+            if let value = (try? await item.load(.stringValue))?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !value.isEmpty { return value }
+        }
+        return nil
+    }
+
+    /// "3/12" as written by ID3 and Vorbis, or the iTunes atom's binary pair.
+    func number(_ names: Set<String>) async -> Int? {
+        for item in matching(nil, names) {
+            if let text = try? await item.load(.stringValue),
+               let n = Int(text.split(separator: "/").first?.trimmingCharacters(in: .whitespaces) ?? ""), n > 0 {
+                return n
+            }
+            if let n = (try? await item.load(.numberValue))?.intValue, n > 0 { return n }
+            // trkn/disk: two bytes of padding, then the number as a big-endian 16-bit value.
+            if let data = try? await item.load(.dataValue), data.count >= 4 {
+                let bytes = [UInt8](data)
+                let n = Int(bytes[2]) << 8 | Int(bytes[3])
+                if n > 0 { return n }
+            }
+        }
+        return nil
+    }
+
+    func data(_ common: AVMetadataKey) async -> Data? {
+        for item in matching(common, []) {
+            if let data = try? await item.load(.dataValue), !data.isEmpty { return data }
+        }
+        return nil
+    }
+}
+#endif
+
 // MARK: - Background URLSession delegate
 
 extension DownloadManager: URLSessionDownloadDelegate {
+    /// A server whose certificate the user trusted downloads like any other.
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let (disposition, credential) = ServerTrust.answer(challenge)
+        completionHandler(disposition, credential)
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let songId = downloadTask.taskDescription else { return }

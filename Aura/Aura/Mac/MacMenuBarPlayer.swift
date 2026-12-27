@@ -12,8 +12,8 @@ struct MacMenuBarPlayer: View {
                 CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 248, cornerRadius: 10,
                               placeholderName: song.album ?? song.title)
                 VStack(spacing: 2) {
-                    Text(song.title).font(.headline).lineLimit(1)
-                    Text(song.artist ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(song.displayTitle).font(.headline).lineLimit(1)
+                    Text(song.displayArtist?.displayCredit ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 progress
                 transport
@@ -49,6 +49,7 @@ struct MacMenuBarPlayer: View {
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.secondary)
         }
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private var transport: some View {
@@ -59,6 +60,7 @@ struct MacMenuBarPlayer: View {
             }
             Button { player.next() } label: { Image(systemName: "forward.fill") }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .font(.title3)
         .buttonStyle(.borderless)
     }

@@ -15,22 +15,40 @@ import Foundation
 actor CoverFinder {
     static let shared = CoverFinder()
 
-    private struct Entry: Codable {
+    struct Entry: Codable {
         /// The catalogue's largest cover, or nil when nothing matched.
         let url: String?
         let checked: Date
     }
 
     private var entries: [String: Entry]
-    private var searches: [String: Task<String?, Never>] = [:]
+    private var searches: [String: Task<String?, Error>] = [:]
 
     private static let retryAfter: TimeInterval = 7 * 24 * 3600
-    private static let file: URL = FileManager.default
+    private static let folder = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("found_covers_v2.json")
+    private static let file = folder.appendingPathComponent("found_covers_v3.json")
 
     private init() {
-        entries = (try? JSONDecoder().decode([String: Entry].self, from: Data(contentsOf: Self.file))) ?? [:]
+        func read(_ file: URL) -> [String: Entry]? {
+            try? JSONDecoder().decode([String: Entry].self, from: Data(contentsOf: file))
+        }
+        entries = read(Self.file) ?? Self.carriedOver(read(Self.folder.appendingPathComponent("found_covers_v2.json")) ?? [:])
+    }
+
+    /// The covers found before: v2 named them with their date, and its misses can't be told
+    /// from a network that dropped.
+    static func carriedOver(_ old: [String: Entry]) -> [String: Entry] {
+        Dictionary(old.filter { $0.value.url != nil }.map { (undated($0.key), $0.value) },
+                   uniquingKeysWith: { $0.checked > $1.checked ? $0 : $1 })
+    }
+
+    /// Navidrome's "al-<id>_<date>" without its date, which moves whenever the server reads
+    /// the album again: the search started over each time.
+    static func undated(_ coverArt: String) -> String {
+        guard coverArt.hasPrefix("al-") || coverArt.hasPrefix("mf-"),
+              let cut = coverArt.lastIndex(of: "_") else { return coverArt }
+        return String(coverArt[..<cut])
     }
 
     /// Where the cover for `coverArt` can be downloaded, at about `pixels` wide.
@@ -43,16 +61,19 @@ actor CoverFinder {
     }
 
     private func largestCover(for coverArt: String, server: ServerConfig) async -> String? {
-        if let entry = entries[coverArt],
+        let key = Self.undated(coverArt)
+        if let entry = entries[key],
            entry.url != nil || Date().timeIntervalSince(entry.checked) < Self.retryAfter {
             return entry.url
         }
-        if let running = searches[coverArt] { return await running.value }
-        let search = Task { await Self.search(coverArt: coverArt, server: server) }
-        searches[coverArt] = search
-        let found = await search.value
-        searches[coverArt] = nil
-        entries[coverArt] = Entry(url: found, checked: Date())
+        if let running = searches[key] { return try? await running.value }
+        let search = Task { try await Self.search(coverArt: coverArt, server: server) }
+        searches[key] = search
+        defer { searches[key] = nil }
+        // A search the network cut short says nothing about the cover: it's asked again the
+        // next time the cover is on screen.
+        guard case .success(let found) = await search.result else { return nil }
+        entries[key] = Entry(url: found, checked: Date())
         save()
         if let found {
             AppLogger.shared.log("🖼 Cover art id=\(coverArt): found in the catalogue — \(found)")
@@ -72,18 +93,27 @@ actor CoverFinder {
 
     // MARK: Looking
 
-    private static func search(coverArt: String, server: ServerConfig) async -> String? {
-        guard let (artist, album) = await subject(of: coverArt, server: server) else { return nil }
+    private static func search(coverArt: String, server: ServerConfig) async throws -> String? {
+        guard let (artist, album) = try await subject(of: coverArt, server: server) else { return nil }
         // Fielded first, which finds the exact release; then loose, which forgives a title
         // the catalogue spells a little differently.
-        for query in ["artist:\"\(artist)\" album:\"\(album)\"", "\(artist) \(album)"] {
-            if let hit = await albums(matching: query).first(where: { matches($0, artist: artist, album: album) }) {
-                return hit.cover_xl
+        var cut: Error?
+        let queries = await DeezerWatch.shared.isGone() ? [] : ["artist:\"\(artist)\" album:\"\(album)\"", "\(artist) \(album)"]
+        for query in queries {
+            do {
+                if let hit = try await albums(matching: query).first(where: { matches($0, artist: artist, album: album) }) {
+                    return hit.cover_xl
+                }
+            } catch {
+                cut = error
+                await DeezerWatch.shared.failed()
             }
         }
         // Deezer files a joint release under its first artist alone; Apple's catalogue
         // credits every one of them, so the album's own artist can still be found there.
-        return await appleCover(artist: artist, album: album)
+        if let cover = try await appleCover(artist: artist, album: album) { return cover }
+        if let cut { throw cut }
+        return nil
     }
 
     private struct AppleHit: Decodable {
@@ -94,16 +124,13 @@ actor CoverFinder {
 
     private struct ApplePage: Decodable { let results: [AppleHit] }
 
-    private static func appleCover(artist: String, album: String) async -> String? {
+    private static func appleCover(artist: String, album: String) async throws -> String? {
         var components = URLComponents(string: "https://itunes.apple.com/search")
         components?.queryItems = [URLQueryItem(name: "term", value: "\(artist) \(album)"),
                                   URLQueryItem(name: "entity", value: "album"),
                                   URLQueryItem(name: "limit", value: "10")]
-        guard let url = components?.url,
-              let (data, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let page = try? JSONDecoder().decode(ApplePage.self, from: data)
-        else { return nil }
+        guard let url = components?.url else { return nil }
+        let page: ApplePage = try await answer(from: url)
         let hit = page.results.first { hit in
             hit.artworkUrl100 != nil
                 && (RadarRules.credits(hit.artistName, artist) || RadarRules.credits(artist, hit.artistName))
@@ -117,15 +144,15 @@ actor CoverFinder {
     /// The album a cover belongs to, as its artist and title. Navidrome names covers after
     /// what they belong to — "al-" an album, "mf-" a single file — with a date after an
     /// underscore; other servers use the album's id as it is.
-    private static func subject(of coverArt: String, server: ServerConfig) async -> (String, String)? {
+    private static func subject(of coverArt: String, server: ServerConfig) async throws -> (String, String)? {
         let id = coverArt.components(separatedBy: "_").first ?? coverArt
         if id.hasPrefix("mf-"),
-           let song = try? await SubsonicClient.shared.getSong(server: server, id: String(id.dropFirst(3))),
+           let song = try await known({ try await SubsonicClient.shared.getSong(server: server, id: String(id.dropFirst(3))) }),
            let artist = song.artist {
             return (artist, song.album ?? song.title)
         }
         let albumId = id.hasPrefix("al-") ? String(id.dropFirst(3)) : id
-        guard let album = try? await SubsonicClient.shared.getAlbum(server: server, id: albumId),
+        guard let album = try await known({ try await SubsonicClient.shared.getAlbum(server: server, id: albumId) }),
               let artist = album.artist
         else { return nil }
         return (artist, album.name)
@@ -138,17 +165,27 @@ actor CoverFinder {
         let cover_xl: String?
     }
 
-    private struct Page: Decodable { let data: [Hit]? }
+    /// What the server knows, nil when it knows nothing — and an error when it wasn't reached.
+    private static func known<T>(_ ask: () async throws -> T) async throws -> T? {
+        do { return try await ask() } catch SubsonicClientError.apiError { return nil }
+    }
 
-    private static func albums(matching query: String) async -> [Hit] {
+    /// A catalogue's answer. One that refuses (too many searches at once) throws like a
+    /// network that's gone.
+    private static func answer<T: Decodable>(from url: URL) async throws -> T {
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private struct Page: Decodable { let data: [Hit] }
+
+    private static func albums(matching query: String) async throws -> [Hit] {
         var components = URLComponents(string: "https://api.deezer.com/search/album")
         components?.queryItems = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "limit", value: "10")]
-        guard let url = components?.url,
-              let (data, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let page = try? JSONDecoder().decode(Page.self, from: data)
-        else { return [] }
-        return page.data ?? []
+        guard let url = components?.url else { return [] }
+        let page: Page = try await answer(from: url)
+        return page.data
     }
 
     /// The same release: the same title, give or take a bracketed edition, by an artist the

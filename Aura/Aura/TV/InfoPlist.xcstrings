@@ -1,0 +1,179 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتصل Aura بخادم الموسيقى الذي تُعدّه على شبكتك المحلية، وبتطبيق Aura على iPhone لديك ليتمكن من التحكم في Apple TV هذا."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura es connecta al servidor de música que configures a la teva xarxa local, i a Aura al teu iPhone perquè pugui controlar aquest Apple TV."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se připojuje k hudebnímu serveru, který nastavíte v místní síti, a k Auře na vašem iPhonu, aby mohl ovládat tuto Apple TV."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura opretter forbindelse til den musikserver, du konfigurerer på dit lokale netværk, og til Aura på din iPhone, så den kan styre dette Apple TV."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura verbindet sich mit dem Musikserver, den du in deinem lokalen Netzwerk einrichtest, und mit Aura auf deinem iPhone, damit es dieses Apple TV steuern kann."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Aura συνδέεται στον διακομιστή μουσικής που ρυθμίζετε στο τοπικό σας δίκτυο, και στο Aura στο iPhone σας, ώστε να μπορεί να ελέγχει αυτό το Apple TV."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se conecta al servidor de música que configuras en tu red local, y a Aura en tu iPhone para que pueda controlar este Apple TV."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura yhdistää musiikkipalvelimeen, jonka määrität lähiverkossasi, ja iPhonesi Auraan, jotta se voi ohjata tätä Apple TV:tä."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se connecte au serveur de musique que vous configurez sur votre réseau local, et à Aura sur votre iPhone pour qu’il puisse contrôler cette Apple TV."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura מתחבר לשרת המוזיקה שהגדרת ברשת המקומית, ול-Aura ב-iPhone שלך כדי שיוכל לשלוט ב-Apple TV הזה."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura terhubung ke server musik yang Anda atur di jaringan lokal, dan ke Aura di iPhone Anda agar dapat mengontrol Apple TV ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura si collega al server musicale che configuri sulla tua rete locale, e ad Aura sul tuo iPhone perché possa controllare questa Apple TV."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auraは、ローカルネットワーク上に設定した音楽サーバに接続します。また、iPhoneからこのApple TVを操作できるように、iPhoneのAuraにも接続します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura는 로컬 네트워크에 설정한 음악 서버에 연결해요. iPhone으로 이 Apple TV를 제어할 수 있도록 iPhone의 Aura에도 연결해요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kobler til musikkserveren du setter opp på det lokale nettverket ditt, og til Aura på iPhonen din slik at den kan styre denne Apple TV-en."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura maakt verbinding met de muziekserver die je op je lokale netwerk instelt, en met Aura op je iPhone zodat die deze Apple TV kan bedienen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura łączy się z serwerem muzyki, który konfigurujesz w sieci lokalnej, oraz z Aurą na iPhonie, aby mógł on sterować tym Apple TV."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura se conecta ao servidor de música que você configura na sua rede local, e ao Aura no seu iPhone para que ele possa controlar esta Apple TV."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura liga-se ao servidor de música que configuras na tua rede local, e ao Aura no teu iPhone para que possa controlar esta Apple TV."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se conectează la serverul de muzică pe care îl configurezi în rețeaua locală, și la Aura de pe iPhone, pentru ca acesta să poată controla acest Apple TV."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura подключается к музыкальному серверу, который вы настроили в локальной сети, и к Aura на вашем iPhone, чтобы он мог управлять этим Apple TV."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ansluter till musikservern som du ställer in på ditt lokala nätverk, och till Aura på din iPhone så att den kan styra den här Apple TV:n."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura เชื่อมต่อกับเซิร์ฟเวอร์เพลงที่คุณตั้งค่าไว้ในเครือข่ายท้องถิ่น และกับ Aura บน iPhone ของคุณ เพื่อให้ควบคุม Apple TV เครื่องนี้ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura, yerel ağınızda yapılandırdığınız müzik sunucusuna bağlanır. iPhone'unuzun bu Apple TV'yi denetleyebilmesi için iPhone'unuzdaki Aura'ya da bağlanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura підключається до музичного сервера, який ви налаштували у локальній мережі, і до Aura на вашому iPhone, щоб він міг керувати цим Apple TV."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kết nối với máy chủ nhạc mà bạn thiết lập trên mạng cục bộ, và với Aura trên iPhone của bạn để có thể điều khiển Apple TV này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 会连接到你在本地网络上设置的音乐服务器，以及你 iPhone 上的 Aura，以便用它控制此 Apple TV。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 會連接到你在區域網路上設定的音樂伺服器，以及你 iPhone 上的 Aura，以便用它控制這部 Apple TV。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

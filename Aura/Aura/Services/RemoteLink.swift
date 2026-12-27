@@ -149,6 +149,10 @@ final class RemoteLink: NSObject {
     // MARK: Starting
 
     func start() {
+        #if DEBUG
+        // A capture run: "Aura is open on your Mac" has no place on a store screenshot.
+        if UserDefaults.standard.string(forKey: "shot") != nil { return }
+        #endif
         guard advertiser == nil else { return }
         announce()
         let browser = MCNearbyServiceBrowser(peer: peer, serviceType: Self.service)
@@ -652,7 +656,7 @@ struct PlayingElsewhereRow: View {
                 Button { link.connect(to: device, bringing: false) } label: {
                     Image(systemName: "dot.radiowaves.left.and.right")
                         .font(.system(size: pad ? 20 : 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(accentColor.onFill)
                         .frame(width: pad ? 48 : 36, height: pad ? 48 : 36)
                         .background(accentColor, in: Circle())
                 }
@@ -674,7 +678,7 @@ struct PlayingElsewhereRow: View {
             .onTapGesture { link.connect(to: device, bringing: false) }
             .auraGlass(in: RoundedRectangle(cornerRadius: corner))
             #if os(iOS)
-            .padding(.horizontal, pad ? 24 : BottomChrome.shared.pillSide)
+            .pillFrame()
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             #else

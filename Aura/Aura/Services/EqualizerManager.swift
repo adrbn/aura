@@ -1,32 +1,101 @@
 import AVFoundation
 import Accelerate
 import MediaToolbox
+import Observation
+#if os(macOS)
+import CoreAudio
+#endif
 
+@Observable
 final class EqualizerManager: @unchecked Sendable {
     static let shared = EqualizerManager()
 
-    private(set) var gains: [Float] = [0, 0, 0, 0, 0]
-    var isEnabled: Bool { !gains.allSatisfy { $0 == 0 } }
+    @ObservationIgnored private var curve: EQCurve
+    var isEnabled: Bool { snapshot().curve.isActive }
 
-    /// Bumped with every change of gains, so each tap rebuilds its filters on its next buffer.
-    private var revision = 0
-    private let lock = NSLock()
+    /// Bumped with every change of curve, so each tap rebuilds its filters on its next buffer.
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private let lock = NSLock()
+
+    /// Where the sound is going now, for the per-output profiles. Set on the main thread.
+    private(set) var output: AudioOutput? = nil
 
     init() {
-        let preset = AppSettings.shared.eqPreset
-        gains = preset == .custom ? AppSettings.shared.eqCustomBands : preset.bands
+        curve = AppSettings.shared.eqCurve
+        watchOutput()
     }
 
-    func applyPreset(_ preset: EQPreset) {
-        applyBands(preset == .custom ? AppSettings.shared.eqCustomBands : preset.bands)
-    }
-
-    func applyBands(_ newGains: [Float]) {
-        guard newGains.count == 5 else { return }
+    /// Plays whatever the settings now say: call after any change to the preset, Custom or a profile.
+    func refresh() {
+        let newCurve = AppSettings.shared.eqCurve
         lock.lock()
-        gains = newGains
+        curve = newCurve
         revision += 1
         lock.unlock()
+    }
+
+    // MARK: - Output
+
+    /// Follows the output, switching to the profile kept for each one as it changes.
+    private func watchOutput() {
+        outputChanged()
+        #if os(macOS)
+        var address = Self.defaultOutputAddress
+        _ = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [weak self] _, _ in
+            self?.outputChanged()
+        }
+        #else
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.outputChanged()
+        }
+        #endif
+    }
+
+    private func outputChanged() {
+        let current = Self.currentOutput()
+        if current != output { output = current }
+        let settings = AppSettings.shared
+        if settings.eqFollowOutput(current?.id) {
+            settings.save()
+            refresh()
+            AppLogger.shared.log("🎛️ EQ: \(settings.eqActiveProfile?.name ?? settings.eqPreset.rawValue) for \(current?.name ?? "no output")")
+        }
+    }
+
+    #if os(macOS)
+    private static let defaultOutputAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    #endif
+
+    /// The output in use: the first port of the route on iPhone, the default device on a Mac,
+    /// named by its device name (which is also its key there).
+    static func currentOutput() -> AudioOutput? {
+        #if os(macOS)
+        var address = defaultOutputAddress
+        var device = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
+              device != 0 else { return nil }
+        var nameAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyName,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var name: Unmanaged<CFString>?
+        size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &nameAddress, 0, nil, &size, &name) == noErr,
+              let cfName = name?.takeRetainedValue() else { return nil }
+        let deviceName = cfName as String
+        return AudioOutput(id: deviceName, name: deviceName)
+        #else
+        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return nil }
+        return AudioOutput(id: port.uid, name: port.portName)
+        #endif
     }
 
     // MARK: - MTAudioProcessingTap
@@ -95,63 +164,53 @@ final class EqualizerManager: @unchecked Sendable {
         AppLogger.shared.log("🎛️ EQ tap attached")
     }
 
-    /// The gains and their revision, read together.
-    fileprivate func snapshot() -> (gains: [Float], revision: Int) {
+    /// The curve and its revision, read together.
+    fileprivate func snapshot() -> (curve: EQCurve, revision: Int) {
         lock.lock()
         defer { lock.unlock() }
-        return (gains, revision)
+        return (curve, revision)
     }
 
     // MARK: - Biquad
 
-    fileprivate static func makeSetup(gains: [Float], sampleRate: Float) -> vDSP_biquad_Setup? {
-        guard !gains.allSatisfy({ $0 == 0 }) else { return nil }
-        var coefficients = [Double]()
-        for (i, freq) in EQPreset.bandFrequencies.enumerated() {
-            coefficients.append(contentsOf: peakingEQ(freq: freq, gain: gains[i], Q: 1.0, sr: sampleRate))
-        }
-        return vDSP_biquad_CreateSetup(&coefficients, UInt(5))
-    }
-
-    private static func peakingEQ(freq: Float, gain: Float, Q: Float, sr: Float) -> [Double] {
-        guard gain != 0 else { return [1, 0, 0, 0, 0] }
-        let A = pow(10.0, Double(gain) / 40.0)
-        let w0 = 2.0 * Double.pi * Double(freq) / Double(sr)
-        let alpha = sin(w0) / (2.0 * Double(Q))
-        let cosW0 = cos(w0)
-        let a0 = 1.0 + alpha / A
-        return [
-            (1.0 + alpha * A) / a0,
-            (-2.0 * cosW0)    / a0,
-            (1.0 - alpha * A) / a0,
-            (-2.0 * cosW0)    / a0,
-            (1.0 - alpha / A) / a0
-        ]
+    /// One biquad per band, the preamp folded into the first; nil when the curve is flat.
+    fileprivate static func makeSetup(curve: EQCurve, sampleRate: Float) -> (setup: vDSP_biquad_Setup, sections: Int)? {
+        guard curve.isActive else { return nil }
+        var coefficients = curve.bands.flatMap { $0.coefficients(sampleRate: Double(sampleRate)) }
+        if coefficients.isEmpty { coefficients = [1, 0, 0, 0, 0] }
+        let preamp = pow(10.0, Double(curve.preamp) / 20.0)
+        for i in 0..<3 { coefficients[i] *= preamp }
+        let sections = coefficients.count / 5
+        guard let setup = vDSP_biquad_CreateSetup(&coefficients, vDSP_Length(sections)) else { return nil }
+        return (setup, sections)
     }
 }
 
 // MARK: - One tap's state
 
-/// A tap's filters and their memory, rebuilt when the gains or the sample rate change.
+/// A tap's filters and their memory, rebuilt when the curve or the sample rate change.
 /// Only the audio thread of its own tap touches it, apart from creation and release.
 private final class EQTapContext {
     let manager: EqualizerManager
     private var setup: vDSP_biquad_Setup?
     private var builtRevision = -1
     private var sampleRate: Float = 44100
-    private var delayBuffers: [[Float]] = EQTapContext.freshDelays()
+    private var sections = 0
+    private var delayBuffers: [[Float]] = EQTapContext.freshDelays(sections: 0)
 
     init(manager: EqualizerManager) { self.manager = manager }
 
     deinit { if let setup { vDSP_biquad_DestroySetup(setup) } }
 
-    private static func freshDelays() -> [[Float]] {
-        [[Float](repeating: 0, count: 12), [Float](repeating: 0, count: 12)]
+    /// `vDSP_biquad` keeps 2 × sections + 2 values of memory per channel.
+    private static func freshDelays(sections: Int) -> [[Float]] {
+        let count = 2 * sections + 2
+        return [[Float](repeating: 0, count: count), [Float](repeating: 0, count: count)]
     }
 
     func prepare(sampleRate newRate: Float) {
         sampleRate = newRate
-        delayBuffers = Self.freshDelays()
+        delayBuffers = Self.freshDelays(sections: sections)
         builtRevision = -1
     }
 
@@ -159,7 +218,14 @@ private final class EQTapContext {
         let current = manager.snapshot()
         if current.revision != builtRevision {
             if let old = setup { vDSP_biquad_DestroySetup(old) }
-            setup = EqualizerManager.makeSetup(gains: current.gains, sampleRate: sampleRate)
+            let built = EqualizerManager.makeSetup(curve: current.curve, sampleRate: sampleRate)
+            setup = built?.setup
+            // A different number of bands needs memory of a different size; the same number
+            // keeps its memory, so a drag of a band is heard without a click.
+            if let built, built.sections != sections {
+                sections = built.sections
+                delayBuffers = Self.freshDelays(sections: sections)
+            }
             builtRevision = current.revision
         }
         guard let setup else { return }

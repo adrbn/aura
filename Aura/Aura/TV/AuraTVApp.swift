@@ -79,6 +79,7 @@ struct TVRootView: View {
             }
         }
         .background(TVBackground())
+        .onPlayPauseCommand { player.togglePlayPause() }
         .fullScreenCover(isPresented: $playback.showNowPlaying) {
             TVNowPlayingView()
         }

@@ -145,4 +145,10 @@ struct SoulseekPickTests {
         #expect(queries.contains("zaoui karate coeur"))
         #expect(queries.contains("karate coeur"))
     }
+
+    @Test func soundtrackCreditedToItsOwnTitle() {
+        let queries = SoulseekPick.queries(artist: "Grand Theft Auto VI", title: "Grand Theft Auto VI: The Album (Deluxe Edition)")
+        #expect(queries.first == "Grand Theft Auto VI The Album")
+        #expect(queries.last == "grand theft auto vi")
+    }
 }

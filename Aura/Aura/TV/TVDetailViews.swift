@@ -10,7 +10,10 @@ struct TVCollectionPage<Cover: View>: View {
     let source: PlaybackSource
     var loading = false
     var showsArtwork = false
+    /// The page tinted from this cover, as on the phone, a step darker than the player.
+    var backdrop: String?
     @ViewBuilder let cover: () -> Cover
+    @FocusState private var playFocused: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 70) {
@@ -20,7 +23,9 @@ struct TVCollectionPage<Cover: View>: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .shadow(color: .black.opacity(0.4), radius: 30, y: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.system(size: 40, weight: .bold)).lineLimit(2)
+                    // Whole, on as many lines as it takes.
+                    Text(title).font(.system(size: 40, weight: .bold))
+                        .fixedSize(horizontal: false, vertical: true)
                     if let subtitle { Text(subtitle).font(.system(size: 28)).foregroundStyle(.secondary).lineLimit(1) }
                     if let detail { Text(detail).font(.system(size: 22)).foregroundStyle(.tertiary) }
                 }
@@ -28,6 +33,7 @@ struct TVCollectionPage<Cover: View>: View {
                     Button { TVPlayback.shared.play(songs, source: source) } label: {
                         Label("Play", systemImage: "play.fill")
                     }
+                    .focused($playFocused)
                     Button { TVPlayback.shared.play(songs, source: source, shuffled: true) } label: {
                         Label("Shuffle", systemImage: "shuffle")
                     }
@@ -35,6 +41,9 @@ struct TVCollectionPage<Cover: View>: View {
                 .disabled(songs.isEmpty)
             }
             .frame(width: 460)
+            // Its own focus section: a swipe left from any song reaches Play and Shuffle,
+            // not only from a song level with them.
+            .focusSection()
 
             ScrollView {
                 LazyVStack(spacing: 6) {
@@ -49,9 +58,18 @@ struct TVCollectionPage<Cover: View>: View {
                 .padding(.vertical, 20)
             }
             .scrollClipDisabled()
+            .focusSection()
         }
         .padding(.horizontal, 80)
         .padding(.top, 30)
+        .background {
+            if let backdrop {
+                TVArtworkBackdrop(coverArt: backdrop)
+                    .overlay(Color.black.opacity(0.25).ignoresSafeArea())
+            }
+        }
+        // Play has the focus on arrival, not the first song.
+        .defaultFocus($playFocused, true)
     }
 }
 
@@ -81,9 +99,9 @@ struct TVSongRow: View {
                     .frame(width: 50, alignment: .trailing)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(song.title).font(.system(size: 28, weight: .medium)).lineLimit(1)
-                    if let artist = song.artist {
-                        Text(artist).font(.system(size: 22)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(song.displayTitle).font(.system(size: 28, weight: .medium)).lineLimit(1)
+                    if let artist = song.displayArtist {
+                        Text(artist.displayCredit).font(.system(size: 22)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 20)
@@ -115,8 +133,9 @@ struct TVAlbumView: View {
     @State private var loading = true
 
     var body: some View {
-        TVCollectionPage(title: album.name, subtitle: album.artist, detail: detail, songs: songs,
-                         source: .album(id: album.id, name: album.name), loading: loading) {
+        TVCollectionPage(title: album.name, subtitle: album.artist?.displayCredit, detail: detail, songs: songs,
+                         source: .album(id: album.id, name: album.name), loading: loading,
+                         backdrop: album.coverArt) {
             CoverArtImage(coverArt: album.coverArt, size: 460, cornerRadius: 0, placeholderName: album.name)
         }
         .task {

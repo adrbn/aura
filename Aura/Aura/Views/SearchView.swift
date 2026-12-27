@@ -37,7 +37,7 @@ struct SearchView: View {
                             .frame(height: titleHeight)
                             .padding(.horizontal, 16)
                             .opacity(titleOpacity)
-                        SearchFieldBar(text: $query, prompt: "Search your library…")
+                        SearchFieldBar(text: $query, prompt: "Songs, artists, albums")
                             .frame(height: searchBarHeight)
                     }
                     .padding(.horizontal, Pad.side)
@@ -67,7 +67,21 @@ struct SearchView: View {
             query = ""
             path = NavigationPath()
         }
+        #if APPSTORE_BUILD && os(iOS)
+        // A song shared from another app: looked for in the library.
+        .onAppear(perform: takeShared)
+        .onChange(of: SharedFind.shared.query?.id) { takeShared() }
+        #endif
     }
+
+    #if APPSTORE_BUILD && os(iOS)
+    private func takeShared() {
+        guard let shared = SharedFind.shared.query else { return }
+        SharedFind.shared.query = nil
+        path = NavigationPath()
+        query = shared.text
+    }
+    #endif
 }
 
 extension Notification.Name {
@@ -83,7 +97,7 @@ extension View {
         self
             .auraSettledNavigationDestination(for: Album.self) { AlbumDetailView(albumId: $0.id) }
             .auraSettledNavigationDestination(for: Artist.self) { ArtistDetailView(artistId: $0.id, artistName: $0.name, coverArt: $0.coverArt) }
-            .auraSettledNavigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id) }
+            .auraSettledNavigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id, seed: $0) }
             .auraSettledNavigationDestination(for: Mix.self) { MixDetailView(mix: $0) }
             .auraSettledNavigationDestination(for: RadarRelease.self) { RadarReleaseView(release: $0) }
     }
@@ -157,6 +171,7 @@ struct SearchResultsContainer: View {
         // query's. To the top edge, which keeps the room under the title and field; scrolling to
         // a row put that row at the screen's top, under the field, with the title pushed away.
         .scrollPosition($scrollPosition)
+        .followsFetchCard()
         .onChange(of: trimmedQuery) { scrollPosition.scrollTo(edge: .top) }
         // No page colour of its own: the host paints it, with the tab-root glow at its top
         // (`tabRootCanvas`), which an opaque background here would hide.
@@ -190,7 +205,7 @@ struct SearchResultsContainer: View {
     @ViewBuilder
     private var pastedLinkRow: some View {
         if let linkTrack, linkTrack.query == query {
-            let line = [linkTrack.track.title, linkTrack.track.artist].filter { !$0.isEmpty }.joined(separator: " · ")
+            let line = [linkTrack.track.title, linkTrack.track.artist].filter { !$0.isEmpty }.joined(separator: ", ")
             HStack(spacing: 10) {
                 Image(systemName: "link").foregroundStyle(.secondary)
                 Text(line)
@@ -326,6 +341,8 @@ struct SearchResultsContainer: View {
                 systemImage: "magnifyingglass",
                 description: Text("Find artists, albums, songs and playlists.")
             )
+            // In a list row its title was cut ("Rechercher dans la bibliothèq…") instead of wrapping.
+            .fixedSize(horizontal: false, vertical: true)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
         } else {
@@ -345,9 +362,9 @@ struct SearchResultsContainer: View {
                 }
             } header: {
                 HStack {
-                    Text("Recently Searched").foregroundStyle(.white)
+                    Text("Recently Searched").foregroundStyle(Color.primary)
                     Spacer()
-                    Button("Clear") { history.clear() }.foregroundStyle(.white)
+                    Button("Clear") { history.clear() }.foregroundStyle(Color.primary)
                 }
             }
         }
@@ -384,7 +401,7 @@ struct SearchResultsContainer: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 // The playing song in the accent, as in every other song list.
-                Text(entry.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                MarqueeText(text: entry.title, font: .subheadline.weight(.medium), alignment: .leading)
                     .foregroundStyle(entry.playableSong.map { $0.id == player.currentSong?.id } == true
                                      ? accentColor : .primary)
                 if let subtitle = entry.subtitle {
@@ -516,7 +533,7 @@ struct SearchResultsContainer: View {
         HStack(spacing: 12) {
             EditorialMixCover(mix: mix, size: 48, cornerRadius: 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text(mix.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                MarqueeText(text: mix.title, font: .subheadline.weight(.medium), alignment: .leading)
                 Text(mix.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -557,7 +574,7 @@ struct SearchResultsContainer: View {
                 sectionHeader("Albums", section: "albums", total: results.albums.count)
                 ForEach(visible) { album in
                     entityRow(value: album, coverArt: album.coverArt, circular: false,
-                              title: album.name, subtitle: album.artist ?? String(localized: "Unknown")) {
+                              title: album.name, subtitle: album.artist?.displayCredit ?? String(localized: "Unknown")) {
                         SearchRanking.shared.recordTap(query: trimmedQuery, resultId: album.id)
                         history.arm(.album(album))
                     }
@@ -608,7 +625,7 @@ struct SearchResultsContainer: View {
     }
 
     private func lyricRow(_ song: Song, line: String) -> some View {
-        SongRowView(song: song, disableSwipeActions: true, lyricLine: line) {
+        SongRowView(song: song, disableSwipeActions: true, scrollsTitle: true, lyricLine: line) {
             player.playSong(song, source: .search(query: trimmedQuery))
             history.record(.song(song))
         }
@@ -617,7 +634,7 @@ struct SearchResultsContainer: View {
     }
 
     private func songRow(_ song: Song) -> some View {
-        SongRowView(song: song, tappableArtist: false, disableSwipeActions: true) {
+        SongRowView(song: song, tappableArtist: false, disableSwipeActions: true, scrollsTitle: true) {
             SearchRanking.shared.recordTap(query: trimmedQuery, resultId: song.id)
             player.playSong(song, source: .search(query: trimmedQuery))
             history.record(.song(song))

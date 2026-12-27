@@ -121,6 +121,7 @@ struct NowPlayingWidgetView: View {
             }
             heart.font(.title3)
         }
+        .environment(\.layoutDirection, .leftToRight)
         .buttonStyle(.plain)
         .foregroundStyle(.white)
         .disabled(entry.snapshot == nil)

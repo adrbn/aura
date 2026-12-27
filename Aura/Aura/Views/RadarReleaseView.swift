@@ -12,7 +12,10 @@ struct RadarReleaseView: View {
     @State private var radarService = RadarService.shared
     @State private var tracks: [DeezerTrack]?
     @State private var unreachable = false
-    @State private var tint: UIColor?
+    /// The colour of the cover's foot, which the whole page takes on the iPhone.
+    @State private var footTint: (key: String, color: UIColor)?
+    @State private var footMissing: String?
+    @State private var heroScroll = CoverHeroScroll()
     /// The release's songs on the server, looked up in full once the page opens.
     @State private var held: [Song]?
     /// The date Deezer gives on the release's own page, for one opened from search (issue: no year).
@@ -53,10 +56,14 @@ struct RadarReleaseView: View {
 
     var body: some View {
         List {
-            header
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+            Group {
+                // The library album's opening on the iPhone: a release from Deezer reads as
+                // one of the albums it may become.
+                coverHero
+            }
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
 
             if let tracks {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
@@ -73,8 +80,9 @@ struct RadarReleaseView: View {
             } else if unreachable {
                 ContentUnavailableView {
                     Label("Deezer couldn't be reached", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text("Pull down to try again.")
+                } actions: {
+                    Button("Retry") { Task { await load() } }
+                        .buttonStyle(.bordered)
                 }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -88,17 +96,19 @@ struct RadarReleaseView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         }
+        .followsFetchCard()
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(TintedCanvas(tint: tint))
         .scrollIndicators(.hidden)
-        .navigationTitle("")
+        .modifier(AlbumPageChrome(title: release.title,
+                                  page: pageColor, scroll: heroScroll))
+        .environment(\.appAccentColor, CoverHeroKit.highlight(on: footColor) ?? accentColor)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if let link = release.link.flatMap(URL.init(string:)) {
-                        Button { openURL(link) } label: { Label("Open in Deezer", systemImage: "arrow.up.right") }
+                        Button { openURL(link) } label: { Label(String(localized: release.linkTitle), systemImage: "arrow.up.right") }
                     }
                     if let artistId = release.artist.libraryId {
                         Button { player.pendingArtistId = artistId } label: {
@@ -106,78 +116,94 @@ struct RadarReleaseView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
+                    Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                 }
                 .tint(.primary)
                 .accessibilityLabel("More")
+                .coverDisc(true)
             }
+            .coverGlass(true)
         }
-        .refreshable { await load() }
         .task { await load() }
-        .task {
-            guard let cover = release.largeCover else { return }
-            if tint == nil { tint = PageTint.cached(cover) }
-            tint = await PageTint.load(cover)
+        .task(id: release.largeCover) {
+            guard let key = release.largeCover, footColor == nil else { return }
+            let color = await PageTint.foot(key, size: ArtworkCache.displayRequestSize(pointSize: PlatformScreen.width))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) {
+                if let color { footTint = (key, color) } else { footMissing = key }
+            }
         }
     }
 
-    // MARK: Header
+    // MARK: Cover hero
 
-    private var header: some View {
-        DetailHeader {
-            CoverArtImage(coverArt: release.largeCover, size: 220, cornerRadius: 12, placeholderName: release.title)
-                .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-        } titles: { wide in
-            Text(release.title)
-                .font(wide ? .title.bold() : .title2.bold())
+    private var footColor: UIColor? {
+        guard let key = release.largeCover else { return nil }
+        if let tint = footTint, tint.key == key { return tint.color }
+        return PageTint.footNow(key)
+    }
+
+    private var pageColor: Color { footColor.map { Color(uiColor: $0) } ?? Color.themeBg }
+
+    private var coverReady: Bool {
+        guard let key = release.largeCover else { return true }
+        return footColor != nil || footMissing == key
+    }
+
+    private var coverHero: some View {
+        CoverHero(page: pageColor, scroll: heroScroll, ready: coverReady) { side in
+            CoverArtAsyncImage(coverArt: release.largeCover, size: side, cornerRadius: 0)
+        } titles: {
+            CoverHeroKit.name(release.title)
             if let artistId = release.artist.libraryId {
                 Button { player.pendingArtistId = artistId } label: {
-                    Text(release.byline)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(accentColor)
+                    MarqueeText(text: release.byline, font: .title3, color: .white.opacity(0.92), alignment: .leading)
                 }
                 .buttonStyle(.borderless)
             } else {
-                Text(release.byline)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                MarqueeText(text: release.byline, font: .title3, color: .white.opacity(0.92), alignment: .leading)
             }
             Text(verbatim: [release.typeLabel, date.map { String(Calendar.current.component(.year, from: $0)) }]
                     .compactMap { $0 }.joined(separator: " · "))
-                .font(.footnote)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-        } controls: {
-            HStack(spacing: 12) {
-                Button { play(nil) } label: {
-                    Label("Play", systemImage: "play.fill")
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 11)
-                        .background(accentColor).foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.borderless)
-                .disabled(songs.isEmpty)
-
-                if canFetch && !isWhole {
-                    getAllButton
-                } else {
-                    Button { player.playShuffled(songs, source: source) } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 11)
-                            .background(Color.primary.opacity(0.08)).foregroundStyle(.primary)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.borderless)
+                .padding(.top, 2)
+        } buttons: {
+            HStack(spacing: 16) {
+                CoverHeroKit.circle("shuffle") { player.playShuffled(songs, source: source) }
                     .disabled(songs.isEmpty)
+                CoverHeroKit.play(page: pageColor) { play(nil) }
+                    .disabled(songs.isEmpty)
+                if isWhole { inLibraryCircle } else if canFetch { getCircle } else {
+                    // The App Store build has no Get It.
+                    CoverHeroKit.circle("text.append") { player.addToQueue(songs) }
+                        .disabled(songs.isEmpty)
+                        .accessibilityLabel(Text("Add to Queue"))
                 }
             }
         }
-        .padding(.top, 12)
-        .padding(.bottom, DetailListLayout.gap)
-        .frame(maxWidth: .infinity)
+    }
+
+    /// Get It's place once the server holds every song, checked against its tracks: a tick
+    /// that says it's done, and opens the album when the songs sit in one.
+    private var inLibraryCircle: some View {
+        let albums = Set(onServer.compactMap(\.albumId))
+        return CoverHeroKit.circle("checkmark") {
+            if albums.count == 1, let id = albums.first { player.pendingAlbumId = id }
+        }
+        .accessibilityLabel(Text("In your library"))
+    }
+
+    /// Get It as the hero's third circle, where the album page has its heart: the whole
+    /// release, or what the server lacks of it. Its progress shows in the card at the foot.
+    @ViewBuilder
+    private var getCircle: some View {
+        #if !APPSTORE_BUILD
+        let fetch = ReleaseFetcher.shared.fetch(for: gapsToFill == nil ? release.id : ReleaseFetch.restId(release.id))
+        CoverHeroKit.circle(getAllIcon(fetch), tint: fetch?.stage == .failed ? .orange : .white) { getAll() }
+            .disabled(fetch.map { $0.isActive || $0.stage == .ready } ?? false)
+            .accessibilityLabel(getAllTitle(fetch))
+        #endif
     }
 
     /// "Single · 25 Sept 2026 · 12 songs · 41 min"
@@ -192,32 +218,13 @@ struct RadarReleaseView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// The whole release in one tap, and how far along it is.
-    @ViewBuilder
-    private var getAllButton: some View {
-        #if !APPSTORE_BUILD
-        let gaps = gapsToFill
-        let fetch = ReleaseFetcher.shared.fetch(for: gaps == nil ? release.id : ReleaseFetch.restId(release.id))
-        let failed = fetch?.stage == .failed
-        Button {
-            // Part of it already on the server: only the songs it lacks, filed into that album.
-            if let gaps { ReleaseFetcher.shared.complete(release, missing: gaps.tracks, album: gaps.album) }
-            else { ReleaseFetcher.shared.get(release) }
-        } label: {
-            Label(getAllTitle(fetch), systemImage: getAllIcon(fetch))
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                .background(Color.primary.opacity(0.08))
-                .foregroundStyle(failed ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.borderless)
-        .disabled(fetch.map { $0.isActive || $0.stage == .ready } ?? false)
-        #endif
+    #if !APPSTORE_BUILD
+    private func getAll() {
+        // Part of it already on the server: only the songs it lacks, filed into that album.
+        if let gaps = gapsToFill { ReleaseFetcher.shared.complete(release, missing: gaps.tracks, album: gaps.album) }
+        else { ReleaseFetcher.shared.get(release) }
     }
 
-    #if !APPSTORE_BUILD
     /// The release's songs the server lacks and the library album they belong in, when the
     /// server already holds some of it; nil when it holds none.
     private var gapsToFill: (tracks: [SoulseekPick.Track], album: String)? {
@@ -332,18 +339,22 @@ private struct RadarTrackRow: View {
         HStack(spacing: 12) {
             Text("\(number)")
                 .font(.subheadline.monospacedDigit())
-                .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor) : AnyShapeStyle(.secondary))
+                .foregroundStyle(.secondary)
+                .opacity(isCurrent ? 0 : 1)
+                .overlay { if isCurrent { PlayingSign().foregroundStyle(accentColor.playing) } }
                 .frame(minWidth: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(track.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor) : AnyShapeStyle(.primary))
-                    .lineLimit(1)
+                Marquee(key: track.title, alignment: .leading) {
+                    Text(track.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor.playing) : AnyShapeStyle(.primary))
+                }
                 if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Marquee(key: subtitle, alignment: .leading) {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer(minLength: 8)

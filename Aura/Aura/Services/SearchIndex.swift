@@ -84,6 +84,21 @@ final class SearchIndex {
     // MARK: Search
 
     func search(query: String) async -> SearchResults {
+        var results = await serverSearch(query: query)
+        // Songs imported onto this iPhone aren't on the server: found by name here too, first.
+        let imported = DownloadManager.shared.importedSongs.filter { song in
+            (song.title.localizedCaseInsensitiveContains(query)
+                || (song.artist ?? "").localizedCaseInsensitiveContains(query)
+                || (song.album ?? "").localizedCaseInsensitiveContains(query))
+        }
+        if !imported.isEmpty {
+            let ids = Set(imported.map(\.id))
+            results.songs = Array(imported) + results.songs.filter { !ids.contains($0.id) }
+        }
+        return results
+    }
+
+    private func serverSearch(query: String) async -> SearchResults {
         guard let server = ServerManager.shared.currentServer else { return SearchResults() }
         if ServerManager.shared.isConnected, let found = await LibraryIndex.shared.search(query) {
             let ranker = SearchRanking.shared

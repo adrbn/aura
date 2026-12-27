@@ -117,7 +117,7 @@ enum WrappedAvailability {
     /// The year in review being offered: from December 1st to January 13th. Its gift
     /// sits at the top right of Home and its row at the top of Library until then.
     static func season(now: Date = Date()) -> WrappedPeriod? {
-        guard released else { return nil }
+        guard released, !UserDefaults.standard.bool(forKey: offSeasonPreviewKey) else { return nil }
         let cal = Calendar.current
         let year = cal.component(.year, from: now)
         switch (cal.component(.month, from: now), cal.component(.day, from: now)) {
@@ -131,6 +131,8 @@ enum WrappedAvailability {
     static let openedSeasonKey = "wrappedOpenedSeason"
     /// The season whose row was taken out of Library: next season's comes back.
     static let libraryHiddenSeasonKey = "wrappedLibraryHiddenSeason"
+    /// Developer option: the app as it is outside the season, banner and gift gone.
+    static let offSeasonPreviewKey = "wrappedOffSeasonPreview"
 }
 
 /// Aggregated listening statistics for a period — the data behind a Wrapped screen.
@@ -436,6 +438,43 @@ enum WrappedCovers {
     }
 
     static func period(for playlistId: String) -> WrappedPeriod? { map[playlistId] }
+
+    /// The artists a Wrapped playlist's cover shows: its own songs' artists, most present
+    /// first, kept from the last time it was opened. The lead one's photo is the cover.
+    private static let artistsKey = "wrapped_playlist_artists_v1"
+
+    static func artists(for playlistId: String) -> [ArtistRef] {
+        guard let data = UserDefaults.standard.data(forKey: artistsKey),
+              let all = try? JSONDecoder().decode([String: [ArtistRef]].self, from: data) else { return [] }
+        return all[playlistId] ?? []
+    }
+
+    /// From the playlist's songs, for one saved before the artists were kept with it.
+    static func remember(playlistId: String, songs: [Song]) {
+        guard map[playlistId] != nil, !songs.isEmpty, artists(for: playlistId).isEmpty else { return }
+        remember(playlistId: playlistId, artists: Array(CoverArtists.ranked(songs).prefix(3)))
+    }
+
+    /// The year's own top artists, as Wrapped counted them, kept when it's saved.
+    static func remember(playlistId: String, artists: [ArtistRef]) {
+        guard !artists.isEmpty else { return }
+        var all = (UserDefaults.standard.data(forKey: artistsKey))
+            .flatMap { try? JSONDecoder().decode([String: [ArtistRef]].self, from: $0) } ?? [:]
+        all[playlistId] = Array(artists.prefix(3))
+        UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: artistsKey)
+    }
+
+    /// The saved playlist of a period, if it was saved from this iPhone.
+    static func playlistId(for period: WrappedPeriod) -> String? {
+        map.first { $0.value == period }?.key
+    }
+
+    /// The mix that draws a Wrapped playlist's cover: its lead artist's photo, "Wrapped"
+    /// over the period.
+    static func coverMix(playlistId: String, period: WrappedPeriod, artists: [ArtistRef]) -> Mix {
+        Mix(id: "aura.wrapped.\(playlistId)", title: period.coverLabel, subtitle: "",
+            songs: [], kind: .retrospective, templateSeed: period.coverLabel, coverArtists: artists)
+    }
 }
 
 // MARK: - Listening habits

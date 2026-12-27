@@ -155,10 +155,9 @@ struct MacQueueView: View {
     private func play(_ key: Int, part: Part) {
         switch part {
         case .added:
-            let song = player.userQueue.remove(at: -1 - key)
-            player.playSong(song, fromQueue: player.queue, startIndex: player.queueIndex, source: .queue)
+            player.playQueued(at: -1 - key)
         case .upcoming:
-            player.playSong(player.queue[key], fromQueue: player.queue, startIndex: key, source: player.playbackSource)
+            player.playFromQueue(at: key)
         }
     }
 
@@ -245,9 +244,8 @@ struct MacQueueView: View {
         HStack(spacing: 10) {
             CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 38, cornerRadius: 5, fallbackCoverArt: song.albumId)
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(song.artist ?? "").font(.system(size: 11))
-                    .foregroundStyle(.secondary).lineLimit(1)
+                Text(song.displayTitle).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                MacArtistLinks(song: song, truncates: true)
             }
             Spacer(minLength: 0)
             if hovered == key {
@@ -264,6 +262,7 @@ struct MacQueueView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .opacity(player.isUnavailable(song) ? 0.35 : 1)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(.primary.opacity(hovered == key ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8))
@@ -279,7 +278,7 @@ struct MacQueueView: View {
         .draggable("\(part == .added ? "a" : "u")\(key)") {
             HStack(spacing: 8) {
                 CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 28, cornerRadius: 4, fallbackCoverArt: song.albumId)
-                Text(song.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Text(song.displayTitle).font(.system(size: 12, weight: .medium)).lineLimit(1)
             }
             .padding(6)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))

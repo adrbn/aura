@@ -12,7 +12,7 @@ struct ServerDetailView: View {
     private var accentColor: Color { Color.appAccent }
 
     var body: some View {
-        List {
+        List { SettingsPageTitle("Server Details"); EnterRows {
             Section("Server Info") {
                 HStack {
                     Text("Display Name")
@@ -56,6 +56,28 @@ struct ServerDetailView: View {
                 Text("Optional. Sent with every request to this server, for a reverse proxy or a sign-in gateway in front of it.")
             }
 
+            if let pinned = trustedCertificate {
+                Section {
+                    Text(pinned)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    Button("Forget Certificate", role: .destructive) { forgetCertificate() }
+                } header: {
+                    Text("Trusted Certificate")
+                } footer: {
+                    Text("Aura accepts this certificate from this server although your device doesn't trust it. Forget it to go back to the usual check.")
+                }
+            }
+
+            ClientCertificateSection(certificate: clientCertificate) { imported in
+                serverManager.setClientCertificate(imported, for: server.id)
+                changed = true
+            } onRemove: {
+                serverManager.setClientCertificate(nil, for: server.id)
+                changed = true
+            }
+
             Section("Connection") {
                 HStack {
                     Text("Status")
@@ -69,12 +91,11 @@ struct ServerDetailView: View {
                 }
                 .foregroundStyle(accentColor)
             }
-        }
+        } }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
         .auraSettingsRowHeight()
-        .navigationTitle("server details")
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsPageBar("Server Details")
         .onAppear {
             editedName = server.friendlyName
             editedURL = server.url
@@ -95,6 +116,29 @@ struct ServerDetailView: View {
     }
 
     @State private var loaded = false
+
+    /// The certificate trusted at sign-in (issue 63), read live so forgetting it hides the row.
+    private var trustedCertificate: String? {
+        serverManager.servers.first(where: { $0.id == server.id })?.trustedCertificate
+    }
+
+    /// Read live, like the trusted certificate, so importing or removing one shows at once.
+    private var clientCertificate: ClientCertificate? {
+        serverManager.servers.first(where: { $0.id == server.id })?.clientCertificate
+    }
+
+    /// Back to the system's own check: if the server still has that certificate, it is
+    /// refused again, and adding the server anew offers to trust it.
+    private func forgetCertificate() {
+        guard let idx = serverManager.servers.firstIndex(where: { $0.id == server.id }) else { return }
+        serverManager.servers[idx].trustedCertificate = nil
+        serverManager.saveServers()
+        if serverManager.currentServer?.id == server.id {
+            serverManager.currentServer?.trustedCertificate = nil
+            serverManager.saveCurrentServer()
+        }
+        changed = true
+    }
     @State private var changed = false
 
     private func save() {

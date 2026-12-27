@@ -189,6 +189,7 @@ enum MixPreferences {
     static let discoverKey = "mfy_discover"
     static let genresKey = "mfy_genres"
     static let lengthKey = "mfy_length"
+    static let blendGenresKey = "mfy_blend_genres"
     static let excludedGenresKey = "mfy_excluded_genres"
     static func moodKey(_ mood: MixGenerator.Mood) -> String { "mfy_mood_\(mood.rawValue)" }
 
@@ -204,17 +205,61 @@ enum MixPreferences {
         (UserDefaults.standard.string(forKey: genresKey) ?? "")
             .split(separator: "\n").map(String.init)
     }
-    /// Genres no mix may play, lowercased.
+    /// The genres picked by hand make one mix together instead of one each.
+    static var blendGenres: Bool { UserDefaults.standard.bool(forKey: blendGenresKey) && genres.count > 1 }
+
+    /// A genre kept out of the mixes, and the months, 1 to 12, it may play in all the same:
+    /// Christmas in December.
+    struct LeftOutGenre: Identifiable, Equatable {
+        let genre: String
+        var months: Set<Int> = []
+        var id: String { genre }
+
+        /// "All Year", or "Except Dec".
+        var when: String {
+            guard !months.isEmpty else { return String(localized: "All Year") }
+            let names = MixPreferences.monthNames
+            return String(localized: "Except \(months.sorted().map { names[$0 - 1] }.joined(separator: ", "))")
+        }
+    }
+
+    /// Months as the calendar on the wall counts them, whatever calendar the device follows.
+    private static let gregorian: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .current
+        return calendar
+    }()
+    static var monthNames: [String] { gregorian.shortStandaloneMonthSymbols }
+
+    /// Kept one genre a line, its months after a tab.
+    static func leftOut(_ raw: String) -> [LeftOutGenre] {
+        raw.split(separator: "\n").map { line in
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            let months = parts.count > 1 ? parts[1].split(separator: ",").compactMap { Int($0) }.filter { 1...12 ~= $0 } : []
+            return LeftOutGenre(genre: String(parts[0]), months: Set(months))
+        }
+    }
+    static func raw(_ genres: [LeftOutGenre]) -> String {
+        genres.map { $0.months.isEmpty ? $0.genre : $0.genre + "\t" + $0.months.sorted().map(String.init).joined(separator: ",") }
+            .joined(separator: "\n")
+    }
+    static func excluded(_ raw: String, in month: Int) -> Set<String> {
+        Set(leftOut(raw).filter { !$0.months.contains(month) }.map { $0.genre.lowercased() })
+    }
+    /// Genres no mix may play this month, lowercased.
     static var excludedGenres: Set<String> {
-        Set((UserDefaults.standard.string(forKey: excludedGenresKey) ?? "")
-            .split(separator: "\n").map { $0.lowercased() })
+        excluded(UserDefaults.standard.string(forKey: excludedGenresKey) ?? "",
+                 in: gregorian.component(.month, from: .now))
     }
     /// False when any of the song's genres — a tag can hold several, "Pop; Christmas" — is left out.
     static func allows(_ song: Song, excluded: Set<String> = excludedGenres) -> Bool {
-        guard !excluded.isEmpty, let genre = song.genre?.lowercased() else { return true }
-        let parts = genre.split(whereSeparator: { ";,/".contains($0) })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-        return !excluded.contains(genre) && !parts.contains(where: excluded.contains)
+        guard !excluded.isEmpty else { return true }
+        return !song.genreNames.contains { name in
+            let genre = name.lowercased()
+            let parts = genre.split(whereSeparator: { ";,/".contains($0) })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            return excluded.contains(genre) || parts.contains(where: excluded.contains)
+        }
     }
     static var length: Int {
         let v = UserDefaults.standard.integer(forKey: lengthKey)
@@ -226,7 +271,7 @@ enum MixPreferences {
     /// Changes whenever a setting does, so leaving the page can tell whether to rebuild.
     static var signature: String {
         ([timeOfDay, genreMixes, discover] + MixGenerator.Mood.allCases.map(mood)).map { $0 ? "1" : "0" }.joined()
-            + "|\(genres.joined(separator: ","))|\(length)|\(excludedGenres.sorted().joined(separator: ","))"
+            + "|\(genres.joined(separator: ","))\(blendGenres)|\(length)|\(excludedGenres.sorted().joined(separator: ","))"
     }
 }
 
@@ -561,7 +606,7 @@ final class MixGenerator {
                             sizes: [String: Int], server: ServerConfig, length: Int) async -> [Mix] {
         guard !userGenres.isEmpty else { return [] }
         // Fetch all genre pools concurrently, preserving the top-genre order.
-        let pools: [(genre: String, songs: [Song])] = await withTaskGroup(of: (Int, String, [Song]).self) { group in
+        var pools: [(genre: String, songs: [Song])] = await withTaskGroup(of: (Int, String, [Song]).self) { group in
             for (i, genre) in userGenres.enumerated() {
                 let count = max(60, length + 10)
                 let offset = Self.offset(in: sizes[genre.lowercased()], taking: count)
@@ -574,6 +619,8 @@ final class MixGenerator {
             for await item in group { out.append(item) }
             return out.sorted { $0.0 < $1.0 }.map { ($0.1, $0.2) }
         }
+        let blended = MixPreferences.blendGenres
+        if blended { pools = [(String(localized: "Your Genres"), pools.flatMap(\.songs))] }
 
         var mixes: [Mix] = []
         for (genre, songs) in pools {
@@ -581,8 +628,10 @@ final class MixGenerator {
                 Array($0.shuffled().prefix($1))
             }
             guard final.count >= 8 else { continue }
-            mixes.append(Mix(id: "genre_\(genre.lowercased())", title: String(localized: "\(genre) Mix"),
-                             subtitle: String(localized: "Your \(genre.lowercased()) favorites"), songs: final,
+            mixes.append(Mix(id: blended ? "genre_blend" : "genre_\(genre.lowercased())",
+                             title: blended ? genre : String(localized: "\(genre) Mix"),
+                             subtitle: blended ? userGenres.joined(separator: ", ")
+                                 : String(localized: "Your \(genre.lowercased()) favorites"), songs: final,
                              kind: .genre, templateSeed: genre))
             used.formUnion(final.map { $0.id })
         }

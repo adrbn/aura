@@ -8,6 +8,11 @@ struct RadioPlaylistView: View {
     @State private var isSaving = false
     /// The radio cover's colour: its seed artist's photo.
     @State private var tint: (seed: String, color: UIColor)?
+    /// That photo, shown on its own across the top on the iPhone, with its foot's colour.
+    @State private var photo: (seed: String, image: UIImage, foot: UIColor, face: CGRect?)?
+    /// The seed whose photo search ended without one: only then the radio's symbol.
+    @State private var photoMissing: String?
+    @State private var heroScroll = CoverHeroScroll()
 
     private var radioSeed: ArtistRef? { player.radioPlaylistSongs.first.flatMap(CoverArtists.lead(of:)) }
 
@@ -27,68 +32,10 @@ struct RadioPlaylistView: View {
 
     private var radio: some View {
         List {
-            // Header — cover/name/desc sit at the top; the song list follows directly
-            // below the buttons (no vertical centering that would shift on save).
-            DetailHeader {
-                EditorialRadioCover(songs: player.radioPlaylistSongs,
-                                    fallbackName: player.radioPlaylistName
-                                        .replacingOccurrences(of: "Radio: ", with: ""),
-                                    size: 200,
-                                    isLoading: player.isFetchingRadioSongs)
-                    .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-            } titles: { wide in
-                // The count closes the list, as it does an album's.
-                Text(player.radioPlaylistName)
-                    .font(wide ? .title.bold() : .title2.bold())
-                    .lineLimit(2)
-            } controls: {
-                // Play/Shuffle and Save share one spaced stack so Save never
-                // overlaps the buttons above it.
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) {
-                        Button {
-                            guard !player.radioPlaylistSongs.isEmpty else { return }
-                            player.playRadioPlaylistFromIndex(0)
-                        } label: {
-                            Label("Play", systemImage: "play.fill")
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                .background(accentColor).foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(player.radioPlaylistSongs.isEmpty)
-                        Button {
-                            guard !player.radioPlaylistSongs.isEmpty else { return }
-                            player.playShuffled(player.radioPlaylistSongs, source: .radio(name: player.radioPlaylistName))
-                            player.isRadioMode = true
-                        } label: {
-                            Label("Shuffle", systemImage: "shuffle")
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                .background(Color.primary.opacity(0.08)).foregroundStyle(.primary)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(player.radioPlaylistSongs.isEmpty)
-                    }
-
-                    SaveAsPlaylistButton(isSaving: isSaving, isSaved: isSaved, accent: accentColor) {
-                        guard !player.radioPlaylistSongs.isEmpty else { return }
-                        Task { await save() }
-                    }
-                    // Would save a one-song playlist out of a radio still being built.
-                    .disabled(player.radioPlaylistSongs.isEmpty || isAwaitingSongs)
-                }
-            }
-            .padding(.top, 12)
-            .padding(.bottom, DetailListLayout.gap)
-            .frame(maxWidth: .infinity)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+            radioHero
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
 
             if isAwaitingSongs {
                 // Nothing to list yet: rows in the list's shape stand in for it.
@@ -96,14 +43,6 @@ struct RadioPlaylistView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowSeparator(.hidden)
             } else {
-                // More songs on their way for a list that already has some (a refresh, or
-                // an artist mix that opens with the artist's own top songs).
-                if player.isFetchingRadioSongs {
-                    SkeletonSongList(count: 2)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                        .listRowSeparator(.hidden)
-                }
-
                 // Song list
                 ForEach(Array(player.radioPlaylistSongs.enumerated()), id: \.element.id) { index, song in
                     SongRowView(song: song) {
@@ -114,7 +53,14 @@ struct RadioPlaylistView: View {
                                               bottom: AppSettings.shared.listDensity.verticalPadding,
                                               trailing: 16))
                 }
-                if !player.radioPlaylistSongs.isEmpty && !player.isFetchingRadioSongs {
+                // More songs on their way for a list that already has some: they join its
+                // end, so that's where they're shown coming. Above the list, they read as the
+                // page still loading while its songs could already be played.
+                if player.isFetchingRadioSongs {
+                    SkeletonSongList(count: 2)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                        .listRowSeparator(.hidden)
+                } else if !player.radioPlaylistSongs.isEmpty {
                     ListSummaryRow(text: ListSummaryRow.text(songs: player.radioPlaylistSongs))
                 }
             }
@@ -126,18 +72,27 @@ struct RadioPlaylistView: View {
                 .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .followsFetchCard()
         .scrollContentBackground(.hidden)
-        .background(TintedCanvas(tint: tint?.seed == radioSeed?.id ? tint?.color : nil))
+        .modifier(AlbumPageChrome(title: player.radioPlaylistName,
+                                  page: pageColor, scroll: heroScroll, ratio: heroRatio))
+        .environment(\.appAccentColor, CoverHeroKit.highlight(on: seedPhoto?.foot ?? seedTint) ?? accentColor)
         .task(id: radioSeed?.id) {
             guard let seed = radioSeed else { return }
             // A portrait read before gives the colour at once.
-            if let band = CoverPortraits.cached(seed.id, subject: false)?.band { tint = (seed.id, PageTint.tone(band)) }
-            let portrait = await CoverPortraits.load(seed, subject: false)
+            if let kept = CoverPortraits.cached(seed.id, subject: false) { show(kept, of: seed.id) }
+            // The artist's photo, else the song's own cover.
+            let portrait = await RadioCoverSpec(songs: player.radioPlaylistSongs, fallbackName: "").lead()
             let base = portrait?.band ?? CoverPalette.hashed(seed.name)
-            if !Task.isCancelled { tint = (seed.id, PageTint.tone(base)) }
+            guard !Task.isCancelled else { return }
+            tint = (seed.id, PageTint.tone(base))
+            if let portrait { withAnimation(.easeOut(duration: 0.5)) { show(portrait, of: seed.id) } }
+            else { withAnimation(.easeOut(duration: 0.3)) { photoMissing = seed.id } }
         }
         .scrollIndicators(.hidden)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { player.radioPageOpen = true }
+        .onDisappear { player.radioPageOpen = false; player.radioPageClosedAt = .now }
         .onAppear {
             // Saved before, same songs: keep showing it saved when the page comes back.
             let ids = player.radioPlaylistSongs.map(\.id)
@@ -160,6 +115,66 @@ struct RadioPlaylistView: View {
                         .rotationEffect(.degrees(90))
                 }
                 .tint(.primary)
+                .coverDisc(true)
+            }
+            .coverGlass(true)
+        }
+    }
+
+    // MARK: Cover hero
+
+    private var seedTint: UIColor? { tint?.seed == radioSeed?.id ? tint?.color : nil }
+    private var seedPhoto: (seed: String, image: UIImage, foot: UIColor, face: CGRect?)? {
+        photo?.seed == radioSeed?.id ? photo : nil
+    }
+    private var pageColor: Color { (seedPhoto?.foot ?? seedTint).map { Color(uiColor: $0) } ?? Color.themeBg }
+
+    private func show(_ portrait: CoverPortrait, of seed: String) {
+        if let band = portrait.band { tint = (seed, PageTint.tone(band)) }
+        guard let cg = FaceFraming.shownSquare(of: portrait.image, face: portrait.face) else { return }
+        photo = (seed, portrait.image, PageTint.underWhite(PageTint.pageColor(in: cg)), portrait.face)
+    }
+
+    /// Nothing to show for the seed: the symbol stands in for the photo.
+    private var drawn: Bool {
+        seedPhoto == nil && !player.radioPlaylistSongs.isEmpty && photoMissing == radioSeed?.id
+    }
+    private var heroRatio: CGFloat { drawn ? CoverHeroKit.drawingRatio : 1 }
+
+    private var radioHero: some View {
+        let songs = player.radioPlaylistSongs
+        return CoverHero(page: pageColor, scroll: heroScroll, ratio: heroRatio) { side in
+            if let seedPhoto {
+                FaceFilledPhoto(image: seedPhoto.image, face: seedPhoto.face, side: side)
+                    .transition(.opacity)
+            } else if !drawn {
+                // The photo on its way: the page's own colour, the photo fading in over it.
+                // A grey square that size read as a hole rather than as loading.
+                Color.clear.frame(width: side, height: side)
+            } else {
+                HeroSymbol(symbol: "antenna.radiowaves.left.and.right",
+                           colour: Color(uiColor: CoverPalette.hashed(radioSeed?.name ?? "")), side: side)
+            }
+        } titles: {
+            CoverHeroKit.name(player.radioPlaylistName)
+        } buttons: {
+            HStack(spacing: 16) {
+                CoverHeroKit.circle("shuffle") {
+                    player.playShuffled(songs, source: .radio(name: player.radioPlaylistName))
+                    player.isRadioMode = true
+                }
+                .disabled(songs.isEmpty)
+                .opacity(songs.isEmpty ? 0.4 : 1)
+                // Plays what is listed; songs still coming join the queue as they arrive.
+                CoverHeroKit.play(page: pageColor) { player.playRadioPlaylistFromIndex(0) }
+                    .disabled(songs.isEmpty)
+                    // Greyed until there is a song: a disabled button otherwise looks the same.
+                    .opacity(songs.isEmpty ? 0.4 : 1)
+                CoverHeroKit.circle(isSaved ? "checkmark" : "text.badge.plus") { Task { await save() } }
+                    // Would save a one-song playlist out of a radio still being built.
+                    .disabled(songs.isEmpty || player.isFetchingRadioSongs || isSaving || isSaved)
+                    .opacity(songs.isEmpty || player.isFetchingRadioSongs ? 0.4 : 1)
+                    .accessibilityLabel(isSaved ? Text("Saved") : Text("Save as Playlist"))
             }
         }
     }
@@ -174,7 +189,8 @@ struct RadioPlaylistView: View {
             return
         }
         isSaved = true
-        ToastManager.shared.show(String(localized: "Saved to your playlists"))
+        // The button turns to a check: that says it, with a tap felt, no pill.
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
         let spec = RadioCoverSpec(songs: player.radioPlaylistSongs,
                                   fallbackName: player.radioPlaylistName.replacingOccurrences(of: "Radio: ", with: ""))
         guard let cover = await spec.jpeg(), let server = ServerManager.shared.currentServer else { return }
@@ -188,29 +204,34 @@ struct RadioPlaylistView: View {
 /// next, with no Play, Shuffle or Save — it is already playing, and it never ends.
 struct NonstopView: View {
     @Environment(AudioPlayer.self) private var player
+    @Environment(\.appAccentColor) private var accentColor
     @State private var tint: UIColor?
+    @State private var photo: (image: UIImage, foot: UIColor, face: CGRect?)?
+    /// The photo search ended without one: the colour the symbol stands on instead.
+    @State private var missing: UIColor?
+    @State private var heroScroll = CoverHeroScroll()
+    private var pageColor: Color { (photo?.foot ?? tint).map { Color(uiColor: $0) } ?? Color.themeBg }
+    private var heroRatio: CGFloat { photo == nil && missing != nil ? CoverHeroKit.drawingRatio : 1 }
 
     var body: some View {
         let songs = player.radioPlaylistSongs
         let from = min(player.queueIndex, songs.count)
         List {
-            DetailHeader {
-                EditorialMixCover(mix: Mix(id: "aura.nonstop", title: AudioPlayer.nonstopName, subtitle: "",
-                                           songs: songs, coverArtists: player.nonstopCoverArtists),
-                                  size: 200)
-                    .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-            } titles: { wide in
-                Text(AudioPlayer.nonstopName)
-                    .font(wide ? .title.bold() : .title2.bold())
+            CoverHero(page: pageColor, scroll: heroScroll, ratio: heroRatio) { side in
+                if let photo {
+                    FaceFilledPhoto(image: photo.image, face: photo.face, side: side)
+                } else if let missing {
+                    HeroSymbol(symbol: "infinity", colour: Color(uiColor: missing), side: side)
+                } else {
+                    Color.clear.frame(width: side, height: side)
+                }
+            } titles: {
+                CoverHeroKit.name(AudioPlayer.nonstopName)
                 Text("What you like, and more around it. Without end.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } controls: {
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.75))
+            } buttons: {
                 EmptyView()
             }
-            .padding(.top, 12)
-            .padding(.bottom, DetailListLayout.gap)
-            .frame(maxWidth: .infinity)
             .listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
@@ -226,16 +247,29 @@ struct NonstopView: View {
                 .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .followsFetchCard()
         .scrollContentBackground(.hidden)
-        .background(TintedCanvas(tint: tint))
+        .modifier(AlbumPageChrome(title: AudioPlayer.nonstopName,
+                                  page: pageColor, scroll: heroScroll, ratio: heroRatio))
+        .environment(\.appAccentColor, CoverHeroKit.highlight(on: photo?.foot ?? tint) ?? accentColor)
         .task(id: player.nonstopCoverArtists?.first?.id) {
             guard let lead = player.nonstopCoverArtists?.first ?? songs.first.flatMap(CoverArtists.lead(of:)) else { return }
-            if tint == nil, let band = CoverPortraits.cached(lead.id, subject: false)?.band { tint = PageTint.tone(band) }
+            if tint == nil, let kept = CoverPortraits.cached(lead.id, subject: false) { show(kept) }
             let portrait = await CoverPortraits.load(lead, subject: false)
-            if !Task.isCancelled { tint = PageTint.tone(portrait?.band ?? CoverPalette.hashed(lead.name)) }
+            guard !Task.isCancelled else { return }
+            let base = portrait?.band ?? CoverPalette.hashed(lead.name)
+            tint = PageTint.tone(base)
+            if let portrait { withAnimation(.easeOut(duration: 0.3)) { show(portrait) } }
+            else { withAnimation(.easeOut(duration: 0.3)) { missing = base } }
         }
         .scrollIndicators(.hidden)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func show(_ portrait: CoverPortrait) {
+        if let band = portrait.band { tint = PageTint.tone(band) }
+        guard let cg = FaceFraming.shownSquare(of: portrait.image, face: portrait.face) else { return }
+        photo = (portrait.image, PageTint.underWhite(PageTint.pageColor(in: cg)), portrait.face)
     }
 }
 #endif

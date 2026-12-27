@@ -11,6 +11,7 @@ enum SetupDiagnosis: Equatable {
     case unreachable(String)
     case tls(String)
     case credentials
+    case clientCertificate(String)
     case notSubsonic
     case other(String)
 
@@ -20,6 +21,7 @@ enum SetupDiagnosis: Equatable {
         case .unreachable: return "wifi.exclamationmark"
         case .tls: return "lock.trianglebadge.exclamationmark.fill"
         case .credentials: return "person.crop.circle.badge.exclamationmark.fill"
+        case .clientCertificate: return "person.badge.key.fill"
         case .other: return "exclamationmark.triangle.fill"
         }
     }
@@ -30,6 +32,7 @@ enum SetupDiagnosis: Equatable {
         case .unreachable: return String(localized: "Couldn't reach the server")
         case .tls: return String(localized: "The secure connection was refused")
         case .credentials: return String(localized: "The server said no")
+        case .clientCertificate: return String(localized: "The server checks client certificates")
         case .notSubsonic: return String(localized: "Something answered, but it isn't Subsonic")
         case .other: return String(localized: "The connection failed")
         }
@@ -45,6 +48,8 @@ enum SetupDiagnosis: Equatable {
             return String(localized: "\(reason) A self-signed certificate will do this — try http:// if the server is on your own network.")
         case .credentials:
             return String(localized: "The address is right and the server replied, but it rejected that username and password.")
+        case .clientCertificate(let message):
+            return message
         case .notSubsonic:
             return String(localized: "The address answered with something Aura couldn't read. It may be a different app, or a reverse proxy sitting in front of the wrong service.")
         case .other(let message):
@@ -72,6 +77,9 @@ struct MacServerSetupView: View {
     @State private var useAPIKey = false
     @State private var isTesting = false
     @State private var diagnosis: SetupDiagnosis?
+    /// A client certificate (mutual TLS) for a server behind a proxy that asks for one.
+    @State private var clientCertificate: ClientCertificate?
+    @State private var importingCertificate = false
     @FocusState private var focus: Field?
 
     var body: some View {
@@ -88,7 +96,7 @@ struct MacServerSetupView: View {
     private var brand: some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            Text("aura").auraDisplay(64)
+            Text(verbatim: "Aura").auraDisplay(64)
             Text("Your library. Your server.\nNothing in between.")
                 .font(.system(size: 15))
                 .foregroundStyle(.secondary)
@@ -144,6 +152,7 @@ struct MacServerSetupView: View {
                 // For a server behind a proxy or a sign-in gateway that wants its own headers.
                 field("Custom headers (optional)", $headers, prompt: String(localized: "Name: value, one per line"),
                       field: .headers, multiline: true)
+                certificateRow
             }
 
             if let diagnosis {
@@ -198,6 +207,33 @@ struct MacServerSetupView: View {
             )
             .focused($focus, equals: field)
             .onSubmit(advance)
+        }
+    }
+
+    /// The client certificate's name and a way to remove it, or a way to import one.
+    private var certificateRow: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Client certificate (optional)")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            HStack(spacing: 8) {
+                if let clientCertificate {
+                    Label(clientCertificate.name, systemImage: "person.badge.key")
+                        .font(.system(size: 13))
+                        .lineLimit(1)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button("Remove") {
+                        serverManager.forgetIfUnused(clientCertificate)
+                        self.clientCertificate = nil
+                    }
+                } else {
+                    Button("Import Certificate") { importingCertificate = true }
+                        .clientCertificateImporter(isPresented: $importingCertificate) { clientCertificate = $0 }
+                    Spacer(minLength: 0)
+                }
+            }
         }
     }
 
@@ -270,6 +306,8 @@ struct MacServerSetupView: View {
         )
         candidate.headers = ServerHeaders.parse(headers)
         candidate.useAPIKey = useAPIKey
+        candidate.clientCertificate = clientCertificate
+        ServerTrust.allow(candidate)
 
         // Probed BEFORE it is registered. Registering first flips the root view over to the
         // library, which tears this screen down — taking the typed fields and the error
@@ -301,13 +339,14 @@ struct MacServerSetupView: View {
         guard let urlError = error as? URLError else {
             return .other(error.localizedDescription)
         }
+        if let message = ClientCertificate.message(for: urlError) { return .clientCertificate(message) }
         switch urlError.code {
         case .cannotFindHost, .cannotConnectToHost, .timedOut,
              .networkConnectionLost, .notConnectedToInternet, .dnsLookupFailed:
             return .unreachable(host.isEmpty ? "that address" : host)
         case .secureConnectionFailed, .serverCertificateUntrusted,
              .serverCertificateHasBadDate, .serverCertificateNotYetValid,
-             .serverCertificateHasUnknownRoot, .clientCertificateRejected:
+             .serverCertificateHasUnknownRoot:
             return .tls(urlError.localizedDescription)
         case .cannotParseResponse, .badServerResponse:
             return .notSubsonic

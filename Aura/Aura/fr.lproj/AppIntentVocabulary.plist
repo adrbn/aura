@@ -6,6 +6,15 @@
 	<array>
 		<dict>
 			<key>IntentName</key>
+			<string>INPlayMediaIntent</string>
+			<key>IntentExamples</key>
+			<array>
+				<string>Joue du jazz sur Aura</string>
+				<string>Joue Clair de lune de Debussy sur Aura</string>
+			</array>
+		</dict>
+		<dict>
+			<key>IntentName</key>
 			<string>INUpdateMediaAffinityIntent</string>
 			<key>IntentExamples</key>
 			<array>

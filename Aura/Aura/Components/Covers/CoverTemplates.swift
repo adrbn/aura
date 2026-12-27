@@ -4,127 +4,307 @@ import UIKit
 #else
 import AppKit
 #endif
+import CoreText
 
 // The editorial templates. Each is laid out for a side of `s` points, so the same cover is
 // drawn crisp at 40 pt in a list and at 260 pt in a header. With no photo — while it loads,
 // or on a server without artist pictures — each still draws a complete, typographic cover.
 
-// MARK: - Mix
+// MARK: - Fade
 
-/// Full-bleed portrait framed on the face; the title on a band that bleeds off the left edge
-/// and ends with the word; the artists on a black strip beneath it.
-struct MixCoverTemplate: View {
+extension EnvironmentValues {
+    /// Off for a cover drawn while Aura isn't on screen, for the watch or the car: a blur is
+    /// work for the graphics chip, which iOS keeps from it then.
+    @Entry var coverBlurs = true
+}
+
+/// Mixes, genres and radios: the artist's photo high in the square, its face kept clear of
+/// the text, melting into a band of its own colour that carries the title. The photo softens
+/// as it goes, and the band takes the most vivid colour of the part of the photo it covers,
+/// so photo and band meet without a line. Without a photo, the band colour fills the square.
+struct FadeCoverTemplate: View {
     let portrait: CoverPortrait?
+    /// Drawn in place of `portrait.image` — the genre duotone — framed the same way.
+    var image: UIImage? = nil
     let kicker: String
     let title: String
-    let artists: [String]
-    let band: UIColor
+    /// Over the photo, the band's colour comes from the photo; this is used without one, and
+    /// always when `image` replaces the photo.
+    let field: UIColor
+    var ink: Color = .white
+    /// A kicker that is a sign rather than a word — Nonstop's ∞ — drawn this much larger.
+    var kickerScale: CGFloat = 1
     let s: CGFloat
-    var symbol: String? = nil
-
-    private static let artistsSize: CGFloat = 0.032
+    @Environment(\.coverBlurs) private var blurs
 
     var body: some View {
-        let g = CoverGrid(s: s)
-        let size = CoverMetrics.fit(title.uppercased(), CoverFont.title, width: g.column, maxCap: s * 0.15)
         let box = CGSize(width: s, height: s)
+        let frame = portrait.map { FadeCoverLayout.frame($0, box: s) }
+        let band: UIColor = {
+            guard image == nil, let portrait, let frame else { return field }
+            return FadeCoverLayout.bandColor(portrait, frame: frame, box: s) ?? field
+        }()
         let bandColor = Color(uiColor: band)
-        // Without a photo the band colour becomes the field, and the title band turns black.
-        let fieldInk = CoverPalette.ink(on: band)
         ZStack(alignment: .topLeading) {
-            if let portrait {
-                FramedPortrait(image: portrait.image,
-                               framing: CoverFraming(portrait, box: box, target: CGPoint(x: 0.5, y: 0.32),
-                                                     zoom: 1.05),
-                               box: box)
-                CoverTopScrim(s: s)
-            } else {
-                bandColor
-            }
-            CoverLockup(label: kicker, s: s, color: portrait == nil ? fieldInk : .white,
-                        mark: portrait == nil ? fieldInk : coverRed, symbol: symbol)
-                .padding(g.margin)
-            VStack(alignment: .leading, spacing: 0) {
-                CapText(text: title.uppercased(), font: CoverFont.title, size: size,
-                        color: portrait == nil ? bandColor : fieldInk)
-                    .padding(.leading, g.margin).padding(.trailing, s * 0.035)
-                    .padding(.vertical, s * 0.032)
-                    .background(portrait == nil ? Color.black : bandColor)
-                if let line = artistsLine(width: g.column - s * 0.04) {
-                    CapText(text: line, font: CoverFont.label, size: s * Self.artistsSize,
-                            color: .white, tracking: s * 0.002)
-                        .padding(.horizontal, s * 0.02).padding(.vertical, s * 0.017)
-                        .background(.black)
-                        .padding(.leading, g.margin)
+            bandColor
+            if let portrait, let frame {
+                let picture = image ?? portrait.image
+                photo(picture, frame)
+                    .mask(alignment: .top) {
+                        // A photo too short for the square ends feathered, not cut.
+                        LinearGradient(stops: [.init(color: .black, location: max(0, 1 - 0.14 / (frame.height / s))),
+                                               .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(width: frame.width, height: frame.height)
+                            .offset(x: frame.minX, y: frame.minY)
+                            .frame(width: s, height: s, alignment: .topLeading)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                // Softens on its way into the band.
+                if blurs {
+                    photo(picture, frame)
+                        .blur(radius: s * 0.035)
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0.36),
+                                                     .init(color: .black, location: 0.72)],
+                                             startPoint: .top, endPoint: .bottom))
                 }
+                LinearGradient(stops: FadeCoverLayout.eased(bandColor, from: 0.38, to: 0.9),
+                               startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [.init(color: .black.opacity(0.28), location: 0),
+                                       .init(color: .clear, location: 0.26)],
+                               startPoint: .top, endPoint: .bottom)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .padding(.bottom, g.margin)
+            PlayMark().fill(ink)
+                .frame(width: s * 0.05, height: s * 0.058)
+                .padding(s * 0.07)
+            FadeCoverTitle(kicker: kicker, title: title, ink: ink, kickerScale: kickerScale, s: s)
+                .frame(width: s, height: s, alignment: .bottomLeading)
         }
-        .frame(width: s, height: s)
+        .frame(width: box.width, height: box.height)
         .clipped()
     }
 
-    /// As many names as fit the column, most-played first.
-    private func artistsLine(width: CGFloat) -> String? {
-        let size = s * Self.artistsSize
-        let tracking = s * 0.002
-        for count in stride(from: min(3, artists.count), through: 1, by: -1) {
-            let line = artists.prefix(count).joined(separator: " · ").uppercased()
-            if CoverMetrics.width(line, CoverFont.label, size, tracking: tracking) <= width { return line }
-        }
-        return nil
+    private func photo(_ picture: UIImage, _ frame: CGRect) -> some View {
+        Image(uiImage: picture)
+            .resizable()
+            .frame(width: frame.width, height: frame.height)
+            .offset(x: frame.minX, y: frame.minY)
+            .frame(width: s, height: s, alignment: .topLeading)
+            .clipped()
+            .environment(\.layoutDirection, .leftToRight)
     }
 }
 
-// MARK: - Genre
-
-/// A portrait mapped to two colours; the genre stacked to fill the column, sitting on the
-/// duotone's own shadow colour rather than on a busy chest.
-struct GenreCoverTemplate: View {
-    let portrait: CoverPortrait?
-    /// `portrait.image` already mapped to `dark` → `light`.
-    let duotone: UIImage?
-    let words: [String]
+/// The kicker over the title, bottom-left. The title is as big as it can be on one line,
+/// down to 17 % of the side; past that, two lines at 20 %. Each line sits on its letters'
+/// ink, so its left and right margins are the same to the eye.
+struct FadeCoverTitle: View {
     let kicker: String
-    let dark: UIColor
-    let light: UIColor
-    /// Whether the duotone's top is bright — measured once when it is made, not per frame.
-    var topIsLight = false
+    let title: String
+    let ink: Color
+    var kickerScale: CGFloat = 1
     let s: CGFloat
 
+    private static let largest: CGFloat = 0.23
+    private static let smallest: CGFloat = 0.17
+    private static let wrapped: CGFloat = 0.20
+    private static let tracking: CGFloat = -0.03
+    /// Line pitch of a two-line title, as a share of the size.
+    private static let pitch: CGFloat = 0.9
+
+    /// The last line's baseline, up from the bottom edge, as a share of the side.
+    private static let baseline: CGFloat = 0.09
+    /// Between the kicker's lowest ink and the title's highest — an i's dot or an accent
+    /// included, not just the capitals.
+    private static let gap: CGFloat = 0.024
+
     var body: some View {
-        let g = CoverGrid(s: s)
-        let box = CGSize(width: s, height: s)
-        let sizes = words.map {
-            CoverMetrics.fit($0.uppercased(), CoverFont.title, width: g.column, maxCap: s * 0.3)
-        }
-        let darkColor = Color(uiColor: dark)
-        let lightColor = Color(uiColor: light)
-        ZStack(alignment: .topLeading) {
-            darkColor
-            if let portrait, let duotone {
-                FramedPortrait(image: duotone,
-                               framing: CoverFraming(portrait, box: box, target: CGPoint(x: 0.6, y: 0.36),
-                                                     zoom: 1.1),
-                               box: box)
-                LinearGradient(stops: [.init(color: darkColor.opacity(0), location: 0.4),
-                                       .init(color: darkColor, location: 0.85)],
-                               startPoint: .top, endPoint: .bottom)
+        let margin = s * 0.07
+        let column = s - 2 * margin
+        let (lines, size) = Self.layout(title, column: column, s: s)
+        let kickerSize = s * 0.06 * kickerScale
+        // A sign drawn larger is drawn heavy too, or its stroke goes thin beside the title.
+        let kickerHeavy = kickerScale > 1
+        // Every line is placed by its baseline, worked out from the letters' own ink, so the
+        // spacing is what the eye sees rather than what the fonts' line boxes leave.
+        let last = s * (1 - Self.baseline)
+        let baselines = lines.indices.map { last - CGFloat(lines.count - 1 - $0) * size * Self.pitch }
+        let inks = lines.map { FadeCoverLayout.ink($0, size: size, tracking: size * Self.tracking) }
+        let titleTop = (baselines.first ?? last) - max(FadeCoverLayout.capHeight(size), inks.first?.maxY ?? 0)
+        let kickerInk = FadeCoverLayout.ink(kicker, size: kickerSize, tracking: 0, heavy: kickerHeavy)
+        let kickerBaseline = titleTop - s * Self.gap - max(0, -kickerInk.minY)
+        ZStack {
+            if !kicker.isEmpty {
+                Text(verbatim: kicker)
+                    .font(.system(size: kickerSize, weight: kickerHeavy ? .heavy : .bold))
+                    .foregroundStyle(ink.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(maxWidth: column, alignment: .leading)
+                    .onBaseline(x: margin - kickerInk.minX, y: kickerBaseline, in: s)
             }
-            // Over a bright top the light colour vanishes; the shadow colour reads instead.
-            let labelColor = topIsLight ? darkColor : lightColor
-            CoverLockup(label: kicker, s: s, color: labelColor, mark: labelColor).padding(g.margin)
-            VStack(alignment: .leading, spacing: s * 0.03) {
-                ForEach(Array(words.enumerated()), id: \.offset) { i, word in
-                    CapText(text: word.uppercased(), font: CoverFont.title, size: sizes[i], color: lightColor)
-                }
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                Text(verbatim: line)
+                    .font(.system(size: size, weight: .heavy))
+                    .tracking(size * Self.tracking)
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .onBaseline(x: margin - inks[i].minX, y: baselines[i], in: s)
             }
-            .padding(g.margin)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        .frame(width: s, height: s)
-        .clipped()
+        .frame(width: s, height: s, alignment: .topLeading)
+        .shadow(color: .black.opacity(0.35), radius: s * 0.025, y: s * 0.003)
+    }
+
+    /// The lines and their size, for `column` points of ink.
+    static func layout(_ title: String, column: CGFloat, s: CGFloat) -> ([String], CGFloat) {
+        func width(_ text: String, _ size: CGFloat) -> CGFloat {
+            FadeCoverLayout.ink(text, size: size, tracking: size * tracking).width
+        }
+        let big = s * largest
+        let one = min(big, big * column / max(1, width(title, big)))
+        let words = title.split(separator: " ").map(String.init)
+        guard one < s * smallest, words.count > 1 else { return ([title], one) }
+        // The break that leaves the two lines closest in length.
+        let size = s * wrapped
+        let split = (1..<words.count).min { a, b in
+            func longest(_ i: Int) -> CGFloat {
+                max(width(words[..<i].joined(separator: " "), size), width(words[i...].joined(separator: " "), size))
+            }
+            return longest(a) < longest(b)
+        } ?? 1
+        let lines = [words[..<split].joined(separator: " "), words[split...].joined(separator: " ")]
+        let widest = lines.map { width($0, size) }.max() ?? 1
+        return (lines, min(size, size * column / max(1, widest)))
+    }
+}
+
+private extension View {
+    /// Puts a line of text with its baseline at `y` and its origin at `x`, in an `s` square:
+    /// the frame aligns the baseline, not the line box, to its top.
+    func onBaseline(x: CGFloat, y: CGFloat, in s: CGFloat) -> some View {
+        alignmentGuide(.top) { $0[.firstTextBaseline] }
+            .frame(width: s, height: s, alignment: .topLeading)
+            .offset(x: x, y: y)
+    }
+}
+
+enum FadeCoverLayout {
+    /// Where the face goes, as a share of the side, and how tall it is drawn.
+    private static let faceCentre = CGPoint(x: 0.5, y: 0.29)
+    private static let faceHeight: CGFloat = 0.26
+    private static let maxZoom: CGFloat = 1.8
+
+    /// The photo's rectangle in a square of side `box`: filling it, enlarged until the face
+    /// is `faceHeight` tall, the face centred on `faceCentre` as far as the edges allow. Only
+    /// the bottom may open — the band covers it.
+    static func frame(_ p: CoverPortrait, box: CGFloat) -> CGRect {
+        let px = p.image.size
+        let fill = box / max(1, min(px.width, px.height))
+        let base = CGSize(width: px.width * fill, height: px.height * fill)
+        let f = p.face ?? CGRect(x: 0.4, y: 0.25, width: 0.2, height: 0.2)
+        let zoom = min(maxZoom, max(1, faceHeight / max(0.01, f.height * base.height / box)))
+        let size = CGSize(width: base.width * zoom, height: base.height * zoom)
+        let x = min(0, max(box - size.width, faceCentre.x * box - f.midX * size.width))
+        let y = min(0, faceCentre.y * box - f.midY * size.height)
+        return CGRect(origin: CGPoint(x: x, y: y), size: size)
+    }
+
+    private final class Box {
+        let color: UIColor
+        init(_ color: UIColor) { self.color = color }
+    }
+
+    private static let colors: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.countLimit = 64
+        return cache
+    }()
+
+    /// The most vivid colour of the photo where it meets the band (55–78 % down the square),
+    /// darkened for white type as a page is. The framing scales with the side, so one
+    /// colour per photo serves every size.
+    static func bandColor(_ p: CoverPortrait, frame: CGRect, box: CGFloat) -> UIColor? {
+        let key = "\(p.artistId)|\(Int(p.image.size.width))x\(Int(p.image.size.height))" as NSString
+        if let hit = colors.object(forKey: key) { return hit.color }
+        guard let cg = FaceFraming.upright(p.image) else { return nil }
+        let n = 48
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let k = CGFloat(n) / box
+        // Bitmap rows run top-down; CoreGraphics' y runs bottom-up.
+        ctx.draw(cg, in: CGRect(x: frame.minX * k, y: CGFloat(n) - frame.maxY * k,
+                                width: frame.width * k, height: frame.height * k))
+        let photoBottom = min(1, frame.maxY / box)
+        let to = min(0.78, photoBottom), from = min(0.55, max(0, to - 0.2))
+        let rows = Int(from * CGFloat(n))..<max(Int(from * CGFloat(n)) + 1, Int(to * CGFloat(n)))
+        let color = PageTint.underWhite(vivid(px, n: n, rows: rows))
+        colors.setObject(Box(color), forKey: key)
+        return color
+    }
+
+    /// As `PageTint.dominant`, weighted by saturation squared: a red jacket beats the skin
+    /// beside it, and a blue sea isn't averaged with a face into grey.
+    private static func vivid(_ px: [UInt8], n: Int, rows: Range<Int>) -> UIColor {
+        var weights = [CGFloat](repeating: 0, count: 12)
+        var sums = [[CGFloat]](repeating: [0, 0, 0], count: 12)
+        var total: [CGFloat] = [0, 0, 0]
+        var count: CGFloat = 0
+        for y in rows where y < n {
+            for x in 0..<n {
+                let i = (y * n + x) * 4
+                let rgb = (0..<3).map { CGFloat(px[i + $0]) / 255 }
+                for c in 0..<3 { total[c] += rgb[c] }
+                count += 1
+                let hi = rgb.max() ?? 0, lo = rgb.min() ?? 0
+                let sat = hi > 0 ? (hi - lo) / hi : 0
+                guard sat > 0.2, hi > 0.15 else { continue }
+                var hue: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                UIColor(red: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1).getHue(&hue, saturation: &s, brightness: &b, alpha: &a)
+                let bin = min(11, Int(hue * 12))
+                let w = sat * sat * hi
+                weights[bin] += w
+                for c in 0..<3 { sums[bin][c] += rgb[c] * w }
+            }
+        }
+        let n = max(1, count)
+        guard let best = weights.indices.max(by: { weights[$0] < weights[$1] }), weights[best] > n * 0.01 else {
+            return UIColor(red: total[0] / n, green: total[1] / n, blue: total[2] / n, alpha: 1)
+        }
+        let w = weights[best]
+        return UIColor(red: sums[best][0] / w, green: sums[best][1] / w, blue: sums[best][2] / w, alpha: 1)
+    }
+
+    /// Transparent at `from`, solid at `to` (shares of the height), on a smoothstep: a straight
+    /// ramp showed where it began as a line across the photo.
+    static func eased(_ color: Color, from: CGFloat, to: CGFloat) -> [Gradient.Stop] {
+        (0...12).map { i in
+            let t = CGFloat(i) / 12
+            return .init(color: color.opacity(t * t * (3 - 2 * t)), location: from + (to - from) * t)
+        }
+    }
+
+    /// The system font, heavy for titles, bold for kickers.
+    private static func font(_ size: CGFloat, heavy: Bool = true) -> CTFont {
+        #if canImport(UIKit)
+        UIFont.systemFont(ofSize: size, weight: heavy ? .heavy : .bold) as CTFont
+        #else
+        NSFont.systemFont(ofSize: size, weight: heavy ? .heavy : .bold) as CTFont
+        #endif
+    }
+
+    static func capHeight(_ size: CGFloat) -> CGFloat { CTFontGetCapHeight(font(size)) }
+
+    /// The letters' ink, from the text origin: `minX` is how far the first letter starts in.
+    static func ink(_ text: String, size: CGFloat, tracking: CGFloat, heavy: Bool = true) -> CGRect {
+        let attributed = NSAttributedString(string: text, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font(size, heavy: heavy),
+            NSAttributedString.Key(kCTKernAttributeName as String): tracking,
+        ])
+        return CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(attributed), .useGlyphPathBounds)
     }
 }
 
@@ -168,146 +348,5 @@ struct YearCoverTemplate: View {
         }
         .frame(width: s, height: s)
         .clipped()
-    }
-}
-
-// MARK: - Radio
-
-/// The seed artist in a large disc broadcasting rings, two similar artists riding the first
-/// ring in the field's tone, on a field of the seed photo's own colour; the name in a black
-/// band, the similar artists on a strip under it — the mixes' lockup. The rings travel while
-/// the radio is still being put together, and every disc is drawn from the start, a tinted
-/// stand-in until its photo is in.
-struct RadioCoverTemplate: View {
-    let lead: CoverPortrait?
-    let left: CoverPortrait?
-    let right: CoverPortrait?
-    let name: String
-    /// The similar artists, for the strip under the name.
-    var artists: [String] = []
-    let field: UIColor
-    var isLoading = false
-    let s: CGFloat
-
-    /// The lead disc's centre, as fractions of the side; the rings spread from it.
-    private static let hub = CGPoint(x: 0.5, y: 0.40)
-    private static let leadSide: CGFloat = 0.62
-    private static let sideSide: CGFloat = 0.36
-    private static let ringGap: CGFloat = 0.12
-    private static let artistsSize: CGFloat = 0.032
-    /// Seconds for a ring to travel to the next one's place.
-    private static let broadcast: TimeInterval = 2.4
-
-    var body: some View {
-        let g = CoverGrid(s: s)
-        let size = CoverMetrics.fit(name.uppercased(), CoverFont.title, width: g.column - s * 0.035,
-                                    maxCap: s * 0.14)
-        let fieldColor = Color(uiColor: field)
-        let ink = CoverPalette.ink(on: field)
-        ZStack(alignment: .topLeading) {
-            RadialGradient(stops: [.init(color: fieldColor, location: 0),
-                                   .init(color: fieldColor, location: 0.42),
-                                   .init(color: shade(field, toward: .black, 0.3), location: 1)],
-                           center: UnitPoint(x: Self.hub.x, y: Self.hub.y), startRadius: 0, endRadius: s * 0.9)
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !isLoading)) { timeline in
-                rings(ink, phase: isLoading ? phase(at: timeline.date) : 0)
-            }
-            ZStack {
-                disc(left, Self.sideSide, tonal: true)
-                    .position(x: s * 0.11, y: s * 0.49)
-                disc(right, Self.sideSide, tonal: true)
-                    .position(x: s * 0.88, y: s * 0.25)
-                disc(lead, Self.leadSide, tonal: false)
-                    .padding(s * 0.014)
-                    .background(Circle().fill(fieldColor))
-                    .position(x: s * Self.hub.x, y: s * Self.hub.y)
-            }
-            .frame(width: s, height: s)
-            CoverLockup(label: String(localized: "Radio"), s: s, color: ink).padding(g.margin)
-            VStack(alignment: .leading, spacing: 0) {
-                CapText(text: name.uppercased(), font: CoverFont.title, size: size, color: fieldColor)
-                    .padding(.leading, g.margin).padding(.trailing, s * 0.035)
-                    .padding(.vertical, s * 0.032)
-                    .background(Color.black)
-                if let line = artistsLine(width: g.column - s * 0.04) {
-                    CapText(text: line, font: CoverFont.label, size: s * Self.artistsSize,
-                            color: .black, tracking: s * 0.002)
-                        .padding(.horizontal, s * 0.02).padding(.vertical, s * 0.017)
-                        .background(.white)
-                        .padding(.leading, g.margin)
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .padding(.bottom, g.margin)
-            CoverGrain()
-        }
-        .frame(width: s, height: s)
-        .compositingGroup()
-        .clipped()
-    }
-
-    /// A photo in a circle — the similar artists in the field's tone, so three unrelated press
-    /// shots read as one set and the seed stays in front — or its stand-in until it's in.
-    @ViewBuilder
-    private func disc(_ portrait: CoverPortrait?, _ side: CGFloat, tonal: Bool) -> some View {
-        let d = s * side
-        let box = CGSize(width: d, height: d)
-        ZStack {
-            Circle().fill(shade(field, toward: .black, 0.16))
-            if let portrait {
-                FramedPortrait(image: portrait.image,
-                               framing: CoverFraming(portrait, box: box, target: CGPoint(x: 0.5, y: 0.45),
-                                                     zoom: 1.45),
-                               box: box)
-                    .grayscale(tonal ? 1 : 0)
-                    .contrast(tonal ? 1.15 : 1)
-                    .colorMultiply(tonal ? shade(field, toward: .white, 0.45) : .white)
-                    .clipShape(Circle())
-                    .transition(.opacity)
-            }
-        }
-        .frame(width: d, height: d)
-        .shadow(color: .black.opacity(0.28), radius: s * 0.03, y: s * 0.012)
-    }
-
-    /// Circles around the lead disc, fading towards the edges. `phase` 0…1 moves each one to
-    /// the next one's place, a new one coming out from under the disc.
-    private func rings(_ ink: Color, phase: CGFloat) -> some View {
-        Canvas { context, size in
-            let hub = CGPoint(x: size.width * Self.hub.x, y: size.height * Self.hub.y)
-            for index in -1..<5 {
-                let r = s * (0.40 + (CGFloat(index) + phase) * Self.ringGap)
-                guard r > s * Self.leadSide / 2 else { continue }
-                let fade = min(1, max(0, (s * 0.95 - r) / (s * 0.25)))
-                context.stroke(Path(ellipseIn: CGRect(x: hub.x - r, y: hub.y - r, width: 2 * r, height: 2 * r)),
-                               with: .color(ink.opacity(0.16 * fade)), lineWidth: max(0.5, s * 0.005))
-            }
-        }
-        .frame(width: s, height: s)
-    }
-
-    private func phase(at date: Date) -> CGFloat {
-        CGFloat(date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.broadcast)
-                / Self.broadcast)
-    }
-
-    private func shade(_ color: UIColor, toward target: UIColor, _ amount: CGFloat) -> Color {
-        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
-        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
-        color.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-        target.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
-        return Color(red: r1 + (r2 - r1) * amount, green: g1 + (g2 - g1) * amount, blue: b1 + (b2 - b1) * amount)
-    }
-
-    /// As many names as fit the column.
-    private func artistsLine(width: CGFloat) -> String? {
-        let size = s * Self.artistsSize
-        let tracking = s * 0.002
-        for count in stride(from: min(2, artists.count), through: 1, by: -1) {
-            let line = artists.prefix(count).joined(separator: " · ").uppercased()
-            if CoverMetrics.width(line, CoverFont.label, size, tracking: tracking) <= width { return line }
-        }
-        return nil
     }
 }

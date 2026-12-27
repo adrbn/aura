@@ -141,6 +141,31 @@ struct LyricsRetiming {
         }
     }
 
+    /// How much of the song a tap moves: its line, its verse, or every line after it.
+    enum Reach: Hashable { case line, verse, rest }
+
+    /// Places a line. The lines its tap leaves alone, above it and after its reach, are held
+    /// where they are.
+    mutating func place(_ line: Int, at time: TimeInterval, moving reach: Reach) {
+        if isTimed, reach != .rest {
+            let now = times
+            if line > 0, !anchors.keys.contains(where: { $0 < line }) { anchors[0] = now[0] }
+            let end = reach == .line ? line + 1 : verseEnd(after: line)
+            if end < found.count, !anchors.keys.contains(where: { $0 > line && $0 <= end }) { anchors[end] = now[end] }
+        }
+        anchors[line] = time
+    }
+
+    /// The first line of the verse after this one's. Lyrics don't mark their verses here: one
+    /// ends where the pause is much longer than between most lines.
+    func verseEnd(after line: Int) -> Int {
+        let starts = found.compactMap { $0 }
+        guard starts.count == found.count, starts.count > 2 else { return found.count }
+        let pauses = zip(starts.dropFirst(), starts).map { $0 - $1 }
+        let long = pauses.sorted()[pauses.count / 2] * 1.6
+        return pauses.indices.dropFirst(line).first { pauses[$0] > long }.map { $0 + 1 } ?? found.count
+    }
+
     /// The tap a line moves with: the last one at or above it, or the first below.
     func section(of index: Int) -> Int? {
         let marks = anchors.keys.sorted()

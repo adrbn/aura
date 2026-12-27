@@ -78,7 +78,7 @@ struct GuessTime: View {
                         .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
                 } else {
                     Button { lock() } label: {
-                        Text("Lock it in").font(.headline).foregroundStyle(.white)
+                        Text("Lock it in").font(.headline).foregroundStyle(tint.onFill)
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).padding(.vertical, 16)
                             .background(tint, in: Capsule())
@@ -226,12 +226,17 @@ struct WrappedQuiz: View {
         var details: [String] = []
         /// A photo or cover per option; cards instead of rows when every option has one.
         var images: [UIImage?] = []
+        /// A song per option, for the music under the question: always one of the options,
+        /// never a hint either way.
+        var songs: [String?] = []
         var hasImages: Bool { images.count == options.count && images.allSatisfy { $0 != nil } }
     }
     let questions: [Question]
     let tint: Color
     /// Each answer as it's given.
-    var onAnswer: (_ right: Bool) -> Void = { _ in }
+    var onAnswer: (_ right: Bool, _ question: Question) -> Void = { _, _ in }
+    /// Each question as it comes up.
+    var onQuestion: (Question) -> Void = { _ in }
     let onFinish: (_ good: Bool) -> Void
     @State private var round = 0
     @State private var results: [Bool] = []
@@ -282,6 +287,9 @@ struct WrappedQuiz: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.snappy, value: round)
+        .onChange(of: round, initial: true) {
+            if round < questions.count { onQuestion(questions[round]) }
+        }
     }
 
     private var score: Int { results.filter { $0 }.count }
@@ -382,7 +390,7 @@ struct WrappedQuiz: View {
         if !right { withAnimation(.linear(duration: 0.5)) { shake = 1 } }
         results.append(right)
         UINotificationFeedbackGenerator().notificationOccurred(right ? .success : .error)
-        onAnswer(right)
+        onAnswer(right, q)
         Task {
             // Long enough to read both counts.
             try? await Task.sleep(for: .seconds(2.4))
@@ -649,16 +657,21 @@ struct ArtistSpotlight: View {
     let image: UIImage?
     let shown: Bool
     @State private var color = false
+    /// The faces in the photo, found once it's there: a centred fill cut them off.
+    @State private var face: (image: UIImage, rect: CGRect?)?
 
     var body: some View {
         GeometryReader { geo in
-            let diameter = hypot(geo.size.width, geo.size.height) * 1.1
+            // Centred 42% down, the circle must reach the far (bottom) corners: sized on the
+            // diagonal, it stopped short of them, which only a screenshot showed — the
+            // screen's own rounded corners hid the gap.
+            let diameter = 2 * hypot(geo.size.width / 2, geo.size.height * 0.58) * 1.04
             ZStack {
                 if let image {
-                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
-                        .frame(width: geo.size.width, height: geo.size.height)
+                    // On the faces, a little above the circle's middle, where the name doesn't sit.
+                    FaceFilledPhoto(image: image, face: face?.image === image ? face?.rect : nil,
+                                    size: geo.size, faceY: 0.36)
                         .saturation(color ? 1 : 0)
-                        .clipped()
                 } else {
                     Color.white.opacity(0.06)
                 }
@@ -674,6 +687,13 @@ struct ArtistSpotlight: View {
                 .position(x: geo.size.width / 2, y: geo.size.height * 0.42))
         }
         .allowsHitTesting(false)
+        .task(id: image.map(ObjectIdentifier.init)) {
+            guard let image else { return }
+            let rect = await Task.detached(priority: .userInitiated) {
+                FaceFraming.upright(image).flatMap(FaceFraming.faces(in:))
+            }.value
+            face = (image, rect)
+        }
         .onChange(of: shown) { _, on in
             withAnimation(.easeInOut(duration: on ? 2.2 : 0).delay(on ? 0.8 : 0)) { color = on }
         }

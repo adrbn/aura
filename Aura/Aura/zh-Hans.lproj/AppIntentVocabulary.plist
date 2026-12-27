@@ -6,6 +6,15 @@
 	<array>
 		<dict>
 			<key>IntentName</key>
+			<string>INPlayMediaIntent</string>
+			<key>IntentExamples</key>
+			<array>
+				<string>用 Aura 播放爵士乐</string>
+				<string>用 Aura 播放德彪西的《月光》</string>
+			</array>
+		</dict>
+		<dict>
+			<key>IntentName</key>
 			<string>INUpdateMediaAffinityIntent</string>
 			<key>IntentExamples</key>
 			<array>

@@ -27,6 +27,26 @@ extension View {
         }
     }
 
+    /// Search, across from back, where Now Playing has the volume: the page opens on what's in
+    /// it, and the clock keeps the middle.
+    func searchCorner(submit: @escaping (String) -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                TextFieldLink(prompt: Text("Search")) {
+                    Image(systemName: "magnifyingglass")
+                } onSubmit: { text in
+                    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !query.isEmpty { submit(query) }
+                }
+                .accessibilityLabel("Search")
+            }
+        }
+    }
+
+    /// Back, on a pushed page: a swipe from the left edge, and no button. A page without a
+    /// button of its own in a top corner starts right under the clock.
+    func edgeBack(hasCorner: Bool) -> some View { modifier(EdgeBack(hasCorner: hasCorner)) }
+
     /// The library in the top leading corner, across the clock from the volume, while `shown`.
     func libraryCorner(_ shown: Bool, open: @escaping () -> Void) -> some View {
         toolbar {
@@ -49,9 +69,9 @@ extension View {
     /// The Crown walks through the lyrics a line at a time, with a detent's tick for each.
     /// `turned` hears only the Crown, never a value set from code; `idle` is called once it
     /// has been still for a moment.
-    func lyricCrown(_ line: Binding<Double>, lines: Int,
+    func lyricCrown(_ line: Binding<Double>, lines: Int, isActive: Bool = true,
                     turned: @escaping (Double) -> Void, idle: @escaping () -> Void) -> some View {
-        modifier(LyricCrown(line: line, lines: lines, turned: turned, idle: idle))
+        modifier(LyricCrown(line: line, lines: lines, isActive: isActive, turned: turned, idle: idle))
     }
 
     /// Liquid Glass on watchOS 26; on watchOS 11 a pale, rimmed shape keeps the same
@@ -102,64 +122,52 @@ private struct WatchGlassFallbackButtonStyle: ButtonStyle {
     }
 }
 
+private struct EdgeBack: ViewModifier {
+    let hasCorner: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    /// The clock's band: what a page without a corner button keeps free above it.
+    private static let clock: CGFloat = 40
+
+    func body(content: Content) -> some View {
+        Group {
+            if hasCorner {
+                content
+            } else {
+                content
+                    .safeAreaPadding(.top, Self.clock)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+        }
+        .navigationBarBackButtonHidden(true)
+        // Beside a list's own scroll and its rows' taps, so it answers over all of them.
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+            guard drag.startLocation.x < 24, drag.translation.width > 40,
+                  abs(drag.translation.height) < drag.translation.width else { return }
+            dismiss()
+        })
+        // VoiceOver's own way back, as there is no button to find.
+        .accessibilityAction(.escape) { dismiss() }
+    }
+}
+
 private struct LyricCrown: ViewModifier {
     @Binding var line: Double
     let lines: Int
+    let isActive: Bool
     let turned: (Double) -> Void
     let idle: () -> Void
     @FocusState private var hasCrown: Bool
 
     func body(content: Content) -> some View {
         content
-            .focusable()
+            .focusable(isActive)
             .focused($hasCrown)
             .digitalCrownRotation(detent: $line, from: 0, through: Double(max(0, lines - 1)), by: 1,
                                   sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true,
                                   onChange: { turned($0.offset) }, onIdle: idle)
-            // The volume let go of the Crown as the lyrics came up; they take it.
-            .onAppear { hasCrown = true }
-    }
-}
-
-/// The library's search: a tap opens the watch's own input — dictation, Scribble or the
-/// keyboard — and what's entered is searched for on the phone.
-struct SearchField: View {
-    let submit: (String) -> Void
-    @State private var text = ""
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.6))
-            Text("Search")
-                .font(.system(size: 15))
-                .foregroundStyle(.white.opacity(0.6))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        // What is drawn lets every touch through to the field over it: the icon and the
-        // word answered their own spots and nothing opened.
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        // The field's own platter shows as a box inside the glass and can't be styled away,
-        // only made near-clear. So what is drawn is ours and the field lies over all of it,
-        // as large as the capsule, taking the tap and the input. A field answers a touch
-        // except over its own placeholder, so that is a single space, not a word.
-        .overlay {
-            TextField("Search", text: $text, prompt: Text(" "))
-                .textFieldStyle(.plain)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .opacity(0.02)
-                .onSubmit {
-                    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    text = ""
-                    if !query.isEmpty { submit(query) }
-                }
-        }
-        .watchGlass(in: .capsule)
+            // The volume lets go of the Crown as the page turns; the lyrics take it.
+            .onChange(of: isActive, initial: true) { _, isActive in hasCrown = isActive }
     }
 }
 

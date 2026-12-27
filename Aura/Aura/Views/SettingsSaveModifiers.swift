@@ -8,6 +8,7 @@ private struct SettingsSaveModifier1: ViewModifier {
         content
             .onChange(of: s.streamingQuality) { _, _ in s.save() }
             .onChange(of: s.cellularQuality) { _, _ in s.save() }
+            .onChange(of: s.songsLoadedAhead) { _, _ in s.save() }
             .onChange(of: s.transcodeFormat) { _, _ in s.save() }
             .onChange(of: s.scrobbleEnabled) { _, _ in s.save() }
             // Re-applied at once, so the toggle is heard on the song already playing.
@@ -45,9 +46,10 @@ private struct SettingsSaveModifier3: ViewModifier {
             .onChange(of: s.customAccentRGB) { _, _ in s.save() }
             .onChange(of: s.activeTheme) { _, _ in s.save() }
             .onChange(of: s.eqPreset) { _, _ in s.save() }
-            .onChange(of: s.eqCustomBands) { _, _ in s.save() }
+            .onChange(of: s.eqCustom) { _, _ in s.save() }
             .onChange(of: s.showUpNext) { _, _ in s.save() }
             .onChange(of: s.showPlayCounts) { _, _ in s.save() }
+            .onChange(of: s.showSongHearts) { _, _ in s.save() }
             .onChange(of: s.homeSectionOrder) { _, _ in s.save() }
             .onChange(of: s.selectedMusicFolderIds) { _, _ in
                 s.save()
@@ -63,10 +65,6 @@ private struct SettingsSaveModifier4: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: s.appearanceMode) { _, _ in s.save() }
-            .onChange(of: s.landscapeClockEnabled) { _, _ in s.save() }
-            .onChange(of: s.compactMiniPlayer) { _, _ in s.save() }
-            .onChange(of: s.compactUntilScroll) { _, _ in s.save() }
-            .onChange(of: s.compactLarge) { _, _ in s.save() }
             .onChange(of: s.displayFont) { _, _ in s.save() }
             .onChange(of: s.betaKaraokeLyrics) { _, _ in s.save() }
             .onChange(of: s.lyricsOffset) { _, _ in s.save() }

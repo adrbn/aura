@@ -83,7 +83,7 @@ final class CarPlayNowPlaying: NSObject, CPNowPlayingTemplateObserver {
         let radio = CPNowPlayingImageButton(image: radioImage) { [weak self] _ in
             Task { await self?.player.continueAsRadio() }
         }
-        radio.isEnabled = song.map { !$0.isPreview } ?? false && !player.isEffectivelyOfflineForCar
+        radio.isEnabled = song.map { !$0.isPreview } ?? false && !player.isEffectivelyOffline
         template.updateNowPlayingButtons([heart, radio, shuffle, repeating])
         template.isUpNextButtonEnabled = !player.userQueue.isEmpty || player.queueIndex + 1 < player.queue.count
         template.isAlbumArtistButtonEnabled = song?.albumId != nil
@@ -102,7 +102,7 @@ final class CarPlayNowPlaying: NSObject, CPNowPlayingTemplateObserver {
     private func openAlbum() {
         guard let song = player.currentSong, let albumId = song.albumId else { return }
         let album = WatchItem(kind: .album, id: albumId, title: song.album ?? song.title,
-                              subtitle: song.artist ?? "", coverArt: song.coverArt)
+                              subtitle: song.artist?.displayCredit ?? "", coverArt: song.coverArt)
         Task { await browser.open(album) }
     }
 }

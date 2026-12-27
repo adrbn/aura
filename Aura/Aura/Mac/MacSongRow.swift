@@ -10,6 +10,8 @@ struct MacSongRow: View {
     let song: Song
     var source: PlaybackSource = .unknown
     var queue: [Song] = []
+    var linksArtistAndAlbum = true
+    var onPlay: (() -> Void)?
 
     @State private var player = AudioPlayer.shared
     @State private var hovering = false
@@ -29,40 +31,57 @@ struct MacSongRow: View {
                 }
             }
             .frame(width: 52, height: 52)
+            .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
+                Text(song.displayTitle)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(isCurrent ? Color.appAccent : .primary)
                     .lineLimit(1)
-                Text(song.artist ?? String(localized: "Unknown Artist"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .allowsHitTesting(false)
+                if linksArtistAndAlbum {
+                    MacArtistLinks(song: song, size: 12, truncates: true, fallback: String(localized: "Unknown Artist"))
+                } else {
+                    Text(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                }
             }
 
             Spacer(minLength: 16)
 
-            Text(song.album ?? "")
+            Group {
+                if linksArtistAndAlbum {
+                    MacSongAlbumLink(song: song)
+                } else {
+                    Text(song.album ?? "").foregroundStyle(.secondary).lineLimit(1)
+                        .allowsHitTesting(false)
+                }
+            }
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
                 .frame(maxWidth: 220, alignment: .trailing)
 
+            MacSongHeart(song: song)
             Text(MacFormat.duration(song.duration))
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
+                .allowsHitTesting(false)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(
+        .background {
+            // Metadata buttons handle their own clicks. The rest of the row starts playback.
             RoundedRectangle(cornerRadius: 7)
                 .fill(.white.opacity(hovering ? 0.07 : 0))
-        )
+                .contentShape(Rectangle())
+                .onTapGesture { play() }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { play() }
+        .accessibilityAction(named: Text("Play")) { play() }
         .contextMenu {
             Button("Play") { play() }
             Button("Play Next") { player.playNext(song) }
@@ -77,7 +96,22 @@ struct MacSongRow: View {
     private func play() {
         let songs = queue.isEmpty ? [song] : queue
         let index = songs.firstIndex { $0.id == song.id } ?? 0
+        onPlay?()
         player.playSong(songs[index], fromQueue: songs, startIndex: index, source: source)
+    }
+}
+
+/// The mark of a favourite in a list of songs, as on the phone.
+struct MacSongHeart: View {
+    let song: Song
+
+    var body: some View {
+        if AppSettings.shared.showSongHearts, MacSongActions.shared.isStarred(song) {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 10))
+                .foregroundStyle(Color.appAccent)
+                .accessibilityLabel("Favorites")
+        }
     }
 }
 
@@ -99,15 +133,11 @@ final class MacSongActions {
     var newPlaylistSongs: [Song]?
     /// The song whose Share sheet is open, presented by the app's window.
     var shareSong: Song?
-    /// Favourites set from a menu. A list holds copies of its songs, so without this the
-    /// menu would still offer "Favourite" for a song just favourited.
-    private var starred: [String: Bool] = [:]
-
     private var player: AudioPlayer { .shared }
 
     func isStarred(_ song: Song) -> Bool {
         if let current = player.currentSong, current.id == song.id { return current.isStarred }
-        return starred[song.id] ?? song.isStarred
+        return SongStars.shared.isStarred(song)
     }
 
     /// Favourites them all, or unfavourites them all when every one already is.
@@ -117,7 +147,7 @@ final class MacSongActions {
         for song in songs where isStarred(song) != star {
             // The playing song goes through the player, which updates the bar and the queue.
             if song.id == player.currentSong?.id { player.toggleFavorite(); continue }
-            starred[song.id] = star
+            SongStars.shared.set(song.id, star)
             Task {
                 do {
                     if star {
@@ -126,7 +156,7 @@ final class MacSongActions {
                         try await SubsonicClient.shared.unstar(server: server, id: song.id)
                     }
                 } catch {
-                    await MainActor.run { self.starred[song.id] = !star }
+                    await MainActor.run { SongStars.shared.set(song.id, !star) }
                     AppLogger.shared.log("Failed to toggle favorite: \(error.localizedDescription)")
                 }
             }
@@ -226,9 +256,7 @@ struct MacSongMenuItems: View {
             if let albumId = song.albumId {
                 Button("Go to Album", systemImage: "square.stack") { player.pendingAlbumId = albumId }
             }
-            if let artistId = song.artistId {
-                Button("Go to Artist", systemImage: "music.mic") { player.pendingArtistId = artistId }
-            }
+            GoToArtistItems(credits: song.artists, artistId: song.artistId, systemImage: "music.mic")
             Divider()
             Button("Copy Song Link", systemImage: "link") { actions.copyLink(song) }
             Button("Share", systemImage: "square.and.arrow.up") { actions.shareSong = song }
@@ -258,17 +286,17 @@ struct MacSongInfoSheet: View {
                         CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: 72, cornerRadius: 8, fallbackCoverArt: song.albumId)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.title).font(.headline)
-                            Text(song.artist ?? String(localized: "Unknown Artist")).foregroundStyle(.secondary)
+                            Text(song.artist?.displayCredit ?? String(localized: "Unknown Artist")).foregroundStyle(.secondary)
                         }
                     }
                 }
                 Section("Track Info") {
                     row("Title", song.title)
-                    row("Artist", song.artist)
+                    row("Artist", song.artist?.displayCredit)
                     row("Album", song.album)
                     row("Track #", song.track.map(String.init))
                     row("Year", song.year.map(String.init))
-                    row("Genre", song.genre)
+                    row("Genre", song.genreNames.isEmpty ? nil : song.genreNames.joined(separator: ", "))
                     row("Duration", song.durationFormatted)
                     row("Play Count", song.playCount.map(String.init))
                 }

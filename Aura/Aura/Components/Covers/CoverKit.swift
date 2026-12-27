@@ -75,6 +75,9 @@ struct CapText: View {
 
 /// The app icon's play triangle, corners rounded like the icon's.
 struct PlayMark: Shape {
+    /// Play points right in every language.
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+
     func path(in r: CGRect) -> Path {
         let radius = r.width * 0.16
         let a = CGPoint(x: r.minX, y: r.minY)
@@ -240,6 +243,21 @@ enum CoverImaging {
         return spread < 12 || (spread < 22 && sat / count < 0.1)
     }
 
+    private static let grays = NSCache<UIImage, UIImage>()
+
+    /// The picture in black and white, contrast a touch up. Kept per picture: a cover is
+    /// drawn again on every scroll.
+    static func gray(_ image: UIImage) -> UIImage? {
+        if let kept = grays.object(forKey: image) { return kept }
+        guard let cg = image.cgImage else { return nil }
+        let out = CIImage(cgImage: cg).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0,
+                                                                                    kCIInputContrastKey: 1.08])
+        guard let result = context.createCGImage(out, from: out.extent) else { return nil }
+        let gray = UIImage(cgImage: result, scale: image.scale, orientation: .up)
+        grays.setObject(gray, forKey: image)
+        return gray
+    }
+
     /// Grey, contrast up, then shadows mapped to `dark` and highlights to `light` — how
     /// unrelated press shots are made to belong to one series.
     static func duotone(_ image: UIImage, dark: UIColor, light: UIColor) -> UIImage? {
@@ -253,17 +271,6 @@ enum CoverImaging {
         return UIImage(cgImage: result, scale: image.scale, orientation: .up)
     }
 
-    /// Fine grey noise, made once. Laid over a cover it reads as print rather than as a flat
-    /// fill; stretched to the cover, so it grows finer on a small one and all but vanishes.
-    static let grain: UIImage? = {
-        let side: CGFloat = 512
-        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?
-            .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
-            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]),
-              let cg = context.createCGImage(noise, from: noise.extent) else { return nil }
-        return UIImage(cgImage: cg)
-    }()
-
     /// Average colour of a horizontal strip of the picture, `from`…`to` as fractions from the top.
     static func average(of cg: CGImage, from: CGFloat, to: CGFloat) -> UIColor {
         let src = CIImage(cgImage: cg)
@@ -275,22 +282,6 @@ enum CoverImaging {
         context.render(avg, toBitmap: &px, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
                        format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
         return UIColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1)
-    }
-}
-
-/// The grain, blended into whatever the cover drew beneath it.
-struct CoverGrain: View {
-    var opacity: CGFloat = 0.16
-
-    var body: some View {
-        if let grain = CoverImaging.grain {
-            Image(uiImage: grain)
-                .resizable()
-                .interpolation(.none)
-                .blendMode(.overlay)
-                .opacity(opacity)
-                .allowsHitTesting(false)
-        }
     }
 }
 

@@ -20,9 +20,7 @@
 "Shuffle ${applicationName}" = "Перемешай в ${applicationName}";
 "Toggle shuffle in ${applicationName}" = "Переключи перемешивание в ${applicationName}";
 
-"Repeat in ${applicationName}" = "Повтор в ${applicationName}";
-"Change repeat in ${applicationName}" = "Смени режим повтора в ${applicationName}";
-
+"Play ${song} in ${applicationName}" = "Включи ${song} в ${applicationName}";
 "Play ${playlist} in ${applicationName}" = "Включи ${playlist} в ${applicationName}";
 "Play the ${playlist} playlist in ${applicationName}" = "Включи плейлист ${playlist} в ${applicationName}";
 

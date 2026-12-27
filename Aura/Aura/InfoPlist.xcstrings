@@ -1,0 +1,698 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتصل Aura بخادم الموسيقى الذي تُعدّه على شبكتك المحلية، وبتطبيق Aura على جهاز Mac لديك ليتمكن iPhone هذا من التحكم فيه."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura es connecta al servidor de música que configures a la teva xarxa local, i a Aura al teu Mac perquè aquest iPhone el pugui controlar."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se připojuje k hudebnímu serveru, který nastavíte v místní síti, a k Auře na vašem Macu, aby ho tento iPhone mohl ovládat."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura opretter forbindelse til den musikserver, du konfigurerer på dit lokale netværk, og til Aura på din Mac, så denne iPhone kan styre den."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura verbindet sich mit dem Musikserver, den du in deinem lokalen Netzwerk einrichtest, und mit Aura auf deinem Mac, damit dieses iPhone ihn steuern kann."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Aura συνδέεται στον διακομιστή μουσικής που ρυθμίζετε στο τοπικό σας δίκτυο, και στο Aura στο Mac σας, ώστε αυτό το iPhone να μπορεί να το ελέγχει."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se conecta al servidor de música que configuras en tu red local, y a Aura en tu Mac para que este iPhone pueda controlarlo."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura yhdistää musiikkipalvelimeen, jonka määrität lähiverkossasi, ja Macisi Auraan, jotta tämä iPhone voi ohjata sitä."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se connecte au serveur de musique que vous configurez sur votre réseau local, et à Aura sur votre Mac pour que cet iPhone puisse le contrôler."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura מתחבר לשרת המוזיקה שהגדרת ברשת המקומית, ול-Aura ב-Mac שלך כדי שה-iPhone הזה יוכל לשלוט בו."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura terhubung ke server musik yang Anda atur di jaringan lokal, dan ke Aura di Mac Anda agar iPhone ini dapat mengontrolnya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura si collega al server musicale che configuri sulla tua rete locale, e ad Aura sul tuo Mac per permettere a questo iPhone di controllarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auraは、ローカルネットワーク上に設定した音楽サーバに接続します。また、このiPhoneからMacを操作できるように、MacのAuraにも接続します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura는 로컬 네트워크에 설정한 음악 서버에 연결해요. 이 iPhone으로 Mac을 제어할 수 있도록 Mac의 Aura에도 연결해요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kobler til musikkserveren du setter opp på det lokale nettverket ditt, og til Aura på Macen din slik at denne iPhonen kan styre den."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura maakt verbinding met de muziekserver die je op je lokale netwerk instelt, en met Aura op je Mac zodat deze iPhone hem kan bedienen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura łączy się z serwerem muzyki, który konfigurujesz w sieci lokalnej, oraz z Aurą na Macu, aby ten iPhone mógł nim sterować."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura se conecta ao servidor de música que você configura na sua rede local, e ao Aura no seu Mac para que este iPhone possa controlá-lo."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura liga-se ao servidor de música que configuras na tua rede local, e ao Aura no teu Mac para que este iPhone o possa controlar."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se conectează la serverul de muzică pe care îl configurezi în rețeaua locală, și la Aura de pe Mac, pentru ca acest iPhone să îl poată controla."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura подключается к музыкальному серверу, который вы настроили в локальной сети, и к Aura на вашем Mac, чтобы этот iPhone мог им управлять."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ansluter till musikservern som du ställer in på ditt lokala nätverk, och till Aura på din Mac så att den här iPhonen kan styra den."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura เชื่อมต่อกับเซิร์ฟเวอร์เพลงที่คุณตั้งค่าไว้ในเครือข่ายท้องถิ่น และกับ Aura บน Mac ของคุณ เพื่อให้ iPhone เครื่องนี้ควบคุมได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura, yerel ağınızda yapılandırdığınız müzik sunucusuna bağlanır. Bu iPhone'un Mac'inizi denetleyebilmesi için Mac'inizdeki Aura'ya da bağlanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura підключається до музичного сервера, який ви налаштували у локальній мережі, і до Aura на вашому Mac, щоб цей iPhone міг ним керувати."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kết nối với máy chủ nhạc mà bạn thiết lập trên mạng cục bộ, và với Aura trên máy Mac của bạn để iPhone này có thể điều khiển."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 会连接到你在本地网络上设置的音乐服务器，以及你 Mac 上的 Aura，以便用此 iPhone 控制它。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 會連接到你在區域網路上設定的音樂伺服器，以及你 Mac 上的 Aura，以便用這部 iPhone 控制它。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحفظ Aura الأغلفة التي تختار الاحتفاظ بها في مكتبة صورك."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura desa a la teva fototeca les portades que tries conservar."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ukládá do vaší knihovny fotek obaly, které si chcete ponechat."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura gemmer de covere, du vælger at beholde, i dit fotobibliotek."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura sichert die Cover, die du behalten möchtest, in deiner Fotomediathek."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Aura αποθηκεύει στη φωτοθήκη σας τα εξώφυλλα που επιλέγετε να κρατήσετε."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura guarda en tu fototeca las carátulas que decides conservar."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura tallentaa valitsemasi kansikuvat kuvakirjastoosi."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura enregistre dans votre photothèque les pochettes que vous choisissez de garder."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura שומר בספריית התמונות שלך את העטיפות שבחרת לשמור."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura menyimpan sampul yang Anda pilih ke perpustakaan foto Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura salva nella tua libreria foto le copertine che scegli di conservare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auraは、残しておきたいジャケットを写真ライブラリに保存します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura는 보관하기로 선택한 커버를 사진 보관함에 저장해요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lagrer omslagene du velger å beholde i bildebiblioteket ditt."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura bewaart de hoezen die je kiest in je fotobibliotheek."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura zapisuje w Twojej bibliotece zdjęć okładki, które chcesz zachować."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura salva na sua fototeca as capas que você escolhe guardar."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura guarda na tua fototeca as capas que escolhes manter."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura salvează în biblioteca ta foto copertele pe care alegi să le păstrezi."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura сохраняет в вашу медиатеку фото обложки, которые вы решили оставить."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura sparar de omslag du väljer att behålla i ditt bildbibliotek."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura บันทึกปกที่คุณเลือกเก็บไว้ลงในคลังรูปภาพของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura, saklamayı seçtiğiniz kapakları fotoğraf arşivinize kaydeder."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura зберігає у вашу фототеку обкладинки, які ви вирішили залишити."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lưu những ảnh bìa bạn chọn giữ lại vào thư viện ảnh của bạn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 会将你选择保留的封面存储到照片图库。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 會將你選擇保留的封面儲存到照片圖庫。"
+          }
+        }
+      }
+    },
+    "NSSiriUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستخدم Aura ‏Siri لتتمكن من طلب فنان أو ألبوم أو أغنية أو قائمة تشغيل بصوتك."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura fa servir Siri perquè puguis demanar un artista, un àlbum, una cançó o una playlist en veu alta."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura používá Siri, abyste mohli nahlas požádat o interpreta, album, skladbu nebo playlist."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura bruger Siri, så du kan bede om en kunstner, et album, en sang eller en playliste højt."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura nutzt Siri, damit du laut nach einem Künstler, einem Album, einem Song oder einer Playlist fragen kannst."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Aura χρησιμοποιεί το Siri ώστε να ζητάτε φωναχτά έναν καλλιτέχνη, ένα άλμπουμ, ένα τραγούδι ή μια playlist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura usa Siri para que puedas pedir un artista, un álbum, una canción o una playlist en voz alta."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura käyttää Siriä, jotta voit pyytää artistia, albumia, kappaletta tai soittolistaa ääneen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura utilise Siri pour que vous puissiez demander un artiste, un album, un morceau ou une playlist à voix haute."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura משתמש ב-Siri כדי שאפשר יהיה לבקש בקול אמן, אלבום, שיר או פלייליסט."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura menggunakan Siri agar Anda dapat meminta artis, album, lagu, atau playlist dengan suara."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura usa Siri per permetterti di chiedere a voce un artista, un album, un brano o una playlist."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auraは、アーティスト、アルバム、曲、プレイリストを声でリクエストできるようにSiriを使用します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura는 아티스트, 앨범, 곡, 플레이리스트를 음성으로 요청할 수 있도록 Siri를 사용해요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura bruker Siri slik at du kan be om en artist, et album, en sang eller en spilleliste høyt."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura gebruikt Siri zodat je hardop om een artiest, een album, een nummer of een playlist kunt vragen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura używa Siri, aby można było głosowo poprosić o wykonawcę, album, utwór lub playlistę."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura usa a Siri para você poder pedir um artista, um álbum, uma música ou uma playlist em voz alta."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura usa a Siri para poderes pedir um artista, um álbum, uma música ou uma playlist em voz alta."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura folosește Siri ca să poți cere cu voce tare un artist, un album, o melodie sau un playlist."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura использует Siri, чтобы вы могли голосом попросить исполнителя, альбом, песню или плейлист."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura använder Siri så att du kan be om en artist, ett album, en låt eller en spellista högt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ใช้ Siri เพื่อให้คุณขอศิลปิน อัลบั้ม เพลง หรือเพลย์ลิสต์ด้วยเสียงได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura, bir sanatçıyı, albümü, şarkıyı veya çalma listesini sesli olarak isteyebilmeniz için Siri'yi kullanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura використовує Siri, щоб ви могли голосом попросити виконавця, альбом, пісню або плейлист."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura dùng Siri để bạn có thể yêu cầu nghệ sĩ, album, bài hát hoặc playlist bằng giọng nói."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 使用 Siri，让你可以用语音点播艺人、专辑、歌曲或播放列表。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 使用 Siri，讓你可以用語音點播藝人、專輯、歌曲或播放列表。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستمع Aura إلى الأغنية على iPhone هذا، ولا يستمع إليك أبدًا، ليضع الكلمات حيث تُغنّى."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura escolta la cançó en aquest iPhone, mai a tu, per col·locar la lletra on es canta."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura poslouchá skladbu na tomto iPhonu, nikdy vás, aby umístila text tam, kde se zpívá."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lytter til sangen på denne iPhone, aldrig til dig, for at placere teksten, hvor den synges."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura hört den Song auf diesem iPhone an, niemals dich, um den Liedtext dort zu platzieren, wo er gesungen wird."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Aura ακούει το τραγούδι σε αυτό το iPhone, ποτέ εσάς, για να τοποθετεί τους στίχους εκεί που τραγουδιούνται."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura escucha la canción en este iPhone, nunca a ti, para colocar la letra donde se canta."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kuuntelee kappaleen tässä iPhonessa, ei koskaan sinua, sijoittaakseen sanat kohtiin, joissa ne lauletaan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura écoute le morceau sur cet iPhone, jamais vous, pour placer les paroles là où elles sont chantées."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura מאזין לשיר ב-iPhone הזה, ולעולם לא לך, כדי למקם את המילים היכן שהן מושרות."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura mendengarkan lagu di iPhone ini, tidak pernah mendengarkan Anda, untuk menempatkan lirik saat dinyanyikan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ascolta il brano su questo iPhone, mai te, per mettere il testo dove viene cantato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AuraはこのiPhoneで曲を聴き、歌われている位置に歌詞を配置します。あなたの声を聞くことはありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura는 이 iPhone에서 곡을 듣고 가사를 부르는 위치에 맞춰요. 사용자의 목소리는 듣지 않아요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lytter til sangen på denne iPhonen, aldri til deg, for å plassere teksten der den synges."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura luistert naar het nummer op deze iPhone, nooit naar jou, om de songtekst te plaatsen waar die gezongen wordt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura słucha utworu na tym iPhonie, nigdy Ciebie, aby umieścić tekst tam, gdzie jest śpiewany."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura ouve a música neste iPhone, nunca você, para colocar a letra onde ela é cantada."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura ouve a música neste iPhone, nunca a ti, para colocar a letra onde é cantada."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ascultă melodia pe acest iPhone, niciodată pe tine, ca să plaseze versurile acolo unde sunt cântate."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura слушает песню на этом iPhone, а не вас, чтобы поставить текст туда, где он поётся."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lyssnar på låten på den här iPhonen, aldrig på dig, för att placera texten där den sjungs."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ฟังเพลงบน iPhone เครื่องนี้ ไม่ได้ฟังเสียงคุณ เพื่อวางเนื้อเพลงตรงที่ร้อง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura, sözleri söylendikleri yere yerleştirmek için bu iPhone'da şarkıyı dinler, sizi asla dinlemez."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura слухає пісню на цьому iPhone, а не вас, щоб поставити текст туди, де його співають."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura nghe bài hát trên iPhone này, không bao giờ nghe bạn, để đặt lời vào đúng chỗ được hát."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 会在此 iPhone 上聆听歌曲（绝不会听你说话），以便把歌词放到演唱的位置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 會在這部 iPhone 上聆聽歌曲（絕不會聽你說話），以便將歌詞放在演唱的位置。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

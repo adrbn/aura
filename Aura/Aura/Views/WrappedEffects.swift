@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import AVFoundation
+import LinkPresentation
 
 /// Two short notes over the story's music: rising when an answer is right, falling when
 /// not. Made here rather than shipped as files.
@@ -170,6 +171,8 @@ struct WrappedStoryLoading: View {
 /// cover, and the Wrapped closed after every share.
 @MainActor enum StoryShare {
     static func present(_ items: [Any]) {
+        // A picture goes with its own preview: bare, the sheet headed it with the app's icon.
+        let items = items.map { item -> Any in (item as? UIImage).map(PictureShareItem.init) ?? item }
         guard let root = UIApplication.shared.connectedScenes
             .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
         var top = root
@@ -188,6 +191,71 @@ struct WrappedStoryLoading: View {
             }
             holder.present(sheet, animated: true)
         }
+    }
+}
+
+/// A picture to share, heading the share sheet with itself rather than with the app's icon.
+final class PictureShareItem: NSObject, UIActivityItemSource {
+    private let image: UIImage
+
+    init(_ image: UIImage) { self.image = image }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { image }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { image }
+
+    func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = "Aura"
+        metadata.imageProvider = NSItemProvider(object: image)
+        metadata.iconProvider = NSItemProvider(object: image)
+        return metadata
+    }
+}
+
+/// What a screenshot of the story turns up: the same slide without the bar, to share or keep.
+struct CleanShot: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+struct CleanShotSheet: View {
+    let image: UIImage
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Share a clean version")
+                .font(.headline)
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
+                .frame(maxHeight: .infinity)
+            HStack(spacing: 12) {
+                Button { Task { await CoverArtSaver.save(image) } } label: {
+                    Label("Save", systemImage: "square.and.arrow.down")
+                        .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity).padding(.vertical, 15)
+                        .background(.white.opacity(0.14), in: Capsule())
+                }
+                Button { StoryShare.present([image]) } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                        .font(.headline).foregroundStyle(.black).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity).padding(.vertical, 15)
+                        .background(.white, in: Capsule())
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 24)
+        .padding(.top, 24)
+        .padding(.bottom, 12)
+        .presentationDetents([.fraction(0.72)])
+        .presentationDragIndicator(.visible)
+        .preferredColorScheme(.dark)
     }
 }
 

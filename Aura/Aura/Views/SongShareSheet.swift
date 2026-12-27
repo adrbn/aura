@@ -16,46 +16,22 @@ struct SongShareSheet: View {
     @State private var copiedPlatform: String?
     @State private var shareURL: URL?
     @State private var isRefreshing = false
-    /// Measured height of the content, so the sheet fits it exactly instead of
-    /// relying on a hard-coded detent that goes stale whenever a row changes.
-    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         #if os(iOS)
-        NavigationStack {
-            links
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.height
-            } action: { contentHeight = $0 }
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        refreshForCurrentSong()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.subheadline)
-                    }
-                    .disabled(isRefreshing || isLoading)
-                    .opacity(isRefreshing ? 0.5 : 1)
-                }
-                ToolbarItem(placement: .principal) {
-                    Text("Share").font(.headline)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
+        phoneSheet
             .sheet(item: $shareURL) { url in
                 ShareSheet(activityItems: [url])
             }
-        }
-        // Chrome around the measured content: inline nav bar, drag indicator, and
-        // the home-indicator inset the sheet reserves at the bottom.
-        .presentationDetents([.height(max(320, contentHeight + 94))])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(.ultraThinMaterial)
+            // The card's own height and no more: 282 left a band below Share Link and the
+            // sheet rose over the title on Now Playing.
+            .presentationDetents([.height(238)])  // 230 left the player's timeline peeking above it, 250 rose too far
+            .presentationDragIndicator(.visible)
+            // Pinned: left to the system, the card's corners shrank to a sharper radius
+            // whenever the share sheet opened over it.
+            .presentationCornerRadius(38)
+            .presentationBackground(sheetColor)
+            .environment(\.colorScheme, .dark)
         #else
         // The Mac's sheet: the same rows, with the title above and Done below.
         VStack(spacing: 0) {
@@ -70,6 +46,116 @@ struct SongShareSheet: View {
         .frame(width: 440)
         #endif
     }
+
+    #if os(iOS)
+    // MARK: Phone (2.0)
+
+    /// The cover's colour, as the album pages take it.
+    private var sheetColor: Color {
+        let art = song.coverArt ?? song.albumId
+        guard let art, let image = ArtworkCache.shared.cachedImageAnySize(forCoverArt: art),
+              let cg = image.cgImage else { return Color(white: 0.12) }
+        return Color(uiColor: PageTint.underWhite(PageTint.pageColor(in: cg)))
+    }
+
+    private struct Platform: Identifiable {
+        let id: String
+        let name: String
+        let icon: String
+        let color: Color
+        let link: SongLinkService.PlatformLink?
+    }
+
+    private var platforms: [Platform] {
+        let l = songLinks
+        return [
+            Platform(id: "spotify", name: "Spotify", icon: "play.circle.fill",
+                     color: Color(red: 0.114, green: 0.725, blue: 0.329), link: l?.spotify),
+            Platform(id: "appleMusic", name: "Apple Music", icon: "music.note", color: .pink, link: l?.appleMusic),
+            Platform(id: "youtubeMusic", name: "YouTube", icon: "play.rectangle.fill", color: .red, link: l?.youtubeMusic),
+            Platform(id: "deezer", name: "Deezer", icon: "waveform", color: .purple, link: l?.deezer),
+            Platform(id: "yandex", name: "Yandex", icon: "y.circle.fill", color: .orange, link: l?.yandex),
+        ]
+    }
+
+    private var universal: URL? {
+        if let page = songLinks?.pageUrl { return URL(string: page) }
+        return platforms.compactMap { $0.link }.first { !$0.isSearch }.flatMap { URL(string: $0.url) }
+    }
+
+    private var phoneSheet: some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 12) {
+                CoverArtImage(coverArt: song.coverArt, size: 56, cornerRadius: 6, fallbackCoverArt: song.albumId,
+                              placeholderName: song.title, placeholderKind: .album)
+                VStack(alignment: .leading, spacing: 2) {
+                    MarqueeText(text: song.displayTitle, font: .headline, alignment: .leading)
+                    MarqueeText(text: song.displayArtist?.displayCredit ?? "", font: .subheadline, color: .white.opacity(0.7), alignment: .leading)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(platforms) { platformButton($0) }
+            }
+            Button {
+                shareURL = universal
+            } label: {
+                Text("Share Universal Link")
+                    .font(.headline)
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(.white, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(universal == nil)
+            .opacity(universal == nil ? 0.4 : 1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.top, 26)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .task {
+            songLinks = await SongLinkService.shared.fetchLinks(title: song.title, artist: song.artist ?? "")
+            isLoading = false
+        }
+    }
+
+    /// A tap copies the link (the song itself, or a search on that service when it has no
+    /// exact match): sharing is for sending, not for opening another app. Held, it opens.
+    private func platformButton(_ p: Platform) -> some View {
+        let copied = copiedPlatform == p.id
+        return Button {
+            if let link = p.link { copy(link, of: p) }
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle().fill(.white.opacity(0.16))
+                    Image(systemName: copied ? "checkmark" : p.icon)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(copied ? .white : p.color)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .frame(width: 54, height: 54)
+                .opacity(isLoading ? 0.5 : 1)
+                Text(copied ? String(localized: "Link copied") : p.name)
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(p.link == nil)
+        .opacity(isLoading || p.link != nil ? 1 : 0.35)
+        .contextMenu {
+            if let link = p.link {
+                Button { open(link) } label: { Label("Open", systemImage: "arrow.up.forward.app") }
+            }
+        }
+        .accessibilityLabel(p.name)
+    }
+    #endif
 
     private var links: some View {
         VStack(spacing: 8) {
@@ -153,6 +239,14 @@ struct SongShareSheet: View {
     /// Open a destination, preferring the platform's own URI scheme when it has one.
     /// Falls back to the web URL if that app isn't installed — `openURL`'s completion
     /// reports whether the system could handle it, so no Info.plist query entry is needed.
+#if os(iOS)
+    private func copy(_ link: SongLinkService.PlatformLink, of p: Platform) {
+        UIPasteboard.general.string = link.url
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { copiedPlatform = p.id }
+    }
+    #endif
+
     private func open(_ link: SongLinkService.PlatformLink) {
         if let appURL = link.appURL, let scheme = URL(string: appURL) {
             openURL(scheme) { accepted in

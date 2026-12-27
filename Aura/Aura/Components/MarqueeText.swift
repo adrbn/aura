@@ -50,6 +50,7 @@ struct Marquee<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var layoutDirection
 
     /// Points per second — a reading pace, not a duration. A slightly-too-long title
     /// creeps and a very long one doesn't take a minute; both move at the same speed.
@@ -71,7 +72,13 @@ struct Marquee<Content: View>: View {
     private var overflow: CGFloat { max(0, textWidth - containerWidth) }
     /// A point of slack, so text that "overflows" by a rounding error doesn't animate.
     private var shouldScroll: Bool { overflow > 1 }
-    private var isMoving: Bool { isActive && scenePhase == .active }
+    private var isMoving: Bool {
+        #if DEBUG
+        // An App Store capture (`-shot`) shows every title from its first word.
+        if UserDefaults.standard.string(forKey: "shot") != nil { return false }
+        #endif
+        return isActive && scenePhase == .active
+    }
 
     var body: some View {
         content()
@@ -86,7 +93,10 @@ struct Marquee<Content: View>: View {
                     .offset(x: offset)
                     .id(run)
             }
-            .clipped()
+            .modifier(MarqueeEdges(offset: offset, overflow: shouldScroll ? overflow : 0))
+            // A long line starts at its own first word, whatever the app's language: an
+            // English title in Arabic, or an Arabic one in English, opened on its end.
+            .environment(\.layoutDirection, shouldScroll ? key.writingDirection : layoutDirection)
             // Re-runs when the line, the fit, the available width or visibility changes,
             // cancelling the previous loop — so a song change never stacks two animations.
             .task(id: "\(key)|\(shouldScroll)|\(Int(overflow))|\(isMoving)") { await loop() }
@@ -137,5 +147,45 @@ struct Marquee<Content: View>: View {
             offset = 0
             run &+= 1
         }
+    }
+}
+
+extension String {
+    /// The way the text is written, by its first letter.
+    var writingDirection: LayoutDirection {
+        guard let letter = unicodeScalars.first(where: \.properties.isAlphabetic)?.value else { return .leftToRight }
+        // Hebrew, Arabic and their neighbours, then their presentation forms.
+        return (0x0590...0x08FF).contains(letter) || (0xFB1D...0xFDFF).contains(letter)
+            || (0xFE70...0xFEFF).contains(letter) ? .rightToLeft : .leftToRight
+    }
+}
+
+/// Clips the line to its place, fading whichever end still hides some of it. A line at rest
+/// on its first word keeps a sharp start; the far end is sharp once the last word is in.
+private struct MarqueeEdges: ViewModifier, Animatable {
+    var offset: CGFloat
+    let overflow: CGFloat
+
+    var animatableData: CGFloat {
+        get { offset }
+        set { offset = newValue }
+    }
+
+    private static let width: CGFloat = 14
+
+    func body(content: Content) -> some View {
+        content.mask {
+            HStack(spacing: 0) {
+                edge(hidden: -offset, from: .leading, to: .trailing)
+                Rectangle()
+                edge(hidden: overflow + offset, from: .trailing, to: .leading)
+            }
+        }
+    }
+
+    private func edge(hidden: CGFloat, from start: UnitPoint, to end: UnitPoint) -> some View {
+        LinearGradient(colors: [.black.opacity(1 - min(1, max(0, hidden / Self.width))), .black],
+                       startPoint: start, endPoint: end)
+            .frame(width: Self.width)
     }
 }

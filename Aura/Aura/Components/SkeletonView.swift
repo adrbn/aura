@@ -3,31 +3,41 @@ import SwiftUI
 // MARK: - Skeleton Pulse + Shimmer
 
 struct ShimmerModifier: ViewModifier {
-    @State private var phase: CGFloat = -0.5
-    @State private var pulse: CGFloat = 0.4
-
+    /// One clock and one band for every placeholder on screen: started each on its own
+    /// appearance, and measured across each one's own width, the rows pulsed out of step
+    /// and swept at different speeds, some seeming to run backwards.
     func body(content: Content) -> some View {
-        content
-            .opacity(pulse)
-            .overlay(
-                // `.primary` (not white): the skeleton shapes are filled with systemGray5/6,
-                // which is near-white in light mode — a white sheen would be invisible there.
-                // .primary sweeps dark-on-pale in light, white-on-dark in dark.
-                LinearGradient(
-                    colors: [.clear, Color.primary.opacity(0.2), .clear],
-                    startPoint: .init(x: phase - 0.3, y: 0.5),
-                    endPoint: .init(x: phase + 0.3, y: 0.5)
+        // Thirty frames a second: a two-second sweep looks the same, and each placeholder
+        // redraws on this clock, so the screen's full rate cost power for nothing.
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            content
+                .opacity(0.7 + 0.3 * sin(t * .pi))
+                .overlay(
+                    GeometryReader { geo in
+                        let frame = geo.frame(in: .global)
+                        let screen = Self.screenWidth
+                        // The band's centre crosses the whole screen, left to right, every 2 s.
+                        let centre = (t.truncatingRemainder(dividingBy: 2) / 2) * screen * 1.6 - screen * 0.3
+                        let width = max(frame.width, 1)
+                        let c = (centre - frame.minX) / width, half = screen * 0.3 / width
+                        // `.primary` (not white): the skeleton shapes are filled with systemGray5/6,
+                        // near-white in light mode, where a white sheen would be invisible.
+                        LinearGradient(colors: [.clear, Color.primary.opacity(0.2), .clear],
+                                       startPoint: .init(x: c - half, y: 0.5),
+                                       endPoint: .init(x: c + half, y: 0.5))
+                    }
+                    .blendMode(BlendMode.sourceAtop)
                 )
-                .blendMode(BlendMode.sourceAtop)
-            )
-            .onAppear {
-                withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
-                    pulse = 1.0
-                }
-                withAnimation(.linear(duration: 2.0).repeatForever(autoreverses: false)) {
-                    phase = 1.5
-                }
-            }
+        }
+    }
+
+    private static var screenWidth: CGFloat {
+        #if canImport(UIKit)
+        PlatformScreen.size.width
+        #else
+        1200
+        #endif
     }
 }
 

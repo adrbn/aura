@@ -71,7 +71,7 @@ struct HomeView: View {
     @State private var playlistCount: Int = 0
     @State private var hasLoadedOnce = false
     @State private var lastLoadedAt: Date?
-    @State private var recentSongsShowGrid = false
+    /// A row of songs, the shorter Home; the button turns it into a list.
     @State private var loadError: String?
     /// Measured content width (replaces UIScreen.main.bounds for layout math).
     @State private var layoutWidth: CGFloat = 0
@@ -84,7 +84,7 @@ struct HomeView: View {
     private var homeTitle: String {
         #if DEBUG
         // A screenshot doesn't name the server.
-        if Shot.name != nil { return "Home" }
+        if Shot.name != nil { return String(localized: "Home") }
         #endif
         switch appSettings.homeTitleStyle {
         case .none:
@@ -116,12 +116,14 @@ struct HomeView: View {
                                 Task { await loadData(force: true) }
                             }
                             .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color.appAccent.onFill)
                         }
                         .frame(maxHeight: .infinity)
                     } else {
                         ScrollView {
                             homeContent
                         }
+                        .followsFetchCard()
                         .scrollIndicators(.hidden)
                         .refreshable { await refreshTabContent { await loadData(force: true) } }
                         // Content scrolls UNDER the status bar / island; the inset keeps it
@@ -139,9 +141,17 @@ struct HomeView: View {
             .sheet(item: $addingToPlaylist) { AddToPlaylistView(song: $0) }
             .auraSettledNavigationDestination(for: Album.self) { AlbumDetailView(albumId: $0.id) }
             .auraSettledNavigationDestination(for: Artist.self) { ArtistDetailView(artistId: $0.id, artistName: $0.name, coverArt: $0.coverArt) }
-            .auraSettledNavigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id) }
+            .auraSettledNavigationDestination(for: Playlist.self) { PlaylistDetailView(playlistId: $0.id, seed: $0) }
             .auraSettledNavigationDestination(for: Mix.self) { MixDetailView(mix: $0) }
+            .auraSettledNavigationDestination(for: RadioNavLink.self) { _ in RadioPlaylistView() }
+            .onChange(of: player.pendingNonstopOpen, initial: true) { _, open in
+                guard open else { return }
+                player.pendingNonstopOpen = false
+                if !navPath.isEmpty { navPath = NavigationPath() }
+                navPath.append(RadioNavLink())
+            }
             .opensLinks($navPath)
+            .environment(\.homeAtRoot, navPath.isEmpty)
             .wrappedStory($storyPeriod)
             .auraSettledNavigationDestination(for: HomeRoute.self) { route in
                 switch route {
@@ -150,7 +160,7 @@ struct HomeView: View {
                 case .starredSongs:
                     SongsListView(title: "Favorite Songs", fetchType: .starred)
                 case .recentlyPlayedSongs:
-                    RecentlyPlayedSongsView()
+                    HistoryView()
                 case .recentlyAddedSongs:
                     SongsListView(title: "Recently Added", fetchType: .newestSongs)
                 case .favouriteArtists:
@@ -164,6 +174,15 @@ struct HomeView: View {
                 set: { player.isShowingQueue = $0 }
             )) {
                 QueueView()
+            }
+        }
+        // An unfavourited song or artist leaves its shelf at once, faded out, rather than
+        // staying until Home next reloads.
+        .onReceive(NotificationCenter.default.publisher(for: .unstarred)) { note in
+            guard let id = note.object as? String else { return }
+            withAnimation(Self.shelfMotion) {
+                starredSongs.removeAll { $0.id == id }
+                starredArtists.removeAll { $0.id == id }
             }
         }
         .onChange(of: player.pendingWrappedPeriod) { _, period in
@@ -383,11 +402,13 @@ struct HomeView: View {
                 if !appSettings.offlineMode {
                     madeForYouSection
                         .scrollEnter()
+                        .onChange(of: shelf.map(\.id)) { prefetchMixRows() }
                 }
 
                 ForEach(appSettings.homeSectionOrder) { section in
+                    // Each shelf fades itself: on an empty one the fade left a zero-high view, and
+                    // the stack put its 24 points around it.
                     homeSection(for: section)
-                        .scrollEnter()
                 }
             }
             ListEndSpacer()
@@ -418,8 +439,14 @@ struct HomeView: View {
         return CoverArtists.distinctLeads(mixes)
     }
 
-    /// Nonstop sits on the shelf as a mix, its cover led by an artist you like, but plays
-    /// at a tap instead of opening a page.
+    /// The saved Wrapped of the season Home offers, while its banner isn't put away.
+    private var wrappedPlaylist: Playlist? {
+        guard let season = WrappedAvailability.season(), bannerHiddenSeason != season.title,
+              let id = WrappedCovers.playlistId(for: season) else { return nil }
+        return Playlist(id: id, name: String(localized: "Wrapped \(season.title)"), songCount: nil, duration: nil,
+                        coverArt: nil, owner: nil, created: nil, changed: nil, comment: nil, public: nil)
+    }
+
     private static let nonstopId = "aura.nonstop"
 
     private var madeForYouSection: some View {
@@ -438,23 +465,7 @@ struct HomeView: View {
                 LazyHStack(spacing: 12) {
                     ForEach(shelf) { mix in
                         if mix.id == Self.nonstopId {
-                            Button {
-                                // Already playing: a tap opens it rather than starting over.
-                                if player.isNonstop {
-                                    // Paused, or brought back after a relaunch: it plays on.
-                                    if !player.isPlaying { player.play() }
-                                    player.isShowingNowPlaying = true
-                                } else {
-                                    player.nonstopCoverArtists = mix.coverArtists ?? CoverArtists.ranked(mix.songs)
-                                    Task { await player.startNonstop(liked: mix.songs) }
-                                }
-                            } label: {
-                                EditorialMixCover(mix: mix, size: coverSize, cornerRadius: Self.coverRadius)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(Text("Nonstop"))
-                            .accessibilityValue(player.isNonstop ? Text("Now Playing") : Text(""))
-                            .accessibilityHint(Text("Plays songs you like, songs near them and songs you haven't heard, without end"))
+                            NonstopCard(mix: mix, size: coverSize, cornerRadius: Self.coverRadius)
                         } else {
                         // The cover already prints the mix's name, so no caption beneath it:
                         // the shelf reads as a row of covers, not covers plus their labels.
@@ -465,6 +476,16 @@ struct HomeView: View {
                         .contextMenu { mixMenu(mix) }
                         .accessibilityLabel(Text("\(mix.title), \(mix.subtitle)"))
                         }
+                    }
+                    if let wrapped = wrappedPlaylist {
+                        // The year's Wrapped, once saved: last of the shelf, for as long as
+                        // Wrapped itself is on Home (December and January, unless put away).
+                        NavigationLink(value: wrapped) {
+                            PlaylistCoverView(playlistId: wrapped.id, coverArt: nil,
+                                              size: coverSize, cornerRadius: Self.coverRadius)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(wrapped.name))
                     }
                 }
                 .padding(.horizontal)
@@ -520,21 +541,16 @@ struct HomeView: View {
                         LazyHStack(spacing: 12) {
                             ForEach(Array(player.upNextSongs.prefix(15).enumerated()), id: \.element.id) { index, song in
                                 Button {
-                                    if let idx = player.queue.firstIndex(where: { $0.id == song.id }) {
-                                        player.playSong(song, fromQueue: player.queue, startIndex: idx, source: .queue)
-                                    }
+                                    player.playUpNext(song)
                                 } label: {
                                     VStack(spacing: 6) {
-                                        CoverArtImage(coverArt: song.coverArt, size: coverSize, cornerRadius: Self.coverRadius)
-                                        Text(song.title)
-                                            .font(.caption.weight(.medium))
-                                            .lineLimit(1)
-                                        Text(song.artist ?? String(localized: "Unknown"))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                        CoverArtImage(coverArt: song.coverArt, size: shelfCover, cornerRadius: Self.coverRadius,
+                                                      fallbackCoverArt: song.albumId)
+                                        MarqueeText(text: song.displayTitle, font: .caption.weight(.medium))
+                                        MarqueeText(text: song.displayArtist?.displayCredit ?? String(localized: "Unknown"),
+                                                    font: .caption2, color: .secondary)
                                     }
-                                    .frame(width: coverSize)
+                                    .frame(width: shelfCover)
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
@@ -549,6 +565,7 @@ struct HomeView: View {
                         .padding(.horizontal)
                     }
                 }
+                .scrollEnter()
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                 .animation(Self.shelfMotion, value: player.upNextSongs.prefix(15).map(\.id))
             }
@@ -594,6 +611,7 @@ struct HomeView: View {
                         }.padding(.horizontal)
                     }
                 }
+                .scrollEnter()
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                 .animation(Self.shelfMotion, value: starredSongs.prefix(50).map(\.id))
             }
@@ -616,6 +634,7 @@ struct HomeView: View {
                         }.padding(.horizontal)
                     }
                 }
+                .scrollEnter()
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                 .animation(Self.shelfMotion, value: starredArtists.map(\.id))
             }
@@ -636,7 +655,7 @@ struct HomeView: View {
             HomeShelfScroll {
                 LazyHStack(spacing: 12) {
                     ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
-                        AlbumCardView(album: album, size: coverSize)
+                        AlbumCardView(album: album, size: shelfCover)
                             .transition(.asymmetric(
                                 insertion: .move(edge: .trailing).combined(with: .opacity),
                                 removal: .opacity
@@ -646,6 +665,7 @@ struct HomeView: View {
             }
             .frame(height: albumRowHeight)
         }
+        .scrollEnter()
     }
 
     /// Height for album row: card image + text labels + spacing
@@ -661,6 +681,8 @@ struct HomeView: View {
     /// One square for every cover on Home — mixes, Up Next and the album rows — about two
     /// and a half to a phone's width, so the shelves line up and the next cover peeks in.
     private var coverSize: CGFloat { 150 * Pad.scale }
+    /// Album and Up Next shelves, 15 % under the mixes, so Home's first screen ends cleanly.
+    private var shelfCover: CGFloat { 128 * Pad.scale }
     static let coverRadius: CGFloat = 12
 
     private func sectionHeader(_ title: String) -> some View {
@@ -671,6 +693,11 @@ struct HomeView: View {
         }.padding(.horizontal)
     }
 
+    /// Favourites as their own list orders them by default: the last liked first.
+    static func byLiking(_ songs: [Song]) -> [Song] {
+        songs.sorted { ($0.starred ?? "") > ($1.starred ?? "") }
+    }
+
     private func songCard(_ song: Song, fromQueue queue: [Song]? = nil, index: Int? = nil, source: PlaybackSource? = nil) -> some View {
         Button {
             let q = queue ?? starredSongs
@@ -679,16 +706,22 @@ struct HomeView: View {
             player.playSong(song, fromQueue: q, startIndex: idx, source: playSource)
         } label: {
             HStack(spacing: 12) {
-                CoverArtImage(coverArt: song.coverArt, size: 50 * Pad.scale, cornerRadius: 6)
+                CoverArtImage(coverArt: song.coverArt, size: 50 * Pad.scale, cornerRadius: 6, fallbackCoverArt: song.albumId)
+                    .overlay { PlayingCover(id: song.id) }
+                // One line each, one size on every card: a name too long for the card scrolls
+                // to its end and back, as the mini player's title does, never cut or shrunk.
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                    Text(song.artist ?? String(localized: "Unknown Artist")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    PlayingTitle(song: song)
+                    MarqueeText(text: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"),
+                                font: .caption, color: .secondary, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if song.isStarred {
                     Image(systemName: "heart.fill").font(.caption).foregroundStyle(accentColor)
                 }
             }
-            .frame(width: 220 * Pad.scale, alignment: .leading)
+            // One width for every card, so the covers sit evenly apart.
+            .frame(width: 196 * Pad.scale, alignment: .leading)
             .padding(.trailing, 12)
         }
         .buttonStyle(.plain)
@@ -699,54 +732,20 @@ struct HomeView: View {
 
     private var recentlyPlayedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                NavigationLink(value: HomeRoute.recentlyPlayedSongs) {
-                    sectionHeader("Recently Played")
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        recentSongsShowGrid.toggle()
-                    }
-                } label: {
-                    Image(systemName: recentSongsShowGrid ? "list.bullet" : "square.grid.2x2")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.trailing)
+            NavigationLink(value: HomeRoute.recentlyPlayedSongs) {
+                sectionHeader("Recently Played")
             }
+            .buttonStyle(.plain)
 
-            if recentSongsShowGrid {
-                HomeShelfScroll {
-                    LazyHStack(spacing: 0) {
-                        ForEach(Array(recentSongs.prefix(30).enumerated()), id: \.element.id) { index, song in
-                            songCard(song, fromQueue: recentSongs, index: index, source: .recentlyPlayed)
-                        }
-                    }.padding(.horizontal)
-                }
-            } else {
-                let songsToShow = Array(recentSongs.prefix(8))
-                let rowHeight = 50 + appSettings.listDensity.verticalPadding * 2 + 2
-                List {
-                    ForEach(Array(songsToShow.enumerated()), id: \.element.id) { index, song in
-                        SongRowView(song: song) {
-                            player.playSong(song, fromQueue: recentSongs, startIndex: index, source: .recentlyPlayed)
-                        }
-                        .listRowInsets(EdgeInsets(
-                            top: appSettings.listDensity.verticalPadding,
-                            leading: 16,
-                            bottom: appSettings.listDensity.verticalPadding,
-                            trailing: 16
-                        ))
+            HomeShelfScroll {
+                LazyHStack(spacing: 0) {
+                    ForEach(Array(recentSongs.prefix(30).enumerated()), id: \.element.id) { index, song in
+                        songCard(song, fromQueue: recentSongs, index: index, source: .recentlyPlayed)
                     }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .scrollDisabled(true)
-                .frame(height: CGFloat(songsToShow.count) * rowHeight)
+                }.padding(.horizontal)
             }
         }
+        .scrollEnter()
         .transition(.opacity.combined(with: .move(edge: .bottom)))
         .animation(Self.shelfMotion, value: recentSongs.prefix(30).map(\.id))
     }
@@ -762,7 +761,7 @@ struct HomeView: View {
         frequentAlbums = cache.frequentAlbums
         newestAlbums = cache.newestAlbums
         randomAlbums = cache.randomAlbums
-        starredSongs = cache.starredSongs
+        starredSongs = Self.byLiking(cache.starredSongs)
         starredArtists = cache.starredArtists
         songCount = cache.songCount
         albumCount = cache.albumCount
@@ -829,8 +828,18 @@ struct HomeView: View {
                 let albumArt = (newestAlbums + frequentAlbums + randomAlbums).compactMap(\.coverArt)
         ArtworkCache.shared.prefetch(coverArtIds: albumArt, pointSize: coverSize)
         ArtworkCache.shared.prefetch(coverArtIds: starredSongs.compactMap(\.coverArt), pointSize: 50)
-        ArtworkCache.shared.prefetch(coverArtIds: starredArtists.compactMap(\.coverArt), pointSize: 44)
+        // At the circles' own size: warmed at 44 pt, a new favourite missed the cache and its
+        // photo landed after its circle.
+        ArtworkCache.shared.prefetch(coverArtIds: starredArtists.compactMap(\.coverArt), pointSize: artistCircle)
         ArtworkCache.shared.prefetch(coverArtIds: recentSongs.compactMap(\.coverArt), pointSize: 50)
+        prefetchMixRows()
+    }
+
+    /// The first rows of every mix on the shelf, so a mix opens with its covers already in
+    /// place instead of filling in under the user's eyes.
+    private func prefetchMixRows() {
+        let rows = shelf.filter { $0.id != Self.nonstopId }.flatMap { $0.songs.prefix(8) }
+        ArtworkCache.shared.prefetch(coverArtIds: rows.compactMap(\.displayCoverArt), pointSize: 50)
     }
 
     private func loadData(force: Bool = false) async {
@@ -847,13 +856,12 @@ struct HomeView: View {
         async let scanStatus = SubsonicClient.shared.getScanStatus(server: server)
         async let albumTotal = SubsonicClient.shared.getAlbumCount(server: server)
         do {
-            let (f, n, rand, s, pl, scan, totalAlbums) = try await (frequent, newest, random, starred, playlists, scanStatus, albumTotal)
+            let (f, n, rand, s, pl, scan) = try await (frequent, newest, random, starred, playlists, scanStatus)
             await MainActor.run {
                 let update = {
                     frequentAlbums = Album.frequentLately(f, count: 25); newestAlbums = n
-                    randomAlbums = rand; starredSongs = s.song ?? []; starredArtists = s.artist ?? []
+                    randomAlbums = rand; starredSongs = Self.byLiking(s.song ?? []); starredArtists = s.artist ?? []
                     songCount = scan.count ?? 0
-                    albumCount = totalAlbums
                     playlistCount = pl.count
                     isLoading = false
                 }
@@ -879,6 +887,11 @@ struct HomeView: View {
                 }
                 ArtworkCache.shared.prefetch(coverArtIds: fetchedRecent.compactMap(\.coverArt), pointSize: 50)
             }
+
+            // Counting the albums takes about eighteen requests in a row the first time, and it is
+            // one number of the line under the title: Home never waits for it.
+            let totalAlbums = (try? await albumTotal) ?? albumCount
+            await MainActor.run { withAnimation(.easeInOut(duration: 0.3)) { albumCount = totalAlbums } }
 
             lastLoadedAt = Date()
 
@@ -940,29 +953,28 @@ struct HomeView: View {
 
     @ViewBuilder
     private func songContextMenu(_ song: Song) -> some View {
-        Button { player.playNext(song) } label: {
-            Label("Play Next", systemImage: "text.insert")
+        ControlGroup {
+            Button { player.playNext(song) } label: {
+                Label("Play Next", systemImage: "text.insert")
+            }
+            Button { player.addToQueue(song) } label: {
+                Label("Add to Queue", systemImage: "text.append")
+            }
         }
-        Button { player.addToQueue(song) } label: {
-            Label("Add to Queue", systemImage: "text.append")
-        }
-        Divider()
-        Button { addingToPlaylist = song } label: {
-            Label("Add to Playlist", systemImage: "text.badge.plus")
-        }
-        Button { toggleStar(song) } label: {
-            Label(song.isStarred ? "Unfavorite" : "Favorite",
-                  systemImage: song.isStarred ? "heart.slash" : "heart")
-        }
+        .controlGroupStyle(.compactMenu)
         if let albumId = song.albumId {
             Button { player.pendingAlbumId = albumId } label: {
                 Label("Go to Album", systemImage: "square.stack")
             }
         }
-        if let artistId = song.artistId {
-            Button { player.pendingArtistId = artistId } label: {
-                Label("Go to Artist", systemImage: "person")
-            }
+        GoToArtistItems(credits: song.artists, artistId: song.artistId)
+        Divider()
+        Button { toggleStar(song) } label: {
+            Label(song.isStarred ? "Unfavorite" : "Favorite",
+                  systemImage: song.isStarred ? "heart.slash" : "heart")
+        }
+        Button { addingToPlaylist = song } label: {
+            Label("Add to Playlist", systemImage: "text.badge.plus")
         }
     }
 
@@ -992,16 +1004,24 @@ extension Notification.Name {
     static let homeTabReselected = Notification.Name("homeTabReselected")
 }
 
+extension EnvironmentValues {
+    /// Whether Home shows its first page: a tap on the tab from a pushed page only goes back.
+    @Entry var homeAtRoot = true
+}
+
 /// A Home shelf: scrolls sideways, and goes back to its first item when the Home tab is
 /// tapped again, as the page itself goes back to the top.
 private struct HomeShelfScroll<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var position = ScrollPosition(edge: .leading)
+    @Environment(\.homeAtRoot) private var atRoot
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) { content }
             .scrollPosition($position)
             .onReceive(NotificationCenter.default.publisher(for: .homeTabReselected)) { _ in
+                // Only from Home's first page: coming back from a mix leaves the shelf where it was.
+                guard atRoot else { return }
                 withAnimation(.smooth) { position.scrollTo(edge: .leading) }
             }
     }
@@ -1082,7 +1102,6 @@ private struct LibraryReadingCard: View {
 private struct WrappedGiftButton: View {
     let period: WrappedPeriod
     let open: () -> Void
-    @Environment(\.appAccentColor) private var accentColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(WrappedAvailability.openedSeasonKey) private var openedSeason = ""
     @State private var breathing = false
@@ -1096,14 +1115,16 @@ private struct WrappedGiftButton: View {
         } label: {
             Image(systemName: "gift.fill")
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(accentColor)
-                .symbolEffect(.wiggle, options: .repeat(.periodic(delay: 2.5)),
+                .foregroundStyle(.primary)
+                // Three wiggles and three breaths, then still: running forever on Home, the
+                // pair kept the screen redrawing for as long as the page was open.
+                .symbolEffect(.wiggle, options: .repeat(.periodic(3, delay: 2.5)),
                               isActive: unopened && !reduceMotion)
                 .frame(width: 44, height: 44)
                 // Until it is opened: a halo of its colour breathing behind it, and a dot.
                 .background {
                     if unopened {
-                        Circle().fill(accentColor.opacity(breathing ? 0.28 : 0.12))
+                        Circle().fill(Color.primary.opacity(breathing ? 0.22 : 0.08))
                             .frame(width: 40, height: 40)
                             .scaleEffect(breathing ? 1.12 : 0.9)
                             .blur(radius: 4)
@@ -1120,7 +1141,7 @@ private struct WrappedGiftButton: View {
         }
         .onAppear {
             guard unopened, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { breathing = true }
+            withAnimation(.easeInOut(duration: 1.4).repeatCount(5, autoreverses: true)) { breathing = true }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Your \(period.title) Wrapped"))
@@ -1133,6 +1154,8 @@ private struct WrappedBanner: View {
     let period: WrappedPeriod
     let open: () -> Void
     let hide: () -> Void
+    /// Its colours hold still after ten seconds, as the page's glow does.
+    @State private var still = false
 
     var body: some View {
         Button(action: open) {
@@ -1153,7 +1176,12 @@ private struct WrappedBanner: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 14)
-            .background { AuraMeshView(left: [0.08, 0.95, 0.62], right: [0.83, 0.55, 0.02]) }
+            .background { AuraMeshView(left: [0.08, 0.95, 0.62], right: [0.83, 0.55, 0.02], paused: still) }
+            .task {
+                still = false
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled { still = true }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .contentShape(RoundedRectangle(cornerRadius: 22))
         }
@@ -1176,4 +1204,33 @@ private struct WrappedBanner: View {
 
 extension WrappedPeriod: Identifiable {
     var id: String { title }
+}
+
+/// Nonstop sits on the Made For You shelf as a mix, its cover led by an artist you like, but
+/// plays at a tap instead of opening a page.
+struct NonstopCard: View {
+    let mix: Mix
+    let size: CGFloat
+    let cornerRadius: CGFloat
+    @Environment(AudioPlayer.self) private var player
+
+    var body: some View {
+        Button {
+            // Already playing: a tap opens it rather than starting over.
+            if player.isNonstop {
+                // Paused, or brought back after a relaunch: it plays on.
+                if !player.isPlaying { player.play() }
+                player.isShowingNowPlaying = true
+            } else {
+                player.nonstopCoverArtists = mix.coverArtists ?? CoverArtists.ranked(mix.songs)
+                Task { await player.startNonstop(liked: mix.songs) }
+            }
+        } label: {
+            EditorialMixCover(mix: mix, size: size, cornerRadius: cornerRadius)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Nonstop"))
+        .accessibilityValue(player.isNonstop ? Text("Now Playing") : Text(""))
+        .accessibilityHint(Text("Plays songs you like, songs near them and songs you haven't heard, without end"))
+    }
 }

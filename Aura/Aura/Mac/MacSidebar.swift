@@ -22,7 +22,7 @@ struct MacSidebar: View {
                 row(item)
             }
             Section("Library") {
-                ForEach([MacSection.songs, .favorites, .recentlyPlayed, .frequentlyPlayed, .random, .playlists, .albums, .artists, .albumArtists, .genres, .folders, .downloads]) { item in
+                ForEach([MacSection.songs, .favorites, .recentlyPlayed, .frequentlyPlayed, .random, .playlists, .albums, .artists, .albumArtists, .genres, .folders, .radioStations, .downloads]) { item in
                     row(item)
                 }
             }
@@ -78,7 +78,11 @@ struct MacSidebar: View {
         // The whole row answers a second click, not just the glyphs of its label.
         .contentShape(Rectangle())
         .tag(item)
-        .simultaneousGesture(TapGesture().onEnded { if section == item { reselect() } })
+        // Let the list handle clicks on rows that aren't selected yet.
+        .simultaneousGesture(
+            TapGesture().onEnded { if section == item { reselect() } },
+            isEnabled: section == item
+        )
     }
 
     /// Where a Mac app keeps the account it is signed into, and the settings that go with
@@ -109,7 +113,7 @@ struct MacSidebar: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("aura")
+                Text(verbatim: "Aura")
                     .auraDisplay(30)
                     .foregroundStyle(.primary)
                 Spacer()

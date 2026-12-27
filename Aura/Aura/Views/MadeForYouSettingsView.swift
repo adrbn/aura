@@ -8,6 +8,7 @@ struct MadeForYouSettingsView: View {
     @AppStorage(MixPreferences.genreMixesKey) private var genreMixes = true
     @AppStorage(MixPreferences.discoverKey) private var discover = true
     @AppStorage(MixPreferences.genresKey) private var genresRaw = ""
+    @AppStorage(MixPreferences.blendGenresKey) private var blendGenres = false
     @AppStorage(MixPreferences.lengthKey) private var length = 50
     @AppStorage(MixPreferences.excludedGenresKey) private var excludedRaw = ""
     @AppStorage(MixPreferences.moodKey(.chill)) private var chill = true
@@ -24,12 +25,10 @@ struct MadeForYouSettingsView: View {
         genresRaw.split(separator: "\n").map(String.init)
     }
 
-    private var excludedGenres: [String] {
-        excludedRaw.split(separator: "\n").map(String.init)
-    }
+    private var leftOut: [MixPreferences.LeftOutGenre] { MixPreferences.leftOut(excludedRaw) }
 
     var body: some View {
-        List {
+        List { SettingsPageTitle("Made For You"); EnterRows {
             Section {
                 Toggle("Time of Day Mix", isOn: $timeOfDay)
                 ForEach(MixGenerator.Mood.allCases, id: \.self) { mood in
@@ -45,6 +44,9 @@ struct MadeForYouSettingsView: View {
 
             if genreMixes {
                 Section {
+                    if pickedGenres.count > 1 {
+                        Toggle("Blend into One Mix", isOn: $blendGenres)
+                    }
                     row(String(localized: "Automatic"), selected: pickedGenres.isEmpty) { genresRaw = "" }
                     ForEach(serverGenres, id: \.value) { genre in
                         row(genre.value, selected: pickedGenres.contains(genre.value)) { toggle(genre.value) }
@@ -57,11 +59,21 @@ struct MadeForYouSettingsView: View {
             }
 
             Section {
-                ForEach(excludedGenres, id: \.self) { genre in
-                    HStack {
-                        Text(genre)
+                ForEach(leftOut) { left in
+                    HStack(spacing: 12) {
+                        Text(left.genre)
                         Spacer()
-                        Button { setExcluded(genre, false) } label: {
+                        Menu {
+                            ForEach(1...12, id: \.self) { month in
+                                Toggle(MixPreferences.monthNames[month - 1], isOn: Binding(
+                                    get: { left.months.contains(month) },
+                                    set: { setMonth(month, of: left, to: $0) }))
+                            }
+                        } label: {
+                            Text(left.when).multilineTextAlignment(.trailing)
+                        }
+                        .menuActionDismissBehavior(.disabled)
+                        Button { setExcluded(left.genre, false) } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
@@ -69,7 +81,7 @@ struct MadeForYouSettingsView: View {
                     }
                 }
                 Menu {
-                    ForEach(allGenres.filter { !excludedGenres.contains($0) }, id: \.self) { genre in
+                    ForEach(allGenres.filter { genre in !leftOut.contains { $0.genre == genre } }, id: \.self) { genre in
                         Button(genre) { setExcluded(genre, true) }
                     }
                 } label: {
@@ -80,7 +92,7 @@ struct MadeForYouSettingsView: View {
             } header: {
                 Text("Left Out of Mixes")
             } footer: {
-                Text("Songs in these genres never play in a mix.")
+                Text("Songs in these genres never play in a mix, except in the months you choose.")
             }
 
             Section {
@@ -108,12 +120,11 @@ struct MadeForYouSettingsView: View {
             } footer: {
                 Text("Mixes are made again every eight hours, and when the time of day changes.")
             }
-        }
+        } }
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
         .auraSettingsRowHeight()
-        .navigationTitle("made for you")
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsPageBar("Made For You")
         .tint(accentColor)
         .task { await loadGenres() }
         .onAppear { signatureOnAppear = MixPreferences.signature }
@@ -151,8 +162,15 @@ struct MadeForYouSettingsView: View {
     }
 
     private func setExcluded(_ genre: String, _ excluded: Bool) {
-        let kept = excludedGenres.filter { $0 != genre }
-        excludedRaw = (excluded ? kept + [genre] : kept).joined(separator: "\n")
+        let kept = leftOut.filter { $0.genre != genre }
+        excludedRaw = MixPreferences.raw(excluded ? kept + [.init(genre: genre)] : kept)
+    }
+
+    private func setMonth(_ month: Int, of left: MixPreferences.LeftOutGenre, to plays: Bool) {
+        excludedRaw = MixPreferences.raw(leftOut.map {
+            guard $0.genre == left.genre else { return $0 }
+            return .init(genre: $0.genre, months: plays ? $0.months.union([month]) : $0.months.subtracting([month]))
+        })
     }
 
     /// The server's genres, biggest first, so the ones worth a mix are at the top; every

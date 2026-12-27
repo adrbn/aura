@@ -10,11 +10,10 @@ struct AccentColourPicker: View {
     @Binding var accent: AppAccentColor
     @Binding var customRGB: [Double]
 
-    private static let swatch: CGFloat = 26
+    // Eleven colours and the picker share one row: 24 keeps them apart on a 375-point phone.
+    private static let swatch: CGFloat = 24
     /// Below this relative luminance an accent all but vanishes on Aura's near-black.
     private static let darkest = 0.06
-    /// Above it, the white labels on accent buttons stop reading.
-    private static let lightest = 0.75
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -62,7 +61,7 @@ struct AccentColourPicker: View {
                 if selected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(colour.onFill)
                 }
             }
     }
@@ -85,9 +84,6 @@ struct AccentColourPicker: View {
         if luminance < Self.darkest {
             return String(localized: "This colour is hard to see on Aura's dark background.")
         }
-        if luminance > Self.lightest {
-            return String(localized: "White labels are hard to read on this colour.")
-        }
         return nil
     }
 
@@ -95,5 +91,28 @@ struct AccentColourPicker: View {
     static func relativeLuminance(_ rgb: [Double]) -> Double {
         let linear = rgb.map { c in c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
         return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
+}
+
+/// Every switch in the app: tinted with the accent, as before, unless the accent is near
+/// white (Mono, a pale custom colour), where the switch's own white knob disappeared on it.
+struct AccentSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        AccentSwitch(configuration: configuration)
+    }
+}
+
+private struct AccentSwitch: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.appAccentColor) private var accent
+    @Environment(\.self) private var environment
+
+    var body: some View {
+        let tint = accent.resolve(in: environment)
+        if 0.2126 * tint.red + 0.7152 * tint.green + 0.0722 * tint.blue > 0.75 {
+            Toggle(configuration).tint(.gray)
+        } else {
+            Toggle(configuration)
+        }
     }
 }

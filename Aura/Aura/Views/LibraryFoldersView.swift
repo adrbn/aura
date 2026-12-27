@@ -8,6 +8,7 @@ struct LibraryFoldersView: View {
     let player: AudioPlayer
     let accentColor: Color
 
+    @AppStorage(FolderSort.key) private var sort = FolderSort.name
     @State private var state: LoadState = .loading
     @State private var attempt = 0
 
@@ -21,12 +22,18 @@ struct LibraryFoldersView: View {
         Group {
             switch state {
             case .loading:
-                ProgressView()
+                // The rows' shape while they load, as on the other Library lists.
+                List {
+                    ForEach(0..<12, id: \.self) { _ in SkeletonGenreRow() }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollIndicators(.hidden)
             case .loaded(let contents):
                 if contents.folders.isEmpty && contents.songs.isEmpty {
                     ContentUnavailableView(LocalizedStringKey(folder == nil ? "No Folders" : "Empty Folder"), systemImage: "folder")
                 } else {
-                    LibraryFolderList(contents: contents, player: player, accentColor: accentColor)
+                    LibraryFolderList(contents: contents.sorted(by: sort), sort: sort, player: player, title: pageTitle)
                 }
             case .failed(let message):
                 if let message {
@@ -37,17 +44,22 @@ struct LibraryFoldersView: View {
                     } actions: {
                         Button("Retry", action: retry)
                             .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color.appAccent.onFill)
                     }
                 } else {
                     LoadErrorView(retry: retry)
                 }
             }
         }
-        .background(Color.themeBg)
-        .navigationTitle(folder.map { Text(verbatim: $0.name) } ?? Text("Folders"))
-        .navigationBarTitleDisplayMode(.inline)
+        .tabRootCanvas()
+        .listPageBar(pageTitle)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { FolderSortMenu().tint(.primary) }
+        }
         .task(id: attempt) { await load() }
     }
+
+    private var pageTitle: Text { folder.map { Text(verbatim: $0.name) } ?? Text("Folders") }
 
     private func retry() {
         state = .loading
@@ -78,26 +90,45 @@ struct LibraryFoldersView: View {
 
 private struct LibraryFolderList: View {
     let contents: LibraryFolderContents
+    let sort: FolderSort
     let player: AudioPlayer
-    let accentColor: Color
+    let title: Text
+    @State private var query = ""
+    @State private var position = RailPosition()
+
+    /// Letters, or the months the folders came in. None while searching.
+    private var marks: RailMarks {
+        guard query.isEmpty else { return RailMarks() }
+        return RailMarks(sort == .name ? contents.folders.map { AlphabetIndex.key(for: $0.name) }
+                         : RailMarks.dates(contents.folders.map(\.added)), minimum: 25)
+    }
 
     var body: some View {
+        let folders = query.isEmpty ? contents.folders
+            : contents.folders.filter { SongQuery.fold($0.name).contains(SongQuery.fold(query.trimmingCharacters(in: .whitespaces))) }
+        let matches = FindInSongs.matches(contents.songs, query)
+        ScrollViewReader { proxy in
         List {
-            ForEach(contents.folders) { folder in
+            ListPageHeader(title).listHeaderRow()
+            ForEach(Array(folders.enumerated()), id: \.element.id) { row, folder in
                 NavigationLink(value: folder) {
                     Label {
                         Text(verbatim: folder.name).foregroundStyle(.primary)
                     } icon: {
-                        Image(systemName: "folder.fill").foregroundStyle(accentColor)
+                        Image(systemName: "folder.fill").foregroundStyle(.secondary)
                     }
                     .font(BottomChrome.isPad ? .title2 : .body)
                     .padding(.vertical, BottomChrome.isPad ? 10 : 0)
                 }
+                .navigationLinkIndicatorVisibility(.hidden)  // the letter rail runs over that edge
+                .onAppear { position.appeared(row) }
+                .onDisappear { position.disappeared(row) }
                 .scrollEnter()
                 .listRowBackground(Color.clear)
             }
 
-            ForEach(Array(contents.songs.enumerated()), id: \.offset) { index, song in
+            ForEach(matches, id: \.index) { found in
+                let index = found.index, song = found.song
                 SongRowView(song: song) {
                     player.playSong(song, fromQueue: contents.songs, startIndex: index, source: .songs)
                 }
@@ -106,10 +137,17 @@ private struct LibraryFolderList: View {
                                           bottom: AppSettings.shared.listDensity.verticalPadding,
                                           trailing: 16))
             }
+            if !query.isEmpty, folders.isEmpty, matches.isEmpty {
+                FindInSongsEmpty(query: query)
+            }
+            ListEndSpacer()
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
-        .endsAboveBottomChrome()
+        .findInSongs($query, count: contents.folders.count + contents.songs.count)
+        .followsFetchCard()
+        .listRail(marks, position: position) { proxy.scrollTo(contents.folders[$0].id, anchor: .top) }
+        }
     }
 }

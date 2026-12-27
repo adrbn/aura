@@ -105,7 +105,17 @@ final class RadarService {
     }
 
     private init() {
-        radar = ServerManager.shared.currentServer.flatMap { RadarStore.load(for: $0.id) }
+        radar = ServerManager.shared.currentServer.flatMap { RadarStore.load(for: $0.id) }.map(Self.inWindow)
+    }
+
+    /// The stored radar without what has aged past the window: opened after weeks away, the
+    /// page listed October's releases until the day's refresh came back.
+    private static func inWindow(_ radar: Radar) -> Radar {
+        let window = RadarWindow.range()
+        guard radar.releases.contains(where: { !window.contains($0.released) }) else { return radar }
+        return Radar(serverId: radar.serverId, releases: radar.releases.filter { window.contains($0.released) },
+                     fetched: radar.fetched, inLibrary: radar.inLibrary, matched: radar.matched,
+                     lacking: radar.lacking, whole: radar.whole, coverArtists: radar.coverArtists)
     }
 
     /// The radar for the server on screen, or nil while it is someone else's.
@@ -122,7 +132,7 @@ final class RadarService {
         if let refreshTask { await refreshTask.value }
         guard refreshTask == nil, AppSettings.shared.radarEnabled, !AppSettings.shared.offlineMode,
               let server = ServerManager.shared.currentServer else { return }
-        if radar?.serverId != server.id { radar = RadarStore.load(for: server.id) }
+        if radar?.serverId != server.id { radar = RadarStore.load(for: server.id).map(Self.inWindow) }
         let now = Date()
         // A radar from before releases were credited in full is asked again at once.
         let staleCatalogue = radar.map {
@@ -162,13 +172,13 @@ final class RadarService {
                 var pending = due.makeIterator()
                 for _ in 0..<8 {
                     guard let release = pending.next() else { break }
-                    group.addTask { (release.id, await RadarCatalog.tracks(albumId: release.id)) }
+                    group.addTask { (release.id, await RadarCatalog.tracks(of: release)) }
                 }
                 for await (id, tracks) in group {
                     // Deezer out of reach: the release is left out rather than the whole run.
                     if let tracks { trackLists[id] = TrackList(tracks: tracks, fetched: Date()) }
                     if let release = pending.next() {
-                        group.addTask { (release.id, await RadarCatalog.tracks(albumId: release.id)) }
+                        group.addTask { (release.id, await RadarCatalog.tracks(of: release)) }
                     }
                 }
             }
@@ -184,7 +194,7 @@ final class RadarService {
         if let list = trackLists[release.id], Date().timeIntervalSince(list.fetched) < Self.previewAge {
             return list.tracks
         }
-        guard let tracks = await RadarCatalog.tracks(albumId: release.id) else { return nil }
+        guard let tracks = await RadarCatalog.tracks(of: release) else { return nil }
         trackLists[release.id] = TrackList(tracks: tracks, fetched: Date())
         return tracks
     }
@@ -221,6 +231,13 @@ final class RadarService {
             release.title == preview.album && release.artist.libraryId == preview.artistId
         }
         return current?.releases.first(where: isIt) ?? elsewhere.values.first(where: isIt)
+    }
+
+    /// Whether this song is from the radar's releases, and from another than the one named.
+    func lists(_ song: Song, outside release: String) -> Bool {
+        let titles = song.isPreview ? [self.release(of: song)?.title].compactMap { $0 }
+            : current?.releases.filter { current?.inLibrary[$0.id]?.contains { $0.id == song.id } == true }.map(\.title) ?? []
+        return !titles.isEmpty && !titles.contains(release)
     }
 
     /// Releases met outside the radar, in Search, so their previews still know where they're
@@ -318,9 +335,14 @@ final class RadarService {
 
     /// The artist's song of that title on the server, on whatever album.
     private static func song(titled title: String, by artist: String, server: ServerConfig) async -> Song? {
-        guard let hits = try? await SubsonicClient.shared.search3(server: server, query: title, artistCount: 0,
-                                                                  albumCount: 0, songCount: 20) else { return nil }
-        return RadarRules.matching([title], in: hits.song ?? [], by: artist).first
+        // Title and artist together first: a common title ("Forever") has more songs than one
+        // page, and the artist's could sit past it — the fetch card then waited out its limit.
+        for (query, count) in [("\(title) \(SongQuery.primaryArtist(artist))", 20), (title, 100)] {
+            guard let hits = try? await SubsonicClient.shared.search3(server: server, query: query, artistCount: 0,
+                                                                      albumCount: 0, songCount: count) else { continue }
+            if let song = RadarRules.matching([title], in: hits.song ?? [], by: artist).first { return song }
+        }
+        return nil
     }
 
     /// The songs of a release the server has — those found for it, then the rest wherever
@@ -354,9 +376,21 @@ final class RadarService {
         let fetched: Date
         if staleCatalogue {
             let watchlist = await SoulSyncWatchlist.artists()
-            guard let found = await Self.findReleases(server: server, previous: radar?.releases ?? [],
-                                                      unfollowed: unfollowed, watchlist: watchlist)
-            else { return }
+            let previous = radar?.releases ?? []
+            let found = await AppleCatalog.$patient.withValue(true, operation: { [unfollowed] in
+                await Self.findReleases(server: server, previous: previous,
+                                        unfollowed: unfollowed, watchlist: watchlist)
+            })
+            guard let found else {
+                // Deezer out of reach: the old radar stays, but not what has aged out of the
+                // window — a radar that failed for weeks still listed October in December.
+                AppLogger.shared.log("📡 Radar: catalogue refresh failed, keeping the last one", level: .warning)
+                if let radar {
+                    let pruned = Self.inWindow(radar)
+                    if pruned.releases.count != radar.releases.count { RadarStore.save(pruned); self.radar = pruned }
+                }
+                return
+            }
             (releases, fetched) = (found, now)
             watched = watchlist.map(Self.index)
             watchAsked = true
@@ -366,7 +400,8 @@ final class RadarService {
                 watchAsked = true
                 watched = await SoulSyncWatchlist.artists().map(Self.index)
             }
-            (releases, fetched) = (radar?.releases ?? [], radar?.fetched ?? now)
+            (releases, fetched) = ((radar?.releases ?? []).filter { RadarWindow.range().contains($0.released) },
+                                   radar?.fetched ?? now)
         }
         releases = await Self.withCovers(releases)
         // Once a day everything is checked again; in between, only what was still missing,
@@ -411,6 +446,7 @@ final class RadarService {
         var releases: [RadarRelease] = []
         var seen = Set<Int>()
         var answered = 0
+        if await DeezerWatch.shared.isGone() { await AppleCatalog.prepare(artists: artists.map { $0.0.name }) }
         for (artist, deezerId) in artists {
             guard let albums = await discography(of: artist, deezerId: deezerId) else {
                 for release in previous where release.artist.id == artist.id && window.contains(release.released)
@@ -422,9 +458,15 @@ final class RadarService {
             answered += 1
             // A collaboration lists under each of its artists; the more-played one keeps it.
             for album in RadarRules.fresh(albums, in: window) where seen.insert(album.id).inserted {
-                releases.append(RadarRelease(id: String(album.id), title: album.title, artist: artist,
-                                             released: album.release_date ?? "", type: album.record_type ?? "album",
-                                             cover: album.cover_medium, link: album.link))
+                let found = RadarRelease(id: String(album.id), title: album.title, artist: artist,
+                                         released: album.release_date ?? "", type: album.record_type ?? "album",
+                                         cover: album.cover_medium, link: album.link)
+                // Met in the other catalogue before: one release, kept as it was, hidden or not.
+                let met = previous.first {
+                    $0.artist.id == artist.id && AppleCatalog.isApple($0.id) != AppleCatalog.isApple(found.id)
+                        && RadarRules.sameTitle($0.title, found.title)
+                }
+                releases.append(met ?? found)
             }
         }
         // Deezer down or out of reach: an empty radar would say "nothing new" for a day.
@@ -499,7 +541,7 @@ final class RadarService {
         Task {
             var deezerId = Self.deezerId(of: artist)
             if deezerId == nil, case .found(let id) = await RadarCatalog.artistId(for: artist.name) { deezerId = id }
-            guard let deezerId else { return }
+            guard let deezerId, !AppleCatalog.isApple(deezerId) else { return }
             await SoulSyncWatchlist.add([(deezerId, artist.name)])
         }
     }
@@ -569,7 +611,10 @@ final class RadarService {
 
     /// Nil when Deezer couldn't be asked; empty when it doesn't know the artist.
     private static func discography(of artist: ArtistRef, deezerId: String?) async -> [DeezerAlbum]? {
-        if let deezerId { return await RadarCatalog.albums(artistId: deezerId) }
+        if let deezerId {
+            let albums = await RadarCatalog.albums(artistId: deezerId)
+            guard albums == nil, await DeezerWatch.shared.isGone() else { return albums }
+        }
         switch await RadarCatalog.artistId(for: artist.name) {
         case .found(let id): return await RadarCatalog.albums(artistId: id)
         case .none: return []

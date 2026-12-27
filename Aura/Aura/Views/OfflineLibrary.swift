@@ -32,7 +32,12 @@ final class OfflineLibrary {
     }
 
     var albums: [OfflineAlbum] { OfflineAlbum.group(songs) }
-    var artists: [OfflineArtist] { OfflineArtist.group(songs) }
+    var artists: [OfflineArtist] { OfflineArtist.group(songs, portraits: portraits) }
+    /// Every artist's own photo id, from the saved library.
+    var portraits: [String: String] {
+        Dictionary((LibraryIndex.shared.artists ?? []).compactMap { artist in artist.coverArt.map { (artist.id, $0) } },
+                   uniquingKeysWith: { a, _ in a })
+    }
     var favourites: [Song] { songs.filter { $0.starred != nil } }
 
     /// Albums in the order their songs arrived, newest first.
@@ -46,19 +51,49 @@ final class OfflineLibrary {
         }
     }
 
+    /// How often each song here was played, and when last, from this iPhone's own log.
+    var plays: [String: (count: Int, last: Date)] {
+        PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString)
+            .reduce(into: [:]) { out, play in
+                let known = out[play.songId]
+                out[play.songId] = ((known?.count ?? 0) + 1, max(known?.last ?? .distantPast, play.playedAt))
+            }
+    }
+
     var genres: [(name: String, songs: [Song])] {
-        Dictionary(grouping: songs.filter { !($0.genre ?? "").isEmpty }, by: { $0.genre! })
-            .map { (name: $0.key, songs: $0.value) }
+        Dictionary(grouping: songs.flatMap { song in song.genreNames.map { (name: $0, song: song) } }, by: \.name)
+            .map { (name: $0.key, songs: $0.value.map(\.song)) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// Snapshotted playlists with at least one song here, reduced to those songs.
     var playlists: [(snapshot: OfflinePlaylistSnapshot, available: [Song])] {
         let here = Set(songs.map(\.id))
-        return OfflinePlaylistsStore.shared.playlists.compactMap { snapshot in
+        let plays = PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString)
+        return Self.byLastPlay(OfflinePlaylistsStore.shared.playlists, plays: plays).compactMap { snapshot in
             let available = snapshot.songs.filter { here.contains($0.id) }
             return available.isEmpty ? nil : (snapshot, available)
         }
+    }
+
+    /// The playlist played last comes first, as online; those never played here follow, the
+    /// last edited first. They came in the server's order, A to Z.
+    nonisolated static func byLastPlay(_ playlists: [OfflinePlaylistSnapshot], plays: [PlayHistory.PlayRecord]) -> [OfflinePlaylistSnapshot] {
+        var last: [String: Date] = [:]
+        // The log runs oldest to newest: the last one written wins.
+        for play in plays { if case .playlist(let id, _) = play.source { last[id] = play.playedAt } }
+        return playlists.sorted {
+            let (a, b) = (last[$0.id] ?? .distantPast, last[$1.id] ?? .distantPast)
+            return a == b ? ($0.changed ?? "") > ($1.changed ?? "") : a > b
+        }
+    }
+
+    /// Nonstop, from the songs here: the liked ones lead it. Nil with nothing to play.
+    var nonstop: Mix? {
+        let songs = songs
+        let liked = songs.filter(\.isStarred)
+        return songs.isEmpty ? nil : Mix(id: "aura.nonstop", title: AudioPlayer.nonstopName, subtitle: "",
+                                         songs: liked.isEmpty ? songs : liked)
     }
 
     /// Made For You, as far as it can be played here: a mix needs a few of its songs on this
@@ -84,12 +119,30 @@ final class OfflineLibrary {
 
     func songs(of list: OfflineSongList) -> [Song] {
         switch list {
-        case .all: return songsByTitle
+        // The downloads, newest first: the page sorts them from there.
+        case .all: return songs
+        case .imported:
+            return DownloadManager.shared.importedSongs
+                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case .favourites: return favourites
         // Shuffled by the ids' hashes: a new order each launch, a steady one while the
         // page is open (a fresh shuffle per redraw would reorder it under the finger).
         case .random: return songs.sorted { $0.id.hashValue < $1.id.hashValue }
-        case .genre(let name): return songs.filter { $0.genre == name }
+        case .genre(let name): return songs.filter { $0.genreNames.contains(name) }
+        case .history, .frequent:
+            // This iPhone's own play log, reduced to the songs it holds.
+            let here = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let plays = PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString)
+            if list == .history {
+                var seen = Set<String>()
+                return plays.sorted { $0.playedAt > $1.playedAt }.compactMap { play in
+                    guard let song = here[play.songId], seen.insert(play.songId).inserted else { return nil }
+                    return song
+                }
+            }
+            var counts: [String: Int] = [:]
+            for play in plays where here[play.songId] != nil { counts[play.songId, default: 0] += 1 }
+            return counts.sorted { $0.value > $1.value }.prefix(100).compactMap { here[$0.key] }
         }
     }
 }
@@ -98,7 +151,7 @@ final class OfflineLibrary {
 
 /// A song list the Library and Home open offline.
 enum OfflineSongList: Hashable {
-    case all, favourites, random
+    case all, favourites, random, history, frequent, imported
     case genre(String)
 
     var title: String {
@@ -106,13 +159,16 @@ enum OfflineSongList: Hashable {
         case .all: return String(localized: "Songs")
         case .favourites: return String(localized: "Favorite Songs")
         case .random: return String(localized: "Random")
+        case .history: return String(localized: "Listening History")
+        case .frequent: return String(localized: "Frequently Played")
+        case .imported: return String(localized: "On This iPhone")
         case .genre(let name): return name
         }
     }
 
     var source: PlaybackSource {
         switch self {
-        case .all, .random: return .songs
+        case .all, .random, .history, .frequent, .imported: return .songs
         case .favourites: return .favorites
         case .genre(let name): return .genre(name: name)
         }
@@ -129,9 +185,13 @@ enum OfflineRoute: Hashable {
     case mix(String)
     case songs(OfflineSongList)
     case albums
+    /// Home's Recently Downloaded, whole.
+    case recentAlbums
     case artists
     case genres
     case downloads
+    case podcasts
+    case stats
 }
 
 extension View {
@@ -158,17 +218,30 @@ struct OfflineRouteView: View {
                 OfflinePlaylistDetailView(snapshot: item.snapshot, availableSongs: item.available)
             } else { gone }
         case .mix(let id):
-            if let mix = library.mix(id) { OfflineMixDetailView(mix: mix) } else { gone }
+            if let mix = library.mix(id) { MixDetailView(mix: mix) } else { gone }
         case .songs(let list):
-            OfflineSongsPage(list: list)
+            if list == .imported {
+                OfflineSongsPage()
+            } else {
+                // The online page, on the songs held here: same sorts, same rail.
+                SongsListView(Text(verbatim: list.title), fetchType: .offline(list))
+            }
         case .albums:
             OfflineAlbumsPage()
+        case .recentAlbums:
+            OfflineAlbumsPage(recent: true)
         case .artists:
             OfflineArtistsPage()
         case .genres:
             OfflineGenresPage()
         case .downloads:
             DownloadManagerView()
+        case .podcasts:
+            // Subscriptions and downloaded episodes live on the phone.
+            PodcastsView()
+        case .stats:
+            // From this iPhone's own log, which needs no server.
+            WrappedView(statsMode: true)
         }
     }
 
@@ -189,23 +262,30 @@ struct OfflineStatusLine: View {
     @Environment(ServerManager.self) private var serverManager
     @Environment(\.appAccentColor) private var accentColor
     @State private var isRetrying = false
+    @State private var importing = false
 
     private var text: String {
-        if !serverManager.hasNetwork { return String(localized: "Offline · No internet connection") }
+        // No server at all: not a fault to explain, the library is this iPhone's.
+        if !serverManager.hasServer { return String(localized: "Music on this iPhone") }
+        if !serverManager.hasNetwork { return String(localized: "Offline, no internet connection") }
         if !serverManager.isConnected {
-            guard let lastSeen = serverManager.lastSeen else { return String(localized: "Offline · Server unreachable") }
+            guard let lastSeen = serverManager.lastSeen else { return String(localized: "Offline, server unreachable") }
             let seen = lastSeen.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
-            return String(localized: "Server unreachable · seen \(seen)")
+            return String(localized: "Server unreachable, seen \(seen)")
         }
-        return String(localized: "Offline · Server reachable")
+        return String(localized: "Offline, server reachable")
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: serverManager.hasNetwork ? "icloud.slash" : "wifi.slash")
+            Image(systemName: !serverManager.hasServer ? "iphone" : serverManager.hasNetwork ? "icloud.slash" : "wifi.slash")
             Text(text)
             Spacer(minLength: 8)
-            if serverManager.isConnected {
+            if !serverManager.hasServer {
+                #if os(iOS)
+                action("Import from Files") { importing = true }
+                #endif
+            } else if serverManager.isConnected {
                 action("Go Online") { serverManager.goBackOnline() }
             } else if serverManager.hasNetwork {
                 action(isRetrying ? nil : "Retry") {
@@ -221,6 +301,9 @@ struct OfflineStatusLine: View {
         .font(.caption)
         .foregroundStyle(.tertiary)
         .padding(.horizontal, 16)
+        #if os(iOS)
+        .musicFileImporter(isPresented: $importing)
+        #endif
     }
 
     /// A small tinted capsule; a spinner while it runs.

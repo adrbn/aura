@@ -1,0 +1,352 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتصل Aura بخادم الموسيقى الذي تُعدّه على شبكتك المحلية، ويتيح لتطبيق Aura على iPhone لديك التحكم في جهاز Mac هذا."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura es connecta al servidor de música que configures a la teva xarxa local, i permet que Aura al teu iPhone controli aquest Mac."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se připojuje k hudebnímu serveru, který nastavíte v místní síti, a umožňuje Auře na vašem iPhonu ovládat tento Mac."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura opretter forbindelse til den musikserver, du konfigurerer på dit lokale netværk, og lader Aura på din iPhone styre denne Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura verbindet sich mit dem Musikserver, den du in deinem lokalen Netzwerk einrichtest, und lässt Aura auf deinem iPhone diesen Mac steuern."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Aura συνδέεται στον διακομιστή μουσικής που ρυθμίζετε στο τοπικό σας δίκτυο, και επιτρέπει στο Aura στο iPhone σας να ελέγχει αυτό το Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se conecta al servidor de música que configuras en tu red local, y permite que Aura en tu iPhone controle este Mac."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura yhdistää musiikkipalvelimeen, jonka määrität lähiverkossasi, ja antaa iPhonesi Auran ohjata tätä Macia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se connecte au serveur de musique que vous configurez sur votre réseau local, et permet à Aura sur votre iPhone de contrôler ce Mac."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura מתחבר לשרת המוזיקה שהגדרת ברשת המקומית, ומאפשר ל-Aura ב-iPhone שלך לשלוט ב-Mac הזה."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura terhubung ke server musik yang Anda atur di jaringan lokal, dan memungkinkan Aura di iPhone Anda mengontrol Mac ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura si collega al server musicale che configuri sulla tua rete locale, e permette ad Aura sul tuo iPhone di controllare questo Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auraは、ローカルネットワーク上に設定した音楽サーバに接続します。また、iPhoneのAuraからこのMacを操作できるようにします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura는 로컬 네트워크에 설정한 음악 서버에 연결해요. iPhone의 Aura로 이 Mac을 제어할 수도 있어요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kobler til musikkserveren du setter opp på det lokale nettverket ditt, og lar Aura på iPhonen din styre denne Macen."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura maakt verbinding met de muziekserver die je op je lokale netwerk instelt, en laat Aura op je iPhone deze Mac bedienen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura łączy się z serwerem muzyki, który konfigurujesz w sieci lokalnej, i pozwala Aurze na iPhonie sterować tym Makiem."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura se conecta ao servidor de música que você configura na sua rede local, e permite que o Aura no seu iPhone controle este Mac."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura liga-se ao servidor de música que configuras na tua rede local, e permite que o Aura no teu iPhone controle este Mac."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura se conectează la serverul de muzică pe care îl configurezi în rețeaua locală, și permite aplicației Aura de pe iPhone să controleze acest Mac."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura подключается к музыкальному серверу, который вы настроили в локальной сети, и позволяет Aura на вашем iPhone управлять этим Mac."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ansluter till musikservern som du ställer in på ditt lokala nätverk, och låter Aura på din iPhone styra den här Macen."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura เชื่อมต่อกับเซิร์ฟเวอร์เพลงที่คุณตั้งค่าไว้ในเครือข่ายท้องถิ่น และให้ Aura บน iPhone ของคุณควบคุม Mac เครื่องนี้ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura, yerel ağınızda yapılandırdığınız müzik sunucusuna bağlanır. iPhone'unuzdaki Aura'nın bu Mac'i denetlemesine de izin verir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura підключається до музичного сервера, який ви налаштували у локальній мережі, і дозволяє Aura на вашому iPhone керувати цим Mac."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kết nối với máy chủ nhạc mà bạn thiết lập trên mạng cục bộ, và cho phép Aura trên iPhone của bạn điều khiển máy Mac này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 会连接到你在本地网络上设置的音乐服务器，并允许你 iPhone 上的 Aura 控制此 Mac。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 會連接到你在區域網路上設定的音樂伺服器，並允許你 iPhone 上的 Aura 控制這部 Mac。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستمع Aura إلى الأغنية على جهاز Mac هذا، ولا يستمع إليك أبدًا، ليضع الكلمات حيث تُغنّى."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura escolta la cançó en aquest Mac, mai a tu, per col·locar la lletra on es canta."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura poslouchá skladbu na tomto Macu, nikdy vás, aby umístila text tam, kde se zpívá."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lytter til sangen på denne Mac, aldrig til dig, for at placere teksten, hvor den synges."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura hört den Song auf diesem Mac an, niemals dich, um den Liedtext dort zu platzieren, wo er gesungen wird."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το Aura ακούει το τραγούδι σε αυτό το Mac, ποτέ εσάς, για να τοποθετεί τους στίχους εκεί που τραγουδιούνται."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura escucha la canción en este Mac, nunca a ti, para colocar la letra donde se canta."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura kuuntelee kappaleen tällä Macilla, ei koskaan sinua, sijoittaakseen sanat kohtiin, joissa ne lauletaan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura écoute le morceau sur ce Mac, jamais vous, pour placer les paroles là où elles sont chantées."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura מאזין לשיר ב-Mac הזה, ולעולם לא לך, כדי למקם את המילים היכן שהן מושרות."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura mendengarkan lagu di Mac ini, tidak pernah mendengarkan Anda, untuk menempatkan lirik saat dinyanyikan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ascolta il brano su questo Mac, mai te, per mettere il testo dove viene cantato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AuraはこのMacで曲を聴き、歌われている位置に歌詞を配置します。あなたの声を聞くことはありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura는 이 Mac에서 곡을 듣고 가사를 부르는 위치에 맞춰요. 사용자의 목소리는 듣지 않아요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lytter til sangen på denne Macen, aldri til deg, for å plassere teksten der den synges."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura luistert naar het nummer op deze Mac, nooit naar jou, om de songtekst te plaatsen waar die gezongen wordt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura słucha utworu na tym Macu, nigdy Ciebie, aby umieścić tekst tam, gdzie jest śpiewany."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura ouve a música neste Mac, nunca você, para colocar a letra onde ela é cantada."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aura ouve a música neste Mac, nunca a ti, para colocar a letra onde é cantada."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ascultă melodia pe acest Mac, niciodată pe tine, ca să plaseze versurile acolo unde sunt cântate."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura слушает песню на этом Mac, а не вас, чтобы поставить текст туда, где он поётся."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura lyssnar på låten på den här Macen, aldrig på dig, för att placera texten där den sjungs."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura ฟังเพลงบน Mac เครื่องนี้ ไม่ได้ฟังเสียงคุณ เพื่อวางเนื้อเพลงตรงที่ร้อง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura, sözleri söylendikleri yere yerleştirmek için bu Mac'te şarkıyı dinler, sizi asla dinlemez."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura слухає пісню на цьому Mac, а не вас, щоб поставити текст туди, де його співають."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura nghe bài hát trên máy Mac này, không bao giờ nghe bạn, để đặt lời vào đúng chỗ được hát."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 会在此 Mac 上聆听歌曲（绝不会听你说话），以便把歌词放到演唱的位置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura 會在這部 Mac 上聆聽歌曲（絕不會聽你說話），以便將歌詞放在演唱的位置。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

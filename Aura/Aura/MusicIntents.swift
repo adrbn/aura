@@ -170,12 +170,39 @@ struct SiriPreviousTrackIntent: AudioPlaybackIntent {
     }
 }
 
+/// Shuffle and repeat set to a given state, not only flipped: a shortcut that turns
+/// shuffle on must leave it on, whatever it was before (#59). Flipping stays the default,
+/// so shortcuts made before keep doing what they did.
+enum ShuffleChoice: String, AppEnum {
+    case toggle, on, off
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Shuffle"
+    static var caseDisplayRepresentations: [ShuffleChoice: DisplayRepresentation] = [
+        .toggle: "Toggle", .on: "On", .off: "Off"
+    ]
+}
+
+enum RepeatChoice: String, AppEnum {
+    case cycle, off, all, one
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Repeat"
+    static var caseDisplayRepresentations: [RepeatChoice: DisplayRepresentation] = [
+        .cycle: "Toggle", .off: "Off", .all: "All", .one: "One"
+    ]
+}
+
 struct SiriShuffleIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "Shuffle"
     static var description = IntentDescription("Toggles shuffle in Aura.")
     static var openAppWhenRun = false
+    @Parameter(title: "Mode", default: .toggle) var mode: ShuffleChoice
     func perform() async throws -> some IntentResult {
-        await MainActor.run { AudioPlayer.shared.toggleShuffle() }
+        await MainActor.run {
+            let player = AudioPlayer.shared
+            switch mode {
+            case .toggle: player.toggleShuffle()
+            case .on: if !player.isShuffled { player.toggleShuffle() }
+            case .off: if player.isShuffled { player.toggleShuffle() }
+            }
+        }
         return .result()
     }
 }
@@ -184,8 +211,51 @@ struct SiriRepeatIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "Repeat"
     static var description = IntentDescription("Cycles repeat in Aura: off, all, then one.")
     static var openAppWhenRun = false
+    @Parameter(title: "Mode", default: .cycle) var mode: RepeatChoice
     func perform() async throws -> some IntentResult {
-        await MainActor.run { AudioPlayer.shared.cycleRepeat() }
+        await MainActor.run {
+            let player = AudioPlayer.shared
+            let wanted: RepeatMode? = switch mode {
+            case .cycle: nil
+            case .off: .off
+            case .all: .all
+            case .one: .one
+            }
+            guard let wanted else { player.cycleRepeat(); return }
+            // Through the same cycle as the button, so a phone driving another device sends
+            // the same commands. Steps counted first: a remote player's mode only comes
+            // back later, so testing it after each step would overshoot.
+            var steps = 0, mode = player.repeatMode
+            while mode != wanted, steps < 3 { mode = mode.next; steps += 1 }
+            for _ in 0..<steps { player.cycleRepeat() }
+        }
+        return .result()
+    }
+}
+
+/// The sleep timer from a shortcut: a number of minutes, or the end of the song playing
+/// (#59). "Play this playlist, shuffled, and stop in 30 minutes" is one automation.
+struct SleepTimerIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "Sleep Timer"
+    static var description = IntentDescription("Sets a sleep timer in Aura.")
+    static var openAppWhenRun = false
+    @Parameter(title: "Minutes", default: 30, inclusiveRange: (1, 600)) var minutes: Int
+    @Parameter(title: "End of Song", default: false) var endOfSong: Bool
+    func perform() async throws -> some IntentResult {
+        await MainActor.run {
+            if endOfSong { AudioPlayer.shared.startSleepTimerEndOfSong() }
+            else { AudioPlayer.shared.startSleepTimer(minutes: minutes) }
+        }
+        return .result()
+    }
+}
+
+struct CancelSleepTimerIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "Turn Off Sleep Timer"
+    static var description = IntentDescription("Turns off the sleep timer in Aura.")
+    static var openAppWhenRun = false
+    func perform() async throws -> some IntentResult {
+        await MainActor.run { AudioPlayer.shared.cancelSleepTimer() }
         return .result()
     }
 }
@@ -270,19 +340,20 @@ struct AuraAppShortcuts: AppShortcutsProvider {
             shortTitle: "Shuffle",
             systemImageName: "shuffle"
         )
+        // The three parameterised ones. A spoken phrase resolves its parameter only against
+        // the values `suggestedEntities()` supplied beforehand, which is why playlists,
+        // recent albums and the songs played most work this way while the library at large
+        // does not — and why all are still fully usable by name in the Shortcuts app, where
+        // you type it. An app has ten of these: Repeat gave its place to songs, and stays
+        // in the Shortcuts app.
         AppShortcut(
-            intent: SiriRepeatIntent(),
+            intent: PlaySongIntent(),
             phrases: [
-                "Repeat in \(.applicationName)",
-                "Change repeat in \(.applicationName)"
+                "Play \(\.$song) in \(.applicationName)"
             ],
-            shortTitle: "Repeat",
-            systemImageName: "repeat"
+            shortTitle: "Play Song",
+            systemImageName: "music.note"
         )
-        // The two parameterised ones. A spoken phrase resolves its parameter only against
-        // the values `suggestedEntities()` supplied beforehand, which is why playlists and
-        // recent albums work by voice while the library at large does not — and why both
-        // are still fully usable by name in the Shortcuts app, where you type it.
         AppShortcut(
             intent: PlayPlaylistIntent(),
             phrases: [

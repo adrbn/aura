@@ -48,7 +48,7 @@ struct AddToPlaylistView: View {
             .scrollDismissesKeyboard(.interactively)
             .searchable(text: $searchText, prompt: "Search playlists")
             // The page's own colour under the rows, the search field and the bar alike.
-            .background(Color.themeBg)
+            .sheetCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -71,7 +71,7 @@ struct AddToPlaylistView: View {
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationContentInteraction(.scrolls)
-        .presentationBackground(Color.themeBg)
+        .sheetBackground()
     }
 
     // MARK: - Shared actions
@@ -122,25 +122,27 @@ struct AddToPlaylistView: View {
     // MARK: - Shared pieces
 
     private var songHeader: some View {
+        VStack(alignment: .leading, spacing: 14) {
+        SheetTitle("Add to Playlist")
         HStack(spacing: 14) {
             CoverArtImage(coverArt: song.displayCoverArt, size: 60, cornerRadius: 10,
                           fallbackCoverArt: song.albumId,
                           placeholderName: song.title, placeholderKind: .song)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Add to Playlist")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(song.title)
-                    .font(.title3.weight(.bold))
-                    .lineLimit(1)
-                if let artist = song.artist {
-                    Text(artist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                Marquee(key: song.displayTitle, alignment: .leading) {
+                    Text(song.displayTitle)
+                        .font(.title3.weight(.bold))
+                }
+                if let artist = song.displayArtist {
+                    Marquee(key: artist.displayCredit, alignment: .leading) {
+                        Text(artist.displayCredit)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer(minLength: 0)
+        }
         }
         .padding(.top, 8)
     }
@@ -305,7 +307,8 @@ struct AddToPlaylistView: View {
                             player.queue[idx] = current
                         }
                     }
-                    ToastManager.shared.show(String(localized: "Removed from Favorites"), icon: "heart")
+                    // The heart in the sheet says it.
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                 }
             } else {
                 try await SubsonicClient.shared.star(server: server, id: song.id)
@@ -317,7 +320,8 @@ struct AddToPlaylistView: View {
                             player.queue[idx] = current
                         }
                     }
-                    ToastManager.shared.show(String(localized: "Added to Favorites"), icon: "heart.fill")
+                    // The heart in the sheet says it.
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                 }
             }
         } catch {
@@ -376,7 +380,8 @@ struct AddToPlaylistView: View {
             AppLogger.shared.log("Added '\(song.title)' to playlist '\(playlist.name)'")
             await MainActor.run {
                 PlaylistMembershipCache.shared.markSongInPlaylist(songId: song.id, playlistId: playlist.id)
-                ToastManager.shared.show(String(localized: "Added to \(playlist.name)"), icon: "text.badge.plus")
+                // The playlist's row in the sheet says it.
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
         } catch {
             AppLogger.shared.log("Failed to add to playlist: \(error.localizedDescription)")
@@ -390,7 +395,8 @@ struct AddToPlaylistView: View {
             AppLogger.shared.log("Removed '\(song.title)' from playlist '\(playlist.name)'")
             await MainActor.run {
                 PlaylistMembershipCache.shared.unmarkSongFromPlaylist(songId: song.id, playlistId: playlist.id)
-                ToastManager.shared.show(String(localized: "Removed from \(playlist.name)"), icon: "minus.circle")
+                // The playlist's row in the sheet says it.
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
         } catch {
             AppLogger.shared.log("Failed to remove from playlist: \(error.localizedDescription)")

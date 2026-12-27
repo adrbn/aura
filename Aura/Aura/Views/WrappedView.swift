@@ -24,6 +24,9 @@ struct WrappedView: View {
     @State private var addingToPlaylist: Song?
     @State private var habits: ListeningHabits?
     @State private var showStory = false
+    /// The story closed itself on a year with too little in it: the next year that has
+    /// enough opens on its story again, not on the page of details.
+    @State private var closedForThin = false
     /// The same page as Listening Stats: any month or year, all year round, without the story.
     private let statsMode: Bool
     /// Opened as a story over the screen it came from: the page only shows when there is
@@ -113,14 +116,20 @@ struct WrappedView: View {
     private var page: some View {
         ScrollView {
             VStack(spacing: 22) {
+                #if os(iOS)
+                SettingsPageTitle(statsMode ? "Listening Stats" : "Wrapped")
+                    .padding(.bottom, -22)
+                #endif
                 hero
                 content
+                #if os(iOS)
+                // The stack's own 22 points above it make the 90 the page had.
+                ListEndSpacer(height: 68)
+                #endif
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            #if os(iOS)
-            .padding(.bottom, 90 + BottomChrome.shared.cardInset)
-            #else
+            #if !os(iOS)
             .padding(.bottom, 24)
             // A phone's column, centred: stretched across a window the rows read as empty.
             .frame(maxWidth: 760)
@@ -129,20 +138,25 @@ struct WrappedView: View {
             .animation(.easeInOut(duration: 0.25), value: isLoading)
         }
         .scrollIndicators(.hidden)
+        #if os(iOS)
+        .followsFetchCard()
+        #endif
         // Hidden behind the story while it's told: it would give the answers away.
         .opacity(pageHidden ? 0 : 1)
         .animation(.easeInOut(duration: 0.3), value: pageHidden)
-        .background(Color.themeBg)
-        .navigationTitle(statsMode ? "Listening Stats" : "Wrapped")
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .tabRootCanvas()
+        #else
+        .background(Color.themeBg)
         #endif
+        .settingsPageBar(statsMode ? "Listening Stats" : "Wrapped")
         // Source / period filters and Save live in a toolbar menu so the stats sit right
         // under the hero instead of being pushed down by stacked controls.
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { periodMenu }
+            // White like the rest of the page's chrome, not the accent.
+            ToolbarItem(placement: .primaryAction) { periodMenu.tint(.primary) }
             if storyOnly {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismissPage() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismissPage() }.tint(.primary) }
             }
         }
         .task(id: reloadKey) {
@@ -263,7 +277,12 @@ struct WrappedView: View {
         if source == .lastfm, ListenBrainz.isSource {
             habits = nil
             previous = nil
-            if let plays = ListenBrainz.cachedPlays(for: period) { apply(listens: plays) }
+            // The numbers on screen stay put (their covers already found); only the story's
+            // extras come from the listens kept.
+            if let plays = ListenBrainz.cachedPlays(for: period) {
+                let s = apply(listens: plays)
+                if stats == nil { stats = s }
+            }
         } else {
             habits = Self.habits(for: period, source: source)
             previous = source == .device ? Self.previousStats(for: period) : nil
@@ -272,8 +291,8 @@ struct WrappedView: View {
 
     /// The whole Wrapped from ListenBrainz's raw listens, as from this phone's log: the
     /// hours, the days, the minutes and the year before, which its stats don't give.
-    private func apply(listens plays: [PlayHistory.PlayRecord]) {
-        stats = ListeningStats.compute(from: plays, period: period, source: .lastfm)
+    private func apply(listens plays: [PlayHistory.PlayRecord]) -> ListeningStats {
+        let stats = ListeningStats.compute(from: plays, period: period, source: .lastfm)
         let years = LibraryIndex.shared.songs(ids: Array(Set(plays.map(\.songId)))).compactMapValues(\.year)
         habits = ListeningHabits.compute(from: plays, period: period, years: years)
         let earlier: WrappedPeriod = switch period {
@@ -282,6 +301,7 @@ struct WrappedView: View {
         }
         let before = ListeningStats.compute(from: plays, period: earlier, source: .lastfm)
         previous = before.totalPlays >= 30 ? before : nil
+        return stats
     }
 
     private var reloadKey: String { "\(period)-\(source == .lastfm ? "lf" : "dev")" }
@@ -291,9 +311,18 @@ struct WrappedView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading {
-            ProgressView("Loading your \(period.title)…")
-                .frame(maxWidth: .infinity)
-                .padding(.top, 40)
+            // The cards' shape while they load, as the other Library pages show their rows.
+            VStack(spacing: 22) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(Color.primary.opacity(0.08))
+                        .frame(height: 220)
+                }
+            }
+            #if os(iOS)
+            .shimmering()
+            #endif
+            .accessibilityLabel(Text("Loading your \(period.title)…"))
         } else if let errorMessage {
             errorCard(errorMessage)
         } else if tooThin {
@@ -338,14 +367,18 @@ struct WrappedView: View {
         // Nothing to show yet is the only case that earns a spinner.
         if cached == nil { isLoading = true }
         defer { isLoading = false }
+        // What's on screen stays until the new numbers are whole, covers and all: rows
+        // swapping in bare, then their covers, read as the page reloading.
+        let shown = stats
+        var fresh: ListeningStats?
 
         if source == .lastfm {
             do {
                 if ListenBrainz.isSource {
-                    apply(listens: try await ListenBrainz.fetchPlays(for: period))
+                    fresh = apply(listens: try await ListenBrainz.fetchPlays(for: period))
                 } else {
                     let wrapped = try await LastfmService.shared.fetchWrapped(period: period)
-                    stats = ListeningStats.from(lastfm: wrapped, period: period)
+                    fresh = ListeningStats.from(lastfm: wrapped, period: period)
                 }
             } catch LastfmError.proRequired {
                 // Said once, on the page itself (lastfmProCard), instead of a clipped toast.
@@ -372,7 +405,7 @@ struct WrappedView: View {
             }
             // A gap in the scrobbles (2025 on ListenBrainz: one listen) while this device
             // kept the year: the device tells it instead of "not enough".
-            if !statsMode, let s = stats, s.totalPlays < 20 {
+            if !statsMode, let s = fresh ?? stats, s.totalPlays < 20 {
                 let local = ListeningStats.compute(from: PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString), period: period)
                 if local.totalPlays > s.totalPlays, local.totalPlays >= 20 {
                     source = .device
@@ -380,17 +413,27 @@ struct WrappedView: View {
                 }
             }
         } else {
-            stats = ListeningStats.compute(from: PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString), period: period)
+            fresh = ListeningStats.compute(from: PlayHistory.shared.allPlays(serverId: ServerManager.shared.currentServer?.id.uuidString), period: period)
         }
 
         // Ask the server, not just our own memory of what we saved.
         await refreshSaveState()
         // Enrich the shown rows with real server cover art + tap targets (Last.fm serves
         // star placeholders and has no ids; even device rows lack server album/artist ids).
-        if let s = stats { await resolveArtwork(for: s) }
-        // Store the finished article — resolved artwork and all — so the next visit opens
-        // on it rather than on a spinner.
-        if let s = stats { WrappedCache.save(s) }
+        if let f = fresh {
+            let whole = await resolved(f)
+            guard !Task.isCancelled, whole.period == period else { return }
+            let encoder = JSONEncoder()
+            if (try? encoder.encode(whole)) != (try? encoder.encode(shown)) {
+                withAnimation(.easeInOut(duration: 0.45)) { stats = whole }
+                // Said only when numbers already shown changed under the reader's eyes.
+                if shown?.hasData == true {
+                    ToastManager.shared.show(String(localized: "Stats updated"), icon: "arrow.triangle.2.circlepath")
+                }
+            }
+            // Stored whole, so the next visit opens on it rather than on a spinner.
+            WrappedCache.save(whole)
+        }
         if !Task.isCancelled { closeStoryIfEmpty() }
     }
 
@@ -398,15 +441,13 @@ struct WrappedView: View {
 
     /// Resolve the top rows shown in each card to server entities, then merge their ids
     /// and cover art into `stats`. Best-effort and bounded to the visible top 5.
-    private func resolveArtwork(for s: ListeningStats) async {
-        guard let server = ServerManager.shared.currentServer, ServerManager.shared.isConnected else { return }
+    private func resolved(_ s: ListeningStats) async -> ListeningStats {
+        guard let server = ServerManager.shared.currentServer, ServerManager.shared.isConnected else { return s }
         async let songs = resolveSongs(Array(s.topSongs.prefix(5)), server: server)
         async let albums = resolveAlbums(Array(s.topAlbums.prefix(5)), server: server)
         async let artists = resolveArtists(Array(s.topArtists.prefix(5)), server: server)
         let (sMap, alMap, arMap) = await (songs, albums, artists)
-        // Only apply if the user hasn't switched period/source in the meantime.
-        guard stats?.period == s.period, stats?.source == s.source else { return }
-        stats = s.withResolved(songs: sMap, albums: alMap, artists: arMap)
+        return s.withResolved(songs: sMap, albums: alMap, artists: arMap)
     }
 
     private func resolveSongs(_ songs: [ListeningStats.RankedSong], server: ServerConfig) async -> [String: ListeningStats.Resolved] {
@@ -502,11 +543,26 @@ struct WrappedView: View {
         do {
             // Re-saving updates the existing playlist with the same name (no dupes).
             let existing = try await SubsonicClient.shared.getPlaylists(server: server)
-            let existingId = existing.first(where: { $0.name == name })?.id
+            let existingId = existing.first(where: { $0.name == name || $0.name == legacyName(for: stats) })?.id
             let saved = try await SubsonicClient.shared.createPlaylist(server: server, name: name, songIds: ids, playlistId: existingId)
+            // Saved by an earlier version under the old name: renamed to the new one.
+            if let existingId, existing.first(where: { $0.id == existingId })?.name != name {
+                try? await SubsonicClient.shared.updatePlaylist(server: server, id: existingId, name: name)
+            }
             // Remember which playlist this is, so Aura draws it with the retrospective's
             // own cover rather than whatever its first track happens to look like.
-            WrappedCovers.remember(playlistId: existingId ?? saved.id, period: stats.period)
+            let playlistId = existingId ?? saved.id
+            WrappedCovers.remember(playlistId: playlistId, period: stats.period)
+            // The year's top artists lead the cover, and the cover goes to the server too,
+            // so Navidrome's web page and other apps show it rather than a mosaic of albums.
+            let artists = stats.topArtists.prefix(3).map { ArtistRef(id: $0.serverId ?? "", name: $0.name) }
+            WrappedCovers.remember(playlistId: playlistId, artists: artists)
+            Task {
+                let mix = WrappedCovers.coverMix(playlistId: playlistId, period: stats.period, artists: artists)
+                if let jpeg = await EditorialMixCover.jpeg(of: mix) {
+                    await PlaylistCovers.upload(jpeg, playlistId: playlistId, server: server)
+                }
+            }
             markSaved(stats)
             saveState = .saved
             savedPlaylistId = existingId ?? saved.id
@@ -589,12 +645,18 @@ struct WrappedView: View {
             return
         }
         let name = playlistName(for: stats)
-        guard let playlist = playlists.first(where: { $0.name == name }) else { saveState = .notSaved; return }
+        guard let playlist = playlists.first(where: { $0.name == name || $0.name == legacyName(for: stats) }) else { saveState = .notSaved; return }
         savedPlaylistId = playlist.id
         saveState = savedSignatures()[stats.period.title] == signature(for: stats) ? .saved : .outdated
     }
 
     private func playlistName(for stats: ListeningStats) -> String {
+        "Wrapped \(stats.period.title)"
+    }
+
+    /// The name earlier versions saved it under, so that playlist is found and renamed
+    /// rather than doubled.
+    private func legacyName(for stats: ListeningStats) -> String {
         "Wrapped • \(stats.period.title)"
     }
 
@@ -638,7 +700,7 @@ struct WrappedView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(accent, in: RoundedRectangle(cornerRadius: 16))
-                .foregroundStyle(.white)
+                .foregroundStyle(accent.onFill)
         }
         .buttonStyle(.plain)
     }
@@ -782,6 +844,9 @@ struct WrappedView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
+        #if os(iOS)
+        .scrollEnter()
+        #endif
     }
 
     // MARK: - Lists
@@ -797,8 +862,8 @@ struct WrappedView: View {
                             rankBadge(index + 1)
                             WrappedArtwork(coverArt: song.coverArt, imageURL: song.imageURL, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(song.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                                Text(song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                MarqueeText(text: song.title, font: .subheadline.weight(.medium), alignment: .leading)
+                                MarqueeText(text: song.artist.displayCredit, font: .caption, color: .secondary, alignment: .leading)
                             }
                             Spacer()
                             playsLabel(song.plays)
@@ -923,7 +988,7 @@ struct WrappedView: View {
                         // serverCoverArt is the real library image; Last.fm dropped artist art.
                         WrappedArtwork(coverArt: artist.serverCoverArt, imageURL: artist.imageURL, size: 44, circle: true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(artist.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                            MarqueeText(text: artist.name, font: .subheadline.weight(.medium), alignment: .leading)
                             if artist.minutes > 0 {
                                 Text("\(artist.minutes) min").font(.caption).foregroundStyle(.secondary)
                             }
@@ -978,8 +1043,8 @@ struct WrappedView: View {
                         rankBadge(index + 1)
                         WrappedArtwork(coverArt: album.coverArt, imageURL: album.imageURL, size: 44)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(album.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                            Text(album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            MarqueeText(text: album.name, font: .subheadline.weight(.medium), alignment: .leading)
+                            MarqueeText(text: album.artist.displayCredit, font: .caption, color: .secondary, alignment: .leading)
                         }
                         Spacer()
                         playsLabel(album.plays)
@@ -1069,7 +1134,14 @@ struct WrappedView: View {
     /// the story on every change of year.
     private func closeStoryIfEmpty() {
         #if os(iOS)
-        guard showStory, errorMessage != nil || stats?.hasData == false || tooThin else { return }
+        let empty = errorMessage != nil || stats?.hasData == false || tooThin
+        if !showStory, closedForThin, !empty, stats?.period == period {
+            closedForThin = false
+            showStory = true
+            return
+        }
+        guard showStory, empty else { return }
+        closedForThin = true
         showDetails = true
         showStory = false
         #endif
@@ -1085,6 +1157,9 @@ struct WrappedView: View {
         .frame(maxWidth: .infinity)
         .padding(28)
         .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
+        #if os(iOS)
+        .scrollEnter()
+        #endif
         .padding(.top, 8)
     }
 
@@ -1103,6 +1178,9 @@ struct WrappedView: View {
         .frame(maxWidth: .infinity)
         .padding(28)
         .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
+        #if os(iOS)
+        .scrollEnter()
+        #endif
         .padding(.top, 8)
     }
 
@@ -1120,6 +1198,9 @@ struct WrappedView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
+        #if os(iOS)
+        .scrollEnter()
+        #endif
     }
 
     private func errorCard(_ message: String) -> some View {
@@ -1130,6 +1211,7 @@ struct WrappedView: View {
             HStack(spacing: 12) {
                 Button("Retry") { Task { await reload() } }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color.appAccent.onFill)
                 Button("Use Device Data") { source = .device }
                     .buttonStyle(.bordered)
             }
@@ -1137,6 +1219,9 @@ struct WrappedView: View {
         .frame(maxWidth: .infinity)
         .padding(24)
         .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
+        #if os(iOS)
+        .scrollEnter()
+        #endif
         .padding(.top, 8)
     }
 
@@ -1159,6 +1244,9 @@ struct WrappedView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Color.themeSecondaryBg, in: RoundedRectangle(cornerRadius: 18))
+        #if os(iOS)
+        .scrollEnter()
+        #endif
     }
 
     private func rankBadge(_ rank: Int) -> some View {
@@ -1204,11 +1292,7 @@ private struct WrappedArtwork: View {
 
     private var placeholder: some View {
         ZStack {
-            #if os(iOS)
-            Color(.systemGray5)
-            #else
-            Color.secondary.opacity(0.2)
-            #endif
+            Color.primary.opacity(0.08)
             Image(systemName: "music.note").foregroundStyle(.secondary).font(.system(size: size * 0.4))
         }
     }

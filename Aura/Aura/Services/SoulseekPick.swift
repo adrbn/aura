@@ -60,15 +60,24 @@ enum SoulseekPick {
     /// so bracketed extras ("Deluxe", "feat. …") would only narrow it; accents stay as written
     /// in one query and are dropped in the next, since shared files are named either way.
     static func queries(artist: String, title: String) -> [String] {
-        let name = SongQuery.primaryArtist(artist)
         let bare = SongQuery.cleanTitle(title)
             .replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: "", options: .regularExpression)
+        let titleOnly = words(bare)
+        // A soundtrack credited to its own game or film ("Grand Theft Auto VI") would put the
+        // name in twice: the title alone says it.
+        let primary = SongQuery.primaryArtist(artist)
+        let name = Set(words(primary)).isSubset(of: Set(titleOnly)) ? "" : primary
         let asWritten = spaced("\(name) \(bare)")
         let folded = words("\(name) \(bare)").joined(separator: " ")
-        let titleOnly = words(bare)
         var list = [asWritten, folded]
         // A title of a single short word would match half of Soulseek on its own.
         if titleOnly.count >= 2 { list.append(titleOnly.joined(separator: " ")) }
+        // What comes before a colon, last: shared folders often drop the subtitle
+        // ("Grand Theft Auto VI: The Album" is filed as "Grand Theft Auto VI Soundtrack").
+        if let colon = bare.firstIndex(of: ":") {
+            let head = words(String(bare[..<colon]))
+            if head.count >= 2 { list.append(head.joined(separator: " ")) }
+        }
         var seen = Set<String>()
         return list.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
@@ -95,6 +104,9 @@ enum SoulseekPick {
                            in responses: [SlskdSearchResponse]) -> [Candidate] {
         guard !tracks.isEmpty else { return [] }
         let needed = required(of: tracks.count)
+        // A long deluxe is often shared as its standard edition: half of it in one folder is
+        // taken when no folder holds more, and the rest is asked of others afterwards.
+        let floor = tracks.count >= 16 ? (tracks.count + 1) / 2 : needed
         let artistWords = Set(words(SongQuery.primaryArtist(artist)).filter { $0.count >= 2 })
         let context = artistWords.union(words(album))
         var found: [Candidate] = []
@@ -106,7 +118,7 @@ enum SoulseekPick {
                 let path = Set(words(directory)).union(files.flatMap { words(stem(of: $0)) })
                 guard artistWords.isEmpty || !artistWords.isDisjoint(with: path) else { continue }
                 let chosen = assign(tracks, files: files, context: context)
-                guard chosen.count >= needed,
+                guard chosen.count >= floor,
                       let quality = chosen.values.compactMap(Self.quality(of:)).min() else { continue }
                 let bytes = chosen.values.reduce(Int64(0)) { $0 + $1.size }
                 found.append(Candidate(
@@ -118,7 +130,46 @@ enum SoulseekPick {
                                  queueLength: response.queueLength ?? 0, bytes: bytes)))
             }
         }
-        return found.sorted { $0.score > $1.score }
+        let whole = found.filter { $0.files.count >= needed }
+        return (whole.isEmpty ? found : whole).sorted { $0.score > $1.score }
+    }
+
+    /// The most of the release any one folder holds, by the right artist: what to tell the
+    /// reader when no folder holds enough to take.
+    static func mostHeld(of tracks: [Track], artist: String, album: String,
+                         in responses: [SlskdSearchResponse]) -> Int {
+        let artistWords = Set(words(SongQuery.primaryArtist(artist)).filter { $0.count >= 2 })
+        let context = artistWords.union(words(album))
+        var most = 0
+        for response in responses {
+            let open = response.files.filter { $0.isLocked != true }
+            for (directory, files) in Dictionary(grouping: open, by: { Self.directory(of: $0.filename) }) {
+                let path = Set(words(directory)).union(files.flatMap { words(stem(of: $0)) })
+                guard artistWords.isEmpty || !artistWords.isDisjoint(with: path) else { continue }
+                most = max(most, assign(tracks, files: files, context: context).count)
+            }
+        }
+        return most
+    }
+
+    /// Folders by the right artist holding at least one of the tracks, fastest first: what a
+    /// search by one song's title finds, the rest of the album being in the same folder.
+    static func partial(of tracks: [Track], artist: String, album: String,
+                        in responses: [SlskdSearchResponse]) -> [(response: SlskdSearchResponse, directory: String)] {
+        let artistWords = Set(words(SongQuery.primaryArtist(artist)).filter { $0.count >= 2 })
+        let context = artistWords.union(words(album))
+        var found: [(response: SlskdSearchResponse, directory: String)] = []
+        for response in responses.sorted(by: { ($0.hasFreeUploadSlot == true ? 1 : 0, $0.uploadSpeed ?? 0)
+                                               > ($1.hasFreeUploadSlot == true ? 1 : 0, $1.uploadSpeed ?? 0) }) {
+            let open = response.files.filter { $0.isLocked != true }
+            for (directory, files) in Dictionary(grouping: open, by: { Self.directory(of: $0.filename) }) {
+                let path = Set(words(directory)).union(files.flatMap { words(stem(of: $0)) })
+                guard artistWords.isEmpty || !artistWords.isDisjoint(with: path),
+                      !assign(tracks, files: files, context: context).isEmpty else { continue }
+                found.append((response, directory))
+            }
+        }
+        return found
     }
 
     /// Completeness first, then sound, then how soon it arrives: a free slot starts now, and

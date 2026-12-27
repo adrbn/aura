@@ -7,8 +7,12 @@ struct SongRowView: View {
     var tappableArtist: Bool = false
     var showTrackNumber: Bool = false
     var disableSwipeActions: Bool = false
+    /// Short lists: a long title scrolls instead of being cut.
+    var scrollsTitle: Bool = false
     /// A line of the song's lyrics shown under its title, in place of the artist (search).
     var lyricLine: String? = nil
+    /// Off on Favorite Songs, where every row would wear one.
+    var showsHeart = true
     /// Set inside a playlist: the menu then offers to take the song out of it.
     var onRemove: (() -> Void)? = nil
     var onTap: (() -> Void)?
@@ -19,27 +23,52 @@ struct SongRowView: View {
     @State private var showFileInfo = false
     @State private var showAddToPlaylist = false
     @State private var showShareSheet = false
-    @State private var showRadioExistsDialog = false
-    @State private var existingRadioPlaylistId: String?
-    @State private var existingRadioPlaylistName: String = ""
+
+    /// A preview kept to get later, from a store or from Lidarr.
+    @ViewBuilder private var previewWishButton: some View {
+        if Wishlist.shared.contains(song) {
+            Button { Wishlist.shared.remove(song) } label: {
+                Label("Remove from your wishlist", systemImage: "heart.slash")
+            }
+        } else {
+            Button { Wishlist.shared.like(song, keep: true) } label: {
+                Label("Add to your wishlist", systemImage: "heart")
+            }
+        }
+    }
 
     var body: some View {
+        let current = CurrentSongRows.shared.isCurrent(song.id)
+        let hearted = showsHeart && AppSettings.shared.showSongHearts && SongStars.shared.isStarred(song)
         HStack(spacing: 12) {
             if showTrackNumber {
                 Text("\(song.track ?? 0)")
-                    .font(.subheadline).foregroundStyle(.secondary).frame(width: 24)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .opacity(current && !showArt ? 0 : 1)
+                    .overlay { if current, !showArt { PlayingSign().foregroundStyle(accentColor.playing) } }
+                    .frame(width: 24)
+                    // The rule from the column's edge: from the figure's own, 1 and 12 differed.
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
             if showArt {
                 CoverArtImage(coverArt: song.displayCoverArt, size: 50 * Pad.scale, cornerRadius: 6,
                               fallbackCoverArt: song.albumId,
                               placeholderName: song.title, placeholderKind: .song)
+                    .overlay { PlayingCover(id: song.id) }
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(song.title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(player.currentSong?.id == song.id ? accentColor : .primary)
-                        .lineLimit(1)
+                    // A long title scrolls rather than ending in "…": on the playing song, and in
+                    // short lists; a 20 000-song list keeps the cut, scrolling there costs frames.
+                    if current || scrollsTitle {
+                        MarqueeText(text: song.displayTitle, font: .subheadline.weight(.medium),
+                                    color: current ? accentColor.playing : .primary, alignment: .leading)
+                    } else {
+                        Text(song.displayTitle)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                    }
                     if song.isExplicit {
                         Text("E")
                             .font(.system(size: 9, weight: .bold))
@@ -55,14 +84,20 @@ struct SongRowView: View {
                 } else if showArtist {
                     if tappableArtist {
                         TappableArtistText(
-                            artistString: song.artist ?? String(localized: "Unknown Artist"),
+                            artistString: song.displayArtist ?? String(localized: "Unknown Artist"),
                             primaryArtistId: song.artistId,
                             font: .caption,
                             foregroundStyle: AnyShapeStyle(.secondary),
-                            tappableStyle: AnyShapeStyle(.secondary)
+                            tappableStyle: AnyShapeStyle(.secondary),
+                            scrolls: scrollsTitle,
+                            scrollAlignment: .leading,
+                            credits: song.artists
                         )
+                    } else if scrollsTitle {
+                        MarqueeText(text: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"),
+                                    font: .caption, color: .secondary, alignment: .leading)
                     } else {
-                        Text(song.artist ?? String(localized: "Unknown Artist"))
+                        Text(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -70,14 +105,17 @@ struct SongRowView: View {
                 }
             }
             Spacer()
-            SongDownloadBadge(songId: song.id, accentColor: accentColor)
+            if hearted { Image(systemName: "heart.fill").font(.caption2).foregroundStyle(accentColor) }
+            // Where a downloaded song shows it's on the phone: an imported one, listed with the
+            // server's songs, shows the iPhone it lives on instead.
+            if song.isLocal { ImportedMark() } else { SongDownloadBadge(songId: song.id, accentColor: accentColor) }
             Text(song.durationFormatted).font(.caption).foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
         .onTapGesture { onTap?() }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(song.title), \(song.artist ?? String(localized: "Unknown Artist")), \(song.durationFormatted)")
-        .accessibilityValue(downloadAccessibilityValue)
+        .accessibilityLabel("\(song.displayTitle), \(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist")), \(song.durationFormatted)")
+        .accessibilityValue(Text(downloadAccessibilityValue) + (hearted ? Text(verbatim: " ") + Text("Favorites") : Text(verbatim: "")))
         .accessibilityHint("Double tap to play")
         .scrollEnter()
         // A plain List paints its rows `systemBackground`, pure black, below the page's
@@ -85,17 +123,53 @@ struct SongRowView: View {
         .listRowBackground(Color.clear)
         .modifier(SongRowSwipeModifier(song: song, player: player, disabled: disableSwipeActions))
         .contextMenu {
-            Button { player.playNext(song) } label: {
-                Label("Play Next", systemImage: "text.insert")
+            // The same order as Now Playing's menu: the queue row first, then where the song
+            // lives, then what to keep of it, then the rest.
+            ControlGroup {
+                Button { player.playNext(song) } label: {
+                    Label("Play Next", systemImage: "text.insert")
+                }
+                Button { player.addToQueue(song) } label: {
+                    Label("Add to Queue", systemImage: "text.append")
+                }
             }
-            Button { player.addToQueue(song) } label: {
-                Label("Add to Queue", systemImage: "text.append")
+            .controlGroupStyle(.compactMenu)
+            if song.isPreview, !song.isStation, !song.isPodcast {
+                // A preview, from Discover Daily, the radar or a search: sorted from the list,
+                // without playing it first.
+                Divider()
+                #if !APPSTORE_BUILD
+                if ReleaseFetcher.shared.isAvailable {
+                    Button {
+                        ReleaseFetcher.shared.get(preview: song)
+                        Wishlist.shared.like(song, keep: false)
+                    } label: {
+                        Label("Get This Song", systemImage: "arrow.down.circle")
+                    }
+                } else {
+                    previewWishButton
+                }
+                #else
+                previewWishButton
+                #endif
+                WishlistStoreButtons(song: song)
+                Button(role: .destructive) { Wishlist.shared.dislike(song) } label: {
+                    Label("Not for me", systemImage: "hand.thumbsdown")
+                }
             }
             if !song.isPreview {
+                if let albumId = song.albumId {
+                    Button {
+                        player.pendingAlbumId = albumId
+                    } label: {
+                        Label("Go to Album", systemImage: "square.stack")
+                    }
+                }
+                GoToArtistItems(credits: song.artists, artistId: song.artistId)
                 Divider()
                 Button { toggleStar() } label: {
-                    Label(song.isStarred ? "Unfavorite" : "Favorite",
-                          systemImage: song.isStarred ? "heart.slash" : "heart")
+                    Label(SongStars.shared.isStarred(song) ? "Unfavorite" : "Favorite",
+                          systemImage: SongStars.shared.isStarred(song) ? "heart.slash" : "heart")
                 }
                 Button { showAddToPlaylist = true } label: {
                     Label("Add to Playlist", systemImage: "text.badge.plus")
@@ -131,32 +205,24 @@ struct SongRowView: View {
                 }
                 .disabled(isDownloaded || isInFlight)
                 Divider()
+                Button {
+                    startRadioWithCheck()
+                } label: {
+                    Label("Start Radio", systemImage: "antenna.radiowaves.left.and.right")
+                }
                 Button { showShareSheet = true } label: {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 Button { showFileInfo = true } label: {
                     Label("File Info", systemImage: "info.circle")
                 }
-                Button {
-                    startRadioWithCheck()
-                } label: {
-                    Label("Start Radio", systemImage: "antenna.radiowaves.left.and.right")
-                }
-                if let albumId = song.albumId {
-                    Divider()
-                    Button {
-                        player.pendingAlbumId = albumId
-                    } label: {
-                        Label("Go to Album", systemImage: "square.stack")
+                #if os(iOS)
+                if song.isLocal {
+                    Button { SongInfoEdit.shared.song = song } label: {
+                        Label("Edit Info", systemImage: "pencil")
                     }
                 }
-                if let artistId = song.artistId {
-                    Button {
-                        player.pendingArtistId = artistId
-                    } label: {
-                        Label("Go to Artist", systemImage: "person")
-                    }
-                }
+                #endif
                 if let onRemove {
                     Divider()
                     Button(role: .destructive, action: onRemove) {
@@ -164,23 +230,6 @@ struct SongRowView: View {
                     }
                 }
             }
-        }
-        .confirmationDialog("Radio already exists", isPresented: $showRadioExistsDialog) {
-            if let savedId = existingRadioPlaylistId {
-                Button("View Saved Playlist") {
-                    player.pendingPlaylistId = savedId
-                }
-            } else {
-                Button("View Existing Radio") {
-                    player.pendingRadioOpen = true
-                }
-            }
-            Button("Generate New Radio") {
-                player.startRadioFromSong(song)
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("\"\(existingRadioPlaylistName)\" already exists. View it or generate a new one?")
         }
         .sheet(isPresented: $showFileInfo) {
             SongInfoSheet(song: song)
@@ -193,42 +242,9 @@ struct SongRowView: View {
         }
     }
 
+    /// Opens the song's radio at once: one made in the last minutes is reused as it is.
     private func startRadioWithCheck() {
-        let radioName = "Radio: \(song.title)"
-
-        // Check in-memory radio first
-        if player.radioPlaylistName == radioName && !player.radioPlaylistSongs.isEmpty {
-            existingRadioPlaylistId = nil
-            existingRadioPlaylistName = player.radioPlaylistName
-            showRadioExistsDialog = true
-            return
-        }
-
-        // Check server-side saved playlists
-        Task {
-            guard let server = ServerManager.shared.currentServer else {
-                player.startRadioFromSong(song)
-                return
-            }
-            do {
-                let playlists = try await SubsonicClient.shared.getPlaylists(server: server)
-                if let existing = playlists.first(where: { $0.name == radioName }) {
-                    await MainActor.run {
-                        existingRadioPlaylistId = existing.id
-                        existingRadioPlaylistName = existing.name
-                        showRadioExistsDialog = true
-                    }
-                } else {
-                    await MainActor.run {
-                        player.startRadioFromSong(song)
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    player.startRadioFromSong(song)
-                }
-            }
-        }
+        player.startRadioFromSong(song)
     }
 
     private var downloadAccessibilityValue: LocalizedStringKey {
@@ -244,7 +260,7 @@ struct SongRowView: View {
     private func toggleStar() {
         guard let server = ServerManager.shared.currentServer else { return }
         Task {
-            if song.isStarred {
+            if SongStars.shared.isStarred(song) {
                 try? await SubsonicClient.shared.unstar(server: server, id: song.id)
             } else {
                 try? await SubsonicClient.shared.star(server: server, id: song.id)
@@ -270,9 +286,9 @@ private struct SongRowSwipeModifier: ViewModifier {
                     .accessibilityLabel("Play Next")
                     .tint(.blue)
                     Button { toggleStar() } label: {
-                        Image(systemName: song.isStarred ? "heart.slash" : "heart")
+                        Image(systemName: SongStars.shared.isStarred(song) ? "heart.slash" : "heart")
                     }
-                    .accessibilityLabel(song.isStarred ? "Unfavorite" : "Favorite")
+                    .accessibilityLabel(SongStars.shared.isStarred(song) ? "Unfavorite" : "Favorite")
                     .tint(.green)
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -288,7 +304,7 @@ private struct SongRowSwipeModifier: ViewModifier {
     private func toggleStar() {
         guard let server = ServerManager.shared.currentServer else { return }
         Task {
-            if song.isStarred {
+            if SongStars.shared.isStarred(song) {
                 try? await SubsonicClient.shared.unstar(server: server, id: song.id)
             } else {
                 try? await SubsonicClient.shared.star(server: server, id: song.id)
@@ -324,9 +340,10 @@ private struct SongDownloadBadge: View {
         Group {
             switch state {
             case .downloaded:
+                // Grey, as Apple Music marks it: a row of red dots read as alerts.
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.caption2)
-                    .foregroundStyle(accentColor.opacity(0.6))
+                    .foregroundStyle(.secondary)
             case .downloading:
                 SongDownloadRing(songId: songId, accentColor: accentColor, size: ringSize)
             case .waiting:

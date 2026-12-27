@@ -1,7 +1,7 @@
 import SwiftUI
 import NaturalLanguage
 
-enum SongFetchType {
+enum SongFetchType: Hashable {
     case all
     case starred
     case random
@@ -9,6 +9,36 @@ enum SongFetchType {
     case frequentSongs
     /// Songs from the most recently added albums — the list behind Home's "Recently Added".
     case newestSongs
+    case genre(String)
+    /// The same lists without the server, from the songs on this iPhone.
+    case offline(OfflineSongList)
+
+    /// The online list an offline one stands in for: same page, same sorts.
+    var kind: SongFetchType {
+        guard case .offline(let list) = self else { return self }
+        switch list {
+        case .all, .imported: return .all
+        case .favourites: return .starred
+        case .random: return .random
+        case .history: return .recentSongs
+        case .frequent: return .frequentSongs
+        case .genre(let name): return .genre(name)
+        }
+    }
+
+    /// What the list opens in. Favourites: the last liked first, as on Home.
+    var defaultOrder: SongSortOrder {
+        switch kind {
+        case .all, .genre: return .recentlyAdded
+        default: return .none
+        }
+    }
+
+    /// Where the chosen sort is kept: with or without the server, and for every genre.
+    var sortKey: String {
+        if case .genre = kind { return "genre" }
+        return "\(kind)"
+    }
 }
 
 enum SongSortOrder: String, CaseIterable {
@@ -20,6 +50,36 @@ enum SongSortOrder: String, CaseIterable {
     case duration = "Duration"
     case recentlyAdded = "Recently Added"
     case bpm = "BPM"
+
+    /// A playlist's rows in the order picked, each with its place in the playlist: a removal
+    /// goes by that place, not by the row it shows on.
+    static func rows(_ songs: [Song], by order: SongSortOrder, ascending: Bool) -> [(offset: Int, element: Song)] {
+        guard order != .none || !ascending else { return Array(songs.enumerated()) }
+        // A song can be in a playlist twice, so its places are handed out one at a time.
+        var places = Dictionary(grouping: songs.indices) { songs[$0].id }
+        return SongsListView.sorted(songs, order: order, ascending: ascending, streaming: false, starred: false)
+            .map { (ascending ? places[$0.id]!.removeFirst() : places[$0.id]!.removeLast(), $0) }
+    }
+}
+
+/// A cover page's sort, in its menu: the page has no room for the lists' row of chips.
+struct SongSortMenu: View {
+    let songs: [Song]
+    @Binding var order: SongSortOrder
+    @Binding var ascending: Bool
+
+    var body: some View {
+        Picker("Sort By", selection: $order) {
+            // BPM only where the files carry it.
+            ForEach(SongSortOrder.allCases.filter { $0 != .bpm || songs.contains { ($0.bpm ?? 0) > 0 } }, id: \.self) {
+                Text(LocalizedStringKey($0.rawValue)).tag($0)
+            }
+        }
+        Divider()
+        Button { ascending.toggle() } label: {
+            Label(ascending ? "Descending" : "Ascending", systemImage: ascending ? "arrow.down" : "arrow.up")
+        }
+    }
 }
 
 /// Per-fetch-type cache that survives navigation pushes.
@@ -39,8 +99,8 @@ final class SongsCache {
         case .starred: return 30 * 60
         case .recentSongs: return 10 * 60
         case .frequentSongs: return 10 * 60
-        case .random: return 0           // never reuse
-        case .newestSongs: return 10 * 60
+        case .random, .offline: return 0           // never reuse
+        case .newestSongs, .genre: return 10 * 60
         }
     }
 
@@ -52,6 +112,8 @@ final class SongsCache {
         case .frequentSongs: return "frequent"
         case .random: return "random"
         case .newestSongs: return "newest"
+        case .genre(let name): return "genre-\(name)"
+        case .offline(let list): return "offline-\(list)"
         }
     }
 
@@ -84,24 +146,38 @@ final class SongsCache {
 }
 
 struct SongsListView: View {
-    let title: LocalizedStringKey
+    let title: Text
     let fetchType: SongFetchType
+    private var kind: SongFetchType { fetchType.kind }
+    private var isOffline: Bool { fetchType != kind }
 
     @Environment(ServerManager.self) private var serverManager
     @Environment(AudioPlayer.self) private var player
     @Environment(\.appAccentColor) private var accentColor
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// Bumped by each new arrangement of the list, so a row also redraws (and takes the
+    /// new list for its tap) when the list changed under an unchanged song.
+    @State private var generation = 0
+    @State private var heroScroll = CoverHeroScroll()
     @State private var songs: [Song] = [] { didSet { resort() } }
+    /// The sort, search and language the rows on screen were arranged for. A new one builds
+    /// the list afresh: diffed instead, a re-sort of twenty thousand rows moved every one of
+    /// them, and the list froze on each tap of a sort.
+    @State private var listKey = ""
     /// `songs` filtered and sorted, kept rather than recomputed on every render: sorting a
     /// 20k-song library with localized compares on each body pass made scrolling stutter.
     @State private var sortedSongs: [Song] = []
+    @State private var marks = RailMarks()
+    @State private var railPosition = RailPosition()
+    @State private var scroller = HostedRowsScroller()
     @State private var searchText = ""
+    @State private var searchOpen = false
     @State private var isLoading = true
     @State private var loadError: String?
     @State private var loadingProgress: String = ""
     /// Saved per list, so a sort picked on Favourites is still there when you come back.
     @AppStorage private var sortOrder: SongSortOrder
     @AppStorage private var sortAscending: Bool
-    @State private var displayLimit = 44
     /// True while the full library is still paging in, so rows show in arrival order
     /// (no reshuffle on every page); the chosen sort applies once loading completes.
     @State private var isStreaming = false
@@ -110,8 +186,15 @@ struct SongsListView: View {
     /// The languages offered there, most sung first: only those with a handful of songs,
     /// so one stray guess doesn't become a filter of its own.
     @State private var languages: [String] = []
+    @State private var resortTask: Task<Void, Never>?
+    @State private var hasBPM = false
+    @State private var rail = RailJumps()
 
     init(title: LocalizedStringKey, fetchType: SongFetchType) {
+        self.init(Text(title), fetchType: fetchType)
+    }
+
+    init(_ title: Text, fetchType: SongFetchType) {
         self.title = title
         self.fetchType = fetchType
 
@@ -126,42 +209,122 @@ struct SongsListView: View {
             _isLoading = State(initialValue: false)
         }
 
-        let defaultOrder: SongSortOrder
-        switch fetchType {
-        case .random, .recentSongs, .frequentSongs, .newestSongs:
-            defaultOrder = .none
-        case .starred, .all:
-            defaultOrder = .recentlyAdded
-        }
-        _sortOrder = AppStorage(wrappedValue: defaultOrder, "songs_sort_\(fetchType)")
-        _sortAscending = AppStorage(wrappedValue: true, "songs_sort_ascending_\(fetchType)")
+        _sortOrder = AppStorage(wrappedValue: fetchType.defaultOrder, "songs_sort_\(fetchType.sortKey)")
+        _sortAscending = AppStorage(wrappedValue: true, "songs_sort_ascending_\(fetchType.sortKey)")
     }
 
     /// The list from the library held on the phone, for the lists it can answer.
     private static func local(_ type: SongFetchType) -> [Song]? {
         switch type {
-        case .all: LibraryIndex.shared.songs
+        // The songs imported onto this iPhone with the server's: the library is both.
+        case .all: LibraryIndex.shared.songs.map { $0 + DownloadManager.shared.importedSongs }
         case .starred: LibraryIndex.shared.songs?.filter { $0.starred != nil }
+        case .genre(let name): LibraryIndex.shared.songs(genre: name)
+        case .offline(let list): OfflineLibrary.shared.songs(of: list)
         default: nil
         }
     }
 
+    /// Filtering, sorting and the rail's letters, worked out off the main thread: over twenty
+    /// thousand songs, done in place, they held the page frozen for seconds as it opened.
     private func resort() {
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        let codes = SongLanguages.shared.codes
+        let input = (songs: songs, query: searchText.trimmingCharacters(in: .whitespaces),
+                     codes: SongLanguages.shared.codes, language: language, order: sortOrder,
+                     ascending: sortAscending, streaming: isStreaming, starred: kind == .starred)
+        let key = "\(fetchType)|\(songs.count)|\(songs.first?.id ?? "")|\(songs.last?.id ?? "")|\(input.query)|"
+            + "\(input.codes.count)|\(language ?? "")|\(sortOrder)|\(sortAscending)|\(isStreaming)"
+        let arrangement = "\(input.query)|\(language ?? "")|\(sortOrder)|\(sortAscending)"
+        if let kept = Self.arranged[fetchType], kept.key == key {
+            resortTask?.cancel()
+            apply(kept.value)
+            listKey = arrangement
+            return
+        }
+        resortTask?.cancel()
+        resortTask = Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Self.arrange(input.songs, query: input.query, codes: input.codes, language: input.language,
+                             order: input.order, ascending: input.ascending,
+                             streaming: input.streaming, starred: input.starred)
+            }.value
+            guard !Task.isCancelled else { return }
+            if !input.streaming { Self.arranged[fetchType] = (key, result) }
+            apply(result)
+            listKey = arrangement
+        }
+    }
+
+    /// The last arrangement of each list, for this run of the app: reopening Songs shows it
+    /// straight away instead of sorting twenty thousand songs again.
+    @MainActor private static var arranged: [SongFetchType: (key: String, value: Arranged)] = [:]
+
+    private func apply(_ result: Arranged) {
+        generation &+= 1
+        languages = result.languages
+        sortedSongs = result.sorted
+        marks = result.marks
+        hasBPM = result.hasBPM
+    }
+
+    private struct Arranged {
+        var sorted: [Song] = []
+        var languages: [String] = []
+        var marks = RailMarks()
+        var hasBPM = false
+    }
+
+    private nonisolated static func arrange(_ songs: [Song], query: String, codes: [String: String],
+                                            language: String?, order: SongSortOrder, ascending: Bool,
+                                            streaming: Bool, starred: Bool) -> Arranged {
+        var out = Arranged()
         var counts: [String: Int] = [:]
         for song in songs { if let code = codes[song.id], !code.isEmpty { counts[code, default: 0] += 1 } }
-        languages = counts.filter { $0.value >= 5 }.sorted { $0.value > $1.value }.map(\.key)
+        out.languages = counts.filter { $0.value >= 5 }.sorted { $0.value > $1.value }.map(\.key)
         let spoken = language.map { code in songs.filter { codes[$0.id] == code } } ?? songs
         let base = query.isEmpty ? spoken : spoken.filter {
             $0.title.localizedStandardContains(query)
                 || ($0.artist ?? "").localizedStandardContains(query)
                 || ($0.album ?? "").localizedStandardContains(query)
         }
-        sortedSongs = sorted(base)
+        out.sorted = sorted(base, order: order, ascending: ascending, streaming: streaming, starred: starred)
+        out.hasBPM = out.sorted.contains { ($0.bpm ?? 0) > 0 }
+        // The rail: only over a sort it can mark, of a whole, settled list.
+        if !streaming, let marks = railMarks(out.sorted, order: order, starred: starred) { out.marks = RailMarks(marks) }
+        return out
     }
 
-    private func sorted(_ songs: [Song]) -> [Song] {
+    /// Whether the list runs by date: when each song was added, or liked.
+    private nonisolated static func isDated(_ order: SongSortOrder, starred: Bool) -> Bool {
+        order == .recentlyAdded || (order == .none && starred)
+    }
+
+    /// When the song was added, or liked.
+    private nonisolated static func date(of song: Song, order: SongSortOrder) -> String? {
+        order == .none ? song.starred : song.created
+    }
+
+    /// The mark each row files under, nil for an order with none (duration, BPM…).
+    nonisolated static func railMarks(_ songs: [Song], order: SongSortOrder, starred: Bool) -> [String]? {
+        switch order {
+        // The same text the sort used, so each letter's rows are one run.
+        case .title: return songs.map { AlphabetIndex.key(for: $0.sortKey) }
+        case .artist: return songs.map { AlphabetIndex.key(for: $0.artist ?? "") }
+        case .album: return songs.map { AlphabetIndex.key(for: $0.album ?? "") }
+        // Years by decade: a mark per year would crowd the rail past reading.
+        case .year: return songs.map(decade)
+        case _ where isDated(order, starred: starred):
+            return RailMarks.dates(songs.map { date(of: $0, order: order) })
+        default: return nil
+        }
+    }
+
+    private nonisolated static func decade(of song: Song) -> String {
+        guard let year = song.year, year > 0 else { return "#" }
+        return String(year / 10 * 10)
+    }
+
+    nonisolated static func sorted(_ songs: [Song], order sortOrder: SongSortOrder, ascending sortAscending: Bool,
+                                           streaming isStreaming: Bool, starred: Bool) -> [Song] {
         // While the full library is still streaming in, keep arrival (server) order so the
         // visible rows stay put; the chosen sort is applied once loading completes.
         if isStreaming { return songs }
@@ -169,16 +332,16 @@ struct SongsListView: View {
         switch sortOrder {
         case .none:
             // Favourites' own order is when each was liked, newest first.
-            sorted = fetchType == .starred ? songs.sorted { ($0.starred ?? "") > ($1.starred ?? "") } : songs
+            sorted = starred ? songs.sorted { ($0.starred ?? "") > ($1.starred ?? "") } : songs
         case .recentlyAdded:
             // Newest first when ascending, the way this list has always opened.
             sorted = songs.sorted { ($0.created ?? "") > ($1.created ?? "") }
         case .title:
-            sorted = songs.sorted { $0.sortKey.localizedCaseInsensitiveCompare($1.sortKey) == .orderedAscending }
+            sorted = Self.byText(songs) { $0.sortKey }
         case .artist:
-            sorted = songs.sorted { ($0.artist ?? "").localizedCaseInsensitiveCompare($1.artist ?? "") == .orderedAscending }
+            sorted = Self.byText(songs) { $0.artist ?? "" }
         case .album:
-            sorted = songs.sorted { ($0.album ?? "").localizedCaseInsensitiveCompare($1.album ?? "") == .orderedAscending }
+            sorted = Self.byText(songs) { $0.album ?? "" }
         case .year:
             sorted = songs.sorted { ($0.year ?? 0) < ($1.year ?? 0) }
         case .duration:
@@ -191,113 +354,254 @@ struct SongsListView: View {
         return sortAscending ? sorted : sorted.reversed()
     }
 
-    private var displayedSongs: ArraySlice<Song> {
-        sortedSongs.prefix(displayLimit)
+    /// Sorted on keys folded once per song: a localized compare on each of the ~300 000
+    /// comparisons of a twenty-thousand-song library held the list for a second.
+    private nonisolated static func byText(_ songs: [Song], _ text: (Song) -> String) -> [Song] {
+        // Letters first, then everything the rail files under "#" (digits, symbols, other
+        // scripts) in one run at the end, as the Music app does: sorted on the folded text
+        // alone, Cyrillic landed after Z inside Z's section and the rail had no "#" for it.
+        songs.map { song -> (other: Bool, key: String, song: Song) in
+            let value = text(song)
+            return (AlphabetIndex.key(for: value) == "#",
+                    value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil), song)
+        }
+        .sorted { $0.other != $1.other ? !$0.other : $0.key < $1.key }
+        .map(\.song)
     }
 
     private var playbackSource: PlaybackSource {
-        fetchType == .starred ? .favorites : .songs
-    }
-
-    // MARK: - Shuffle
-
-    private var shuffleAllRow: some View {
-        Button {
-            guard !sortedSongs.isEmpty else { return }
-            player.playShuffled(sortedSongs, source: playbackSource)
-        } label: {
-            Label("Shuffle All", systemImage: "shuffle")
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                // Neutral, like every other secondary action in the app. A translucent
-                // wash of the accent behind accent-coloured text reads as a muddy red
-                // block rather than a button — and the same control in Mix detail was
-                // already neutral, so the two disagreed.
-                .background(Color.primary.opacity(0.08))
-                .foregroundStyle(accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        switch kind {
+        case .starred: .favorites
+        case .genre(let name): .genre(name: name)
+        default: .songs
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-    }
-
-    private var songCountRow: some View {
-        Text("\(songs.count) songs")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
     }
 
     // MARK: - Alphabet fast-scroll
 
-    /// The rail indexes the *sort key*, so it's only offered while that key is
-    /// alphabetical — over "Recently Added" or "Duration" the letters would point at
-    /// arbitrary rows. It also stays hidden while the library streams in, since the
-    /// list is still in server arrival order and every jump would be wrong.
-    private var supportsAlphabetIndex: Bool {
-        guard !isStreaming, sortedSongs.count > 50 else { return false }
-        switch sortOrder {
-        case .title, .artist, .album: return true
-        case .none, .year, .duration, .recentlyAdded, .bpm: return false
+    /// The page's head, where the rail's first letter goes back to.
+    private static let topId = "songs-top"
+
+    private func songRow(_ index: Int) -> some View {
+        let song = sortedSongs[index]
+        return SongsListRow(song: song, generation: generation, showsHeart: kind != .starred) {
+            player.playSong(song, fromQueue: sortedSongs, startIndex: index, source: playbackSource)
+        }
+        // Room for the letter rail, so durations don't run under it.
+        .padding(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
+                            leading: 16,
+                            bottom: AppSettings.shared.listDensity.verticalPadding,
+                            trailing: marks.titles.isEmpty ? 16 : [.title, .artist, .album].contains(sortOrder) ? 34 : 42))
+        .withoutScrollEnter()
+    }
+
+    /// What a row drawn by UIKit needs from the page's environment, which it doesn't inherit.
+    private func hosted(_ view: some View) -> some View {
+        view.environment(player).environment(serverManager).environment(\.appAccentColor, accentColor)
+    }
+
+    /// Not under Favourites' cover: the pull stretched the cover, and a refresh there held it
+    /// down for seconds behind a spinner hidden by the island.
+    private func pullRefresh() async {
+        SongsCache.shared.invalidate(fetchType)
+        await refreshTabContent { await loadSongs() }
+    }
+
+    private var rowsList: some View {
+        var refresh: (@MainActor () async -> Void)?
+        if !favouritesHero, !isOffline {
+            let page = self
+            refresh = { await page.pullRefresh() }
+        }
+        return HostedRows(count: sortedSongs.count, version: listKey.hashValue, scroller: scroller,
+                   header: { hosted(listTop) }, row: { hosted(songRow($0)) }, footer: { hosted(listFoot) },
+                   onShow: rowShown, onHide: { railPosition.disappeared($0) },
+                   onRefresh: refresh, edgeToEdge: favouritesHero,
+                   // A cover page gets no safe area of its own: the tab bar's room is added.
+                   footRoom: ListEndSpacer.room() + (favouritesHero ? BottomChrome.shared.tabBottomInset ?? TabChrome.windowSafeBottom : 0),
+                   onScroll: favouritesHero ? { [heroScroll] y in
+                       let stretch = max(0, -y)
+                       let shows = y > CoverHeroKit.nameTop(wide: horizontalSizeClass == .regular, ratio: Self.favouritesRatio) - TabChrome.windowSafeTop - 50
+                       if heroScroll.stretch != stretch { heroScroll.stretch = stretch }
+                       if heroScroll.showsTitle != shows { heroScroll.showsTitle = shows }
+                   } : nil)
+        .ignoresSafeArea(.container, edges: [.top, .bottom])
+        // Favourites is a cover page: on its flat grey, the bar's band doesn't show.
+        .background { if !favouritesHero { Color.clear.tabRootCanvas() } }
+        .overlay(alignment: .trailing) { railOverlay }
+    }
+
+    @ViewBuilder private var railOverlay: some View {
+        if !indexTitles.isEmpty {
+            AlphabetIndexBar(titles: indexTitles, tint: accentColor,
+                             starts: marks.starts, position: railPosition, hiddenRows: 2,
+                             total: sortedSongs.count,
+                             onScrub: { row in jump(toRow: row) },
+                             scrubLabel: scrubLabel) { _ in }
+            .padding(.top, 8)
+            // Clear the floating mini-player so the last letters stay grabbable.
+            .padding(.bottom, 64 + BottomChrome.shared.cardInset)
         }
     }
 
-    private func indexValue(_ song: Song) -> String {
-        switch sortOrder {
-        case .artist: return song.artist ?? ""
-        case .album: return song.album ?? ""
-        default: return song.title
+    /// The exact year, or month and year, the finger has got to.
+    private var scrubLabel: ((Int) -> String)? {
+        let dated = Self.isDated(sortOrder, starred: kind == .starred)
+        guard dated || sortOrder == .year else { return nil }
+        return { row in
+            guard sortedSongs.indices.contains(row) else { return "#" }
+            let song = sortedSongs[row]
+            return dated ? RailMarks.label(String((Self.date(of: song, order: sortOrder) ?? "#").prefix(7)), withYear: true)
+                         : song.year.map { String($0) } ?? "#"
         }
     }
 
-    private var indexTitles: [String] {
-        guard supportsAlphabetIndex else { return [] }
-        let titles = AlphabetIndex.titles(for: sortedSongs.map(indexValue))
-        // Descending sort runs the list Z→A, so the rail has to run that way too or
-        // dragging down would walk the list backwards.
-        return sortAscending ? titles : titles.reversed()
+    private func rowShown(_ index: Int) {
+        railPosition.appeared(index)
+        // The covers of the next rows load before they scroll in.
+        if index % 10 == 0 {
+            let ahead = sortedSongs.dropFirst(index + 1).prefix(20).compactMap(\.displayCoverArt)
+            ArtworkCache.shared.prefetch(coverArtIds: ahead, pointSize: 50)
+        }
     }
 
-    private func jump(to letter: String, proxy: ScrollViewProxy) {
-        guard let target = sortedSongs.firstIndex(where: { AlphabetIndex.key(for: indexValue($0)) == letter })
-        else { return }
+    /// In the list's own order, so a descending list's rail runs Z to A as well.
+    private var indexTitles: [String] { marks.titles }
 
-        guard target >= displayLimit else {
-            proxy.scrollTo(target, anchor: .top)
-            return
+    private func jump(toRow row: Int) {
+        // At most one jump per 60 ms, always to the latest letter: a finger running down the
+        // rail asked for a jump on every letter, each laying out a new screen of rows.
+        rail.pending = row
+        guard rail.task == nil else { return }
+        rail.task = Task { [rail] in
+            while let next = rail.pending {
+                rail.pending = nil
+                // The very top of the rail is the page's head, title and buttons included.
+                if next == 0 { scroller.scrollToTop() } else { scroller.scroll(toRow: next) }
+                try? await Task.sleep(for: .milliseconds(90))
+            }
+            rail.task = nil
         }
-        // The row isn't in the ForEach data yet — widening the window has to be laid
-        // out before the scroll, or scrollTo silently no-ops on an unknown id.
-        displayLimit = target + 44
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(30))
-            proxy.scrollTo(target, anchor: .top)
+    }
+
+    private var favouritesHero: Bool { kind == .starred }
+
+    private var favouritesName: String { String(localized: "Favorite Songs") }
+
+    private static let favouritesRatio = CoverHeroKit.drawingRatio
+
+    private var favouritesCover: some View {
+        CoverHero(page: Color.themeBg, scroll: heroScroll, ratio: Self.favouritesRatio) { side in
+            // Mockup C: the accent lit at the top, deepening down to the page, never to black:
+            // the neutral grey read as a hole.
+            HeroSymbol(symbol: "heart.fill", colour: accentColor, side: side)
+        } titles: {
+            CoverHeroKit.name(favouritesName)
+            Text("\(songs.count) songs")
+                .font(.subheadline).foregroundStyle(.white.opacity(0.75))
+        } buttons: {
+            HStack(spacing: 16) {
+                CoverHeroKit.circle("shuffle") {
+                    guard !sortedSongs.isEmpty else { return }
+                    player.playShuffled(sortedSongs, source: .favorites)
+                }
+                CoverHeroKit.play(page: Color.themeBg) {
+                    guard !sortedSongs.isEmpty else { return }
+                    player.playSong(sortedSongs[0], fromQueue: sortedSongs, startIndex: 0, source: .favorites)
+                }
+                // Add to queue on the right, as the mix and offline album pages have it.
+                CoverHeroKit.circle("text.append") { player.addToQueue(sortedSongs) }
+            }
         }
     }
 
     var body: some View {
+        if favouritesHero {
+            content
+                .modifier(AlbumPageChrome(title: favouritesName,
+                                          page: Color.themeBg, scroll: heroScroll, ratio: Self.favouritesRatio))
+                .navigationBarTitleDisplayMode(.inline)
+                // White bar buttons: in the accent they vanished into the accent cover.
+                .tint(.white)
+        } else {
+            content.listPageBar(title)
+        }
+    }
+
+    /// The 2.0 head of a song list: its name, how many, Shuffle and Play, then the sorts.
+    private var listHeader: some View {
+        ListPageHeader(title,
+                       count: isStreaming || sortedSongs.isEmpty ? nil : String(localized: "\(sortedSongs.count) songs")) {
+            CoverHeroKit.circle("shuffle", tint: .primary) {
+                guard !sortedSongs.isEmpty else { return }
+                player.playShuffled(sortedSongs, source: playbackSource)
+            }
+            CoverHeroKit.play(page: Color.themeBg) {
+                guard !sortedSongs.isEmpty else { return }
+                player.playSong(sortedSongs[0], fromQueue: sortedSongs, startIndex: 0, source: playbackSource)
+            }
+        } chips: {
+            ForEach(orders, id: \.self) { order in
+                ListChip(label: Text(label(for: order)), selected: sortOrder == order, ascending: sortAscending) {
+                    if sortOrder == order { sortAscending.toggle() } else { sortOrder = order }
+                }
+            }
+        }
+    }
+
+    /// The page's head in the Songs list: the chips, or Favourites' cover and buttons.
+    private var listTop: some View {
+        VStack(spacing: 0) {
+            // Shuffle leads the content rather than hiding in the sort menu: on a
+            // 20k-row library it's the most likely reason to open this screen at
+            // all. It scrolls away, and the toolbar twin covers the scrolled-deep
+            // case. Favourites already has its own Play/Shuffle pair below.
+            if kind != .starred {
+                listHeader.listHeaderRow().id(Self.topId)
+            }
+
+            // Favourites open like the redesign's other lists: a cover edge to edge,
+            // the name and the round buttons under it.
+            if favouritesHero {
+                favouritesCover
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    /// Under the last song: the empty search. The mini player's room is the list's `footRoom`.
+    private var listFoot: some View {
+        VStack(spacing: 0) {
+            if sortedSongs.isEmpty, !searchText.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+            // An empty cell would take the system's default height.
+            Color.clear.frame(height: 1)
+        }
+    }
+
+    private var content: some View {
         Group {
-            if isLoading && songs.isEmpty {
+            if sortedSongs.isEmpty && searchText.isEmpty && language == nil && (isLoading || !songs.isEmpty) {
                 List {
-                    if !loadingProgress.isEmpty {
-                        Text(loadingProgress)
-                            .font(.caption)
+                    // The page's own head and what it is doing, so the wait reads as a wait.
+                    if kind != .starred { listHeader.listHeaderRow() }
+                }
+                .overlay {
+                    // Centred on the page: the placeholder rows sat still while the sort ran
+                    // and read as a frozen screen.
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large)
+                        Text(loadingProgress.isEmpty
+                             ? (songs.isEmpty ? String(localized: "Loading songs")
+                                              : String(localized: "Sorting \(songs.count) songs"))
+                             : loadingProgress)
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                    }
-                    ForEach(0..<15, id: \.self) { _ in
-                        SkeletonSongRow()
-                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     }
                 }
                 .listStyle(.plain)
@@ -315,155 +619,37 @@ struct SongsListView: View {
                         Task { await loadSongs() }
                     }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color.appAccent.onFill)
                 }
+            } else if songs.isEmpty, isOffline {
+                ContentUnavailableView(kind == .starred ? "No Favorite Songs Here" : "No Songs Here",
+                    systemImage: "music.note",
+                    description: Text("Download songs while you're online, and they'll be here."))
             } else if songs.isEmpty {
                 ContentUnavailableView("No Songs",
                     systemImage: "music.note",
                     description: Text("No songs found"))
             } else {
-                ScrollViewReader { proxy in
-                List {
-                    // Shuffle leads the content rather than hiding in the sort menu: on a
-                    // 20k-row library it's the most likely reason to open this screen at
-                    // all. It scrolls away, and the toolbar twin covers the scrolled-deep
-                    // case. Favourites already has its own Play/Shuffle pair below.
-                    if fetchType != .starred {
-                        shuffleAllRow
-                        if fetchType == .all, !isStreaming, searchText.isEmpty, language == nil {
-                            songCountRow
-                        }
-                    }
-
-                    // Favorite Songs header with heart cover art
-                    if fetchType == .starred {
-                        VStack(spacing: 12) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 14)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [accentColor, accentColor.opacity(0.7)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 160, height: 160)
-                                Image(systemName: "heart.fill")
-                                    .font(.system(size: 60))
-                                    .foregroundStyle(.white)
-                            }
-                            .allowsHitTesting(false)
-
-                            Text("\(songs.count) songs")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-
-                            // Play / Shuffle buttons
-                            HStack(spacing: 12) {
-                                Button {
-                                    guard !sortedSongs.isEmpty else { return }
-                                    player.playSong(sortedSongs[0], fromQueue: sortedSongs, startIndex: 0, source: .favorites)
-                                } label: {
-                                    Label("Play", systemImage: "play.fill")
-                                        .lineLimit(1).minimumScaleFactor(0.8)
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 10)
-                                        .background(Color.primary.opacity(0.08))
-                                        .foregroundStyle(accentColor)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                }
-
-                                Button {
-                                    guard !sortedSongs.isEmpty else { return }
-                                    player.playShuffled(sortedSongs, source: .favorites)
-                                } label: {
-                                    Label("Shuffle", systemImage: "shuffle")
-                                        .lineLimit(1).minimumScaleFactor(0.8)
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 10)
-                                        .background(Color.primary.opacity(0.08))
-                                        .foregroundStyle(accentColor)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                }
-                            }
-                            // Borderless: two buttons in one List row each keep their own tap,
-                            // instead of the row swallowing it (iOS 26 ignored both).
-                            .buttonStyle(.borderless)
-                            .padding(.horizontal, 20)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets())
-                        // Every other row clears its background; this one never did. At rest
-                        // the default row fill is invisible against the page, but pulling the
-                        // list down exposes it as a grey slab behind the header.
-                        .listRowBackground(Color.clear)
-                    }
-
-                    // Keyed by position, not by song id: a library can legitimately hold two
-                    // rows with the same server id, and duplicate ForEach identities make
-                    // SwiftUI reuse the wrong row (and break scrollTo targeting outright).
-                    ForEach(Array(displayedSongs.enumerated()), id: \.offset) { index, song in
-                        SongRowView(song: song) {
-                            player.playSong(song, fromQueue: sortedSongs, startIndex: index, source: playbackSource)
-                        }
-                        .id(index)
-                        .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
-                                                  leading: 16,
-                                                  bottom: AppSettings.shared.listDensity.verticalPadding,
-                                                  trailing: 16))
-                        .onAppear {
-                            // Load more songs when approaching the end
-                            if index >= displayLimit - 10 && displayLimit < sortedSongs.count {
-                                displayLimit += 44
-                            }
-                        }
-                    }
-
-                    if sortedSongs.isEmpty, !searchText.isEmpty {
-                        ContentUnavailableView.search(text: searchText)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                    }
-
-                    if displayLimit < sortedSongs.count {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
-                        }
-                        .listRowSeparator(.hidden)
-                    }
-
-                    ListEndSpacer(height: 60)
-                        .listRowSeparator(.hidden)
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .background(Color.themeBg)
-                .scrollIndicators(.hidden)
-                .overlay(alignment: .trailing) {
-                    if !indexTitles.isEmpty {
-                        AlphabetIndexBar(titles: indexTitles, tint: accentColor) { letter in
-                            jump(to: letter, proxy: proxy)
-                        }
-                        .padding(.trailing, 2)
-                        // Clear the floating mini-player so the last letters stay grabbable.
-                        .padding(.bottom, 64 + BottomChrome.shared.cardInset)
-                    }
-                }
-                }
+                rowsList
             }
         }
-        .navigationTitle(title)
         .toolbar {
+            if hasSearch {
+                ToolbarItem(placement: .topBarTrailing) {
+                    BarSearchField(text: $searchText, open: $searchOpen, prompt: "Search these songs")
+                    .coverDisc(favouritesHero && !searchOpen)
+                }
+                .coverGlass(favouritesHero && !searchOpen)
+            }
+            // The other lists show their sorts as chips in the page; Favourites' cover
+            // page keeps them here, and Language stays in the menu everywhere.
+            if !searchOpen && kind != .starred && (!languages.isEmpty || language != nil) {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if kind == .starred {
                     Picker("Sort By", selection: $sortOrder) {
                         // BPM only where the files carry it.
-                        ForEach(SongSortOrder.allCases.filter { $0 != .bpm || sortedSongs.contains { ($0.bpm ?? 0) > 0 } },
+                        ForEach(orders,
                                 id: \.self) { order in
                             Text(label(for: order)).tag(order)
                         }
@@ -475,8 +661,9 @@ struct SongsListView: View {
                         Label(sortAscending ? "Descending" : "Ascending",
                               systemImage: sortAscending ? "arrow.down" : "arrow.up")
                     }
+                    }
                     if !languages.isEmpty || language != nil {
-                        Divider()
+                        if kind == .starred { Divider() }
                         Picker("Language", selection: $language) {
                             Text("All Languages").tag(String?.none)
                             ForEach(languages, id: \.self) { code in
@@ -487,18 +674,53 @@ struct SongsListView: View {
                         .pickerStyle(.menu)
                     }
                 } label: {
-                    Image(systemName: "arrow.up.arrow.down")
+                    Image(systemName: kind == .starred ? "arrow.up.arrow.down" : "globe")
                 }
+                .tint(.primary)
             }
-            if fetchType == .starred {
+            }
+            if kind == .starred {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        favoritesDownloadButton
-                        Toggle(isOn: Binding(
-                            get: { DownloadManager.shared.keptPlaylistIds.contains(DownloadManager.favoritesId) },
-                            set: { DownloadManager.shared.setKeepDownloaded(DownloadManager.favoritesId, $0) }
-                        )) {
-                            Label("Keep Downloaded", systemImage: "arrow.down.circle.dotted")
+                        // Sort and language here too: three buttons up top crowded the bar.
+                        Menu {
+                            Picker("Sort By", selection: $sortOrder) {
+                                ForEach(orders,
+                                        id: \.self) { order in
+                                    Text(label(for: order)).tag(order)
+                                }
+                            }
+                            Divider()
+                            Button {
+                                sortAscending.toggle()
+                            } label: {
+                                Label(sortAscending ? "Descending" : "Ascending",
+                                      systemImage: sortAscending ? "arrow.down" : "arrow.up")
+                            }
+                        } label: {
+                            Label("Sort By", systemImage: "arrow.up.arrow.down")
+                        }
+                        if !languages.isEmpty || language != nil {
+                            Picker(selection: $language) {
+                                Text("All Languages").tag(String?.none)
+                                ForEach(languages, id: \.self) { code in
+                                    Text(Locale.current.localizedString(forLanguageCode: code)?.localizedCapitalized ?? code)
+                                        .tag(Optional(code))
+                                }
+                            } label: {
+                                Label("Language", systemImage: "globe")
+                            }
+                            .pickerStyle(.menu)
+                        }
+                        if !isOffline {
+                            Divider()
+                            favoritesDownloadButton
+                            Toggle(isOn: Binding(
+                                get: { DownloadManager.shared.keptPlaylistIds.contains(DownloadManager.favoritesId) },
+                                set: { DownloadManager.shared.setKeepDownloaded(DownloadManager.favoritesId, $0) }
+                            )) {
+                                Label("Keep Downloaded", systemImage: "arrow.down.circle.dotted")
+                            }
                         }
                     } label: {
                         // While Favorite Songs download, the button itself shows how far along.
@@ -511,20 +733,25 @@ struct SongsListView: View {
                         }
                     }
                     .tint(.primary)
+                    .coverDisc(favouritesHero)
                 }
+                .coverGlass(favouritesHero)
             }
         }
-        .task { await loadSongs() }
-        .refreshable {
-            SongsCache.shared.invalidate(fetchType)
-            displayLimit = 44
-            await refreshTabContent { await loadSongs() }
+        .task {
+            if sortOrder == .none, !hasOwnOrder { sortOrder = .recentlyAdded }
+            await loadSongs()
         }
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic),
-                    prompt: Text("Search these songs"))
+        .onReceive(NotificationCenter.default.publisher(for: .unstarred)) { note in
+            guard kind == .starred, let id = note.object as? String else { return }
+            withAnimation(.easeOut(duration: 0.3)) { songs.removeAll { $0.id == id } }
+        }
+        // A song downloaded or removed while the page is open.
+        .onChange(of: DownloadManager.shared.downloadedSongs.count) {
+            if isOffline { Task { await loadSongs() } }
+        }
         .onAppear { resort() }
         .onChange(of: sortOrder) { _, _ in
-            displayLimit = 44
             resort()
         }
         .onChange(of: sortAscending) { _, _ in resort() }
@@ -536,11 +763,9 @@ struct SongsListView: View {
         .task(id: songs.count) { if !isStreaming { SongLanguages.shared.detect(songs) } }
         .onChange(of: SongLanguages.shared.codes.count) { _, _ in resort() }
         .onChange(of: language) { _, _ in
-            displayLimit = 44
             resort()
         }
         .onChange(of: searchText) { _, _ in
-            displayLimit = 44
             resort()
         }
     }
@@ -567,13 +792,39 @@ struct SongsListView: View {
     /// "Default" said nothing about what order it was; each list names its own.
     private func label(for order: SongSortOrder) -> LocalizedStringKey {
         guard order == .none else { return LocalizedStringKey(order.rawValue) }
-        switch fetchType {
-        case .all: return "Server Order"
+        switch kind {
+        case .all, .genre: return isOffline ? "Recently Downloaded" : "Server Order"
         case .starred: return "Date Liked"
         case .recentSongs: return "Last Played"
         case .frequentSongs: return "Most Played"
         case .random: return "Shuffled"
         case .newestSongs: return "Newest Albums First"
+        case .offline: return "Default"
+        }
+    }
+
+    /// The sorts offered, the list's own first, so the one it opens in is on screen. BPM only
+    /// where the files carry it. Songs drops the server's order: it follows nothing you can
+    /// see. Offline it is the downloads', newest first.
+    private var orders: [SongSortOrder] {
+        [fetchType.defaultOrder] + SongSortOrder.allCases.filter {
+            $0 != fetchType.defaultOrder && ($0 != .bpm || hasBPM) && ($0 != .none || hasOwnOrder)
+        }
+    }
+
+    /// Whether the list as it comes follows an order worth a chip of its own.
+    private var hasOwnOrder: Bool {
+        switch kind {
+        case .all, .genre: isOffline
+        default: true
+        }
+    }
+
+    /// The long lists only: on a hundred most played the field sat over the title.
+    private var hasSearch: Bool {
+        switch kind {
+        case .all, .starred, .genre: true
+        default: isOffline && songs.count >= FindInSongs.minimum
         }
     }
 
@@ -597,6 +848,12 @@ struct SongsListView: View {
     }
 
     private func loadSongs() async {
+        if isOffline {
+            OfflineLibrary.shared.refresh()
+            songs = Self.local(fetchType) ?? []
+            isLoading = false
+            return
+        }
         guard let server = serverManager.currentServer else { return }
 
         // Cache hit → done. We already prefilled from cache in init, but this also
@@ -612,6 +869,15 @@ struct SongsListView: View {
             }
         }
 
+        // The library saved on the phone is still being read after a launch: a few seconds,
+        // far quicker than paging twenty thousand songs from the server, and sorted.
+        if fetchType == .all, Self.local(.all) == nil, LibraryIndex.shared.hasSaved {
+            LibraryIndex.shared.refreshIfNeeded()
+            for _ in 0..<300 where !LibraryIndex.shared.isReady {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+
         // The whole library is on the phone: no paging through it again.
         if fetchType == .all, let local = Self.local(.all), !local.isEmpty {
             SongsCache.shared.store(local, for: .all)
@@ -620,8 +886,27 @@ struct SongsListView: View {
             return
         }
 
+        // A genre too, once the library is.
+        if case .genre = fetchType, let local = Self.local(fetchType), !local.isEmpty {
+            if songs.count != local.count { songs = local }
+            isLoading = false
+            return
+        }
+
         do {
             switch fetchType {
+            case .offline: break
+            case .genre(let name):
+                var all: [Song] = []
+                while true {
+                    let page = try await SubsonicClient.shared.getSongsByGenre(server: server, genre: name,
+                                                                               count: 500, offset: all.count)
+                    all += page
+                    if page.count < 500 { break }
+                }
+                SongsCache.shared.store(all, for: fetchType)
+                songs = all
+                isLoading = false
             case .all:
                 AppLogger.shared.log("📚 Loading all songs via search3...")
                 await MainActor.run { isStreaming = true }
@@ -799,4 +1084,25 @@ enum SongLanguage {
         // "zh-Hans" and "zh-Hant" are both Chinese to a listener.
         return String(language.rawValue.prefix { $0 != "-" })
     }
+}
+
+/// The rail's jump in flight and the letter waiting for it: plain storage, not view state,
+/// so a finger running down the rail never redraws the list for its bookkeeping.
+private final class RailJumps {
+    var pending: Int?
+    var task: Task<Void, Never>?
+}
+
+/// A Songs row that redraws only when its song or the list changes. Showing the mini player,
+/// opening and closing Now Playing or a page over the list made the list hand every row it
+/// had drawn back to SwiftUI, and each one rebuilt itself: a second or two each time.
+private struct SongsListRow: View, Equatable {
+    let song: Song
+    let generation: Int
+    let showsHeart: Bool
+    let onTap: () -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.generation == b.generation && a.song == b.song }
+
+    var body: some View { SongRowView(song: song, showsHeart: showsHeart, onTap: onTap) }
 }

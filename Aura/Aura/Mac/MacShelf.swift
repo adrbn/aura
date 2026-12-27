@@ -88,9 +88,9 @@ struct MacPlayableCard: View {
             .scaleEffect(hovering && !reduceMotion ? 1.035 : 1)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                MarqueeText(text: title, font: .system(size: 13, weight: .medium), alignment: .leading)
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    MarqueeText(text: subtitle, font: .system(size: 12), color: .secondary, alignment: .leading)
                 }
             }
             .frame(width: width, alignment: circular ? .center : .leading)

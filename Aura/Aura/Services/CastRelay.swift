@@ -150,6 +150,13 @@ private final class Upstream: NSObject, URLSessionDataDelegate {
         finished()
     }
 
+    /// A pinned server certificate or a client certificate, as everywhere else in the app.
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let (disposition, credential) = ServerTrust.answer(challenge)
+        completionHandler(disposition, credential)
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard let http = response as? HTTPURLResponse else { completionHandler(.cancel); return }

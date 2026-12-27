@@ -25,5 +25,6 @@ struct AuraWatchApp: App {
                 if phase == .active { model.refresh() }
             }
         }
+        .backgroundTask(.watchConnectivity) { await model.receive() }
     }
 }

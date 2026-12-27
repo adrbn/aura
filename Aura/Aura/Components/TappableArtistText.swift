@@ -7,6 +7,20 @@ struct ArtistPart {
     let separator: String // "feat.", "&", etc. — empty for the first artist
 }
 
+/// Whether `artist` names `name` as one of its credits: "Longo • Cronin" or "Crowded
+/// House" hold the letters of "Cro" but are not by him.
+@MainActor
+func credits(_ artist: String?, _ name: String) -> Bool {
+    credits(artist, name, known: LibraryIndex.shared.artistNames)
+}
+
+func credits(_ artist: String?, _ name: String, known: Set<String>?) -> Bool {
+    guard let artist else { return false }
+    return parseArtists(from: artist, known: known).contains {
+        $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+}
+
 /// Splits an artist string on common featuring/collaboration separators.
 /// Returns an array of `ArtistPart` where the first element has an empty separator.
 /// "&" and "," also sit inside single names (Mumford & Sons, Lucas & Steve, Tyler, The
@@ -117,33 +131,46 @@ struct TappableArtistText: View {
     var scrolls: Bool = false
     /// Passed to the marquee: false while the line can't be seen.
     var scrollsNow: Bool = true
+    /// Where the line sits when it fits: centred under a title, flush left in a row.
+    var scrollAlignment: Alignment = .center
+    /// OpenSubsonic's per-artist credits. When the server sends several, each name opens
+    /// its own id: no guessing from the joined string, no search.
+    var credits: [ArtistRef]? = nil
 
     @Environment(AudioPlayer.self) private var player
 
     var body: some View {
         if scrolls {
-            Marquee(key: artistString, isActive: scrollsNow) { artists }
+            Marquee(key: artistString, alignment: scrollAlignment, isActive: scrollsNow) { artists }
         } else {
             artists
+        }
+    }
+
+    private func navigate(to artistId: String) {
+        if let onNavigate {
+            onNavigate(artistId)
+        } else {
+            if dismissNowPlaying {
+                player.isShowingNowPlaying = false
+            }
+            player.pendingArtistId = artistId
         }
     }
 
     @ViewBuilder
     private var artists: some View {
         let parts = parseArtists(from: artistString)
+        let linked = ArtistRef.openable(credits)
 
-        if parts.count <= 1 {
+        if linked.count > 1 {
+            creditLinks(linked)
+                .lineLimit(1)
+        } else if parts.count <= 1 {
             // Single artist — behave exactly as before
             if let artistId = primaryArtistId {
                 Button {
-                    if let onNavigate {
-                        onNavigate(artistId)
-                    } else {
-                        if dismissNowPlaying {
-                            player.isShowingNowPlaying = false
-                        }
-                        player.pendingArtistId = artistId
-                    }
+                    navigate(to: artistId)
                 } label: {
                     Text(artistString)
                         .font(font)
@@ -164,15 +191,34 @@ struct TappableArtistText: View {
         }
     }
 
+    /// The server's own credits, each name going straight to its artist.
+    private func creditLinks(_ refs: [ArtistRef]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(refs.enumerated()), id: \.offset) { index, ref in
+                if index > 0 {
+                    Text(verbatim: "·")
+                        .font(font)
+                        .foregroundStyle(foregroundStyle)
+                        .padding(.horizontal, 5)
+                }
+                Button { navigate(to: ref.id) } label: {
+                    Text(ref.name)
+                        .font(font)
+                        .foregroundStyle(tappableStyle)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+    }
+
     @ViewBuilder
     private func multiArtistView(parts: [ArtistPart]) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                 if !part.separator.isEmpty {
-                    // Padding, not spaces inside the string. SwiftUI drops trailing
-                    // whitespace at the end of a Text run, so " · " kept its leading space
-                    // and lost the trailing one — the dot ended up glued to the next name.
-                    Text("·")
+                    // The dot of 1.12 and 1.13: each name is a link, the dot marks where one
+                    // ends. Padding, not spaces: SwiftUI drops a Text run's trailing space.
+                    Text(verbatim: "·")
                         .font(font)
                         .foregroundStyle(foregroundStyle)
                         .padding(.horizontal, 5)

@@ -1,4 +1,14 @@
-import Foundation
+import SwiftUI
+
+struct LyricsLine: Identifiable {
+    let id = UUID()
+    let time: TimeInterval?
+    let text: String
+    /// Real per-word timings from the server when it publishes them (OpenSubsonic
+    /// `songLyrics` v2). `nil` means only the line's start time is known, and the karaoke
+    /// display falls back to interpolating — see `LyricWordTiming`.
+    var words: [LyricWord]? = nil
+}
 
 /// One word of a lyric line, with the slice of that line's duration it is assumed to occupy.
 struct LyricWord: Identifiable {
@@ -89,6 +99,8 @@ enum LyricWordTiming {
     /// A line ending in a repeat marker — "x4", "(x4)", "[4x]", "×4" — split into the phrase
     /// and the marker, with the number of times the phrase is sung (2 to 9).
     static func repeated(_ line: String) -> (phrase: String, marker: String, passes: Int)? {
+        // Asked of every line at every moment sung, and nearly none has a digit.
+        guard line.utf8.contains(where: { (50...57).contains($0) }) else { return nil }
         let pattern = #"\s+([(\[]?\s*(?:[x×]\s?([2-9])|([2-9])\s?[x×])\s*[)\]]?)\s*$"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
@@ -226,7 +238,99 @@ enum LyricWordTiming {
         return index + 1
     }
 
+    /// The lines lit at `time` when `focus` has the stage: with it, the other parts of a duet,
+    /// which start as it does, and the line before while its measured words are still sung.
+    static func sungTogether(lines: [LyricsLine], focus: Int, at time: TimeInterval) -> ClosedRange<Int> {
+        guard lines.indices.contains(focus), let start = lines[focus].time else { return focus...focus }
+        func stillSung(_ index: Int) -> Bool {
+            guard let begun = lines[index].time else { return false }
+            if begun == start { return true }
+            guard time >= start, let last = lines[index].words?.last?.start else { return false }
+            return last > start && time < last + 0.6
+        }
+        var first = focus, last = focus
+        while first > 0, stillSung(first - 1) { first -= 1 }
+        while last + 1 < lines.count, lines[last + 1].time == start { last += 1 }
+        // A whole block at one time is a header or a badly timed sheet, not a choir.
+        return last - first < 4 ? first...last : focus...focus
+    }
+
+    /// The line to hold on screen at `time`, for a view that shows only a few of them: there
+    /// is always one, the first while the song hasn't reached it.
+    static func heldIndex(lines: [LyricsLine], at time: TimeInterval) -> Int {
+        let last = lines.lastIndex { ($0.time ?? .infinity) <= time }
+        return focusIndex(lines: lines, after: last, at: time) ?? lines.firstIndex { $0.time != nil } ?? 0
+    }
+
+    // MARK: Drawing
+
+    /// How long a word takes to light, how much of that comes before it is sung, and how
+    /// lit it is until then.
+    ///
+    /// Smooth because it is drawn on the display link rather than sampled from the playback
+    /// observer, whose 100ms reports made a long fade step. The lead is what lets it be this
+    /// soft without reading as late: a word is already rising as it is sung.
+    private static let wordFade: TimeInterval = 0.24
+    private static let wordLead: TimeInterval = 0.07
+    private static let unsungWord: Double = 0.35
+
+    /// How bright `word` is at `time`: dim, then lit, eased at both ends so one word melts
+    /// into the next.
+    static func brightness(of word: LyricWord, at time: TimeInterval) -> Double {
+        let lit = min(max((word.elapsed(at: time) + wordLead) / wordFade, 0), 1)
+        return unsungWord + (1 - unsungWord) * lit * lit * (3 - 2 * lit)
+    }
+
+    /// A line as Now Playing draws it, upright or on its side: word by word when `words`
+    /// times it, one undivided run otherwise.
+    ///
+    /// Built by concatenating `Text` values rather than laying out words in an `HStack`:
+    /// concatenation keeps SwiftUI's natural line wrapping, which a stack of words would
+    /// break on any line long enough to need it — i.e. exactly the lines that matter.
+    static func text(_ line: String, words: [LyricWord]?, at time: TimeInterval) -> Text {
+        guard let words else {
+            guard let marked = repeated(line) else { return Text(line) }
+            return Text(marked.phrase + " ") + repeatMarker(marked.marker)
+        }
+        // A switch per word, deliberately, and not a fill travelling through the glyphs.
+        // That was built — a TextRenderer sweeping a soft gradient front across each word —
+        // and it read as sluggish against the beat however fast it was tuned. What survives
+        // of it is only the last moment: a word still *arrives* rather than snapping on.
+        // The rest stay dimmed but legible, so the eye can read ahead.
+        return words.reduce(Text("")) { partial, word in
+            let text = word.marker ? repeatMarker(word.text) : Text(word.text)
+            return partial + text.foregroundColor(.white.opacity(brightness(of: word, at: time)))
+        }
+    }
+
+    /// "x4" after a repeated line, kept but small: it says how often, it isn't sung.
+    private static func repeatMarker(_ marker: String) -> Text {
+        Text(marker).font(.subheadline.weight(.semibold))
+    }
+
+    /// The first later moment: a line that starts with this one is sung over it, not after it.
     private static func nextStart(after index: Int, in lines: [LyricsLine]) -> TimeInterval? {
-        lines[(index + 1)...].first(where: { $0.time != nil })?.time
+        guard let start = lines[index].time else { return nil }
+        return lines[(index + 1)...].first(where: { ($0.time ?? start) > start })?.time
+    }
+}
+
+/// When a sheet of lyrics is looked at: ten times a second on a lit screen. Once the watch dims
+/// (Always On), at each line's start instead: the system asks for those looks ahead of time and
+/// shows each when it is due, so the lines go on while the app itself is held still.
+struct LyricLooks: TimelineSchedule {
+    /// When each line starts, on the clock.
+    let starts: [Date]
+    let isPlaying: Bool
+
+    func entries(from start: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
+        guard mode == .lowFrequency else {
+            return AnySequence(AnimationTimelineSchedule(minimumInterval: 0.1, paused: !isPlaying)
+                .entries(from: start, mode: mode))
+        }
+        // A hair late, never early: a look at the exact start could still find the line before.
+        // Once per moment: the voices of a duet start together.
+        let coming = Set(starts.map { $0.addingTimeInterval(0.05) }).filter { $0 > start }.sorted()
+        return AnySequence([start] + (isPlaying ? coming : []))
     }
 }

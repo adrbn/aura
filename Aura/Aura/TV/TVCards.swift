@@ -85,7 +85,7 @@ struct TVAlbumLink: View {
     var width: CGFloat = 300
     var body: some View {
         NavigationLink(value: album) {
-            TVCoverCard(coverArt: album.coverArt, title: album.name, subtitle: album.artist, width: width)
+            TVCoverCard(coverArt: album.coverArt, title: album.name, subtitle: album.artist?.displayCredit, width: width)
         }
         .buttonStyle(.borderless)
     }

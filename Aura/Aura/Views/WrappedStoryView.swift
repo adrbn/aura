@@ -44,8 +44,8 @@ struct WrappedStoryView: View {
     @State private var shareTint: Color?
     /// The slide being photographed for sharing: the bar and its buttons step out of it.
     @State private var capturing = false
-    /// A screenshot was just taken: the same slide, without the bar, is offered instead.
-    @State private var screenshotOffer = false
+    /// A screenshot was just taken: the same slide, without the bar, offered in a sheet.
+    @State private var cleanShot: CleanShot?
     /// The guess made, the quiz played: those slides wait for it.
     @State private var revealed = false
     @State private var playingSong: Int?
@@ -53,6 +53,7 @@ struct WrappedStoryView: View {
     /// The covers behind the opening, once they've all loaded.
     @State private var wallCovers: [UIImage] = []
     @State private var music = WrappedMusic()
+    /// Which of the first question's two artists opens the quiz.
     @State private var muted = false
     /// The bar has filled: the story waits for a tap, it never moves on by itself.
     @State private var slideDone = false
@@ -164,33 +165,20 @@ struct WrappedStoryView: View {
                 .transition(.opacity)
                 .allowsHitTesting(false)
             }
-            if screenshotOffer, !capturing {
-                Button {
-                    screenshotOffer = false
-                    shareSlide()
-                } label: {
-                    Label("Share a clean version", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(.white, in: Capsule())
-                        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
-                }
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, 44)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .task {
-                    try? await Task.sleep(for: .seconds(6))
-                    withAnimation(.easeOut(duration: 0.3)) { screenshotOffer = false }
-                }
-            }
             topBar.frame(maxHeight: .infinity, alignment: .top)
         }
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
-            guard slides[index] != .summary, !capturing else { return }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { screenshotOffer = true }
+            guard !capturing, cleanShot == nil else { return }
+            // On the last slide, the card itself, in the colour and size on screen.
+            if slides[index] == .summary {
+                renderShareImage()
+                if let image = shareImage { cleanShot = CleanShot(image: image) }
+                return
+            }
+            captureSlide { cleanShot = CleanShot(image: $0) }
         }
+        .sheet(item: $cleanShot) { CleanShotSheet(image: $0.image) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { storyWidth = $0 }
         // Slides don't scroll: past this size the biggest text would leave the screen.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -362,7 +350,9 @@ struct WrappedStoryView: View {
         case .firstSong: return playable(habits?.firstPlay?.pick.songId)
             ?? habits?.firstPlay.flatMap { artistSong($0.pick.artist) } ?? at(8)
         case .guess, .minutes: return at(7)
-        case .quiz: return by(3) ?? at(6)
+        // One of the first question's options, at random; until each has its song, none of
+        // theirs (a song for just one would point at it).
+        case .quiz: return quizPick(quizQuestions.first) ?? at(6)
         case .clock: return playable(habits?.nightSong?.songId) ?? at(5)
         case .calendar: return at(6)
         case .discoveries: return playable(habits?.discoverySong) ?? at(4)
@@ -380,6 +370,15 @@ struct WrappedStoryView: View {
         case .genres: return at(2)
         case .summary: return at(0)
         }
+    }
+
+    /// A song by one of the question's options, drawn at random: never the same rule, so
+    /// the music can't tell the answer. Nil until every option has one.
+    private func quizPick(_ q: WrappedQuiz.Question?) -> String? {
+        guard let q else { return nil }
+        let ids = q.songs.map { playable($0) }
+        guard ids.count == q.options.count, ids.allSatisfy({ $0 != nil }) else { return nil }
+        return ids.randomElement() ?? nil
     }
 
     /// Nil for a listen from ListenBrainz the library has no match for: nothing to play.
@@ -408,6 +407,10 @@ struct WrappedStoryView: View {
             artistSongs[name] = song.id
         }
         if [.confidential, .artists, .album, .firstSong].contains(slides[index]) { playSlideSong() }
+        // The quiz's options may only now all have a song: draw one of them.
+        if slides[index] == .quiz, !revealed, let id = quizPick(quizQuestions.first), music.currentId != id {
+            music.play(songId: id)
+        }
     }
 
     /// The album slide's song: the most played top song from that album, else its first track.
@@ -439,7 +442,7 @@ struct WrappedStoryView: View {
                 .opacity(capturing ? 0 : 1)
             HStack(spacing: 8) {
                 Image("LaunchGlyph").resizable().scaledToFit().frame(width: 18, height: 18)
-                Text(verbatim: "AURA · \(stats.period.title)").font(.subheadline.weight(.bold)).kerning(1)
+                (Text(verbatim: "AURA ") + Text(verbatim: stats.period.title).foregroundStyle(.white.opacity(0.6))).font(.subheadline.weight(.bold)).kerning(1)
                     .lineLimit(1)
                 Spacer()
                 Group {
@@ -478,6 +481,11 @@ struct WrappedStoryView: View {
     /// listener sees is what gets posted.
     private func shareSlide() {
         touched()
+        captureSlide { StoryShare.present([$0]) }
+    }
+
+    /// The slide as it stands, photographed with the bar and its buttons stepped out.
+    private func captureSlide(_ done: @escaping (UIImage) -> Void) {
         capturing = true
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(60))
@@ -488,7 +496,7 @@ struct WrappedStoryView: View {
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
             capturing = false
-            StoryShare.present([picture])
+            done(picture)
         }
     }
 
@@ -558,8 +566,17 @@ struct WrappedStoryView: View {
         case .minutes:
             MinutesCounter(minutes: stats.totalMinutes, days: periodDays, isYear: isYear, tint: accent, beat: beat)
         case .quiz:
-            WrappedQuiz(questions: quizQuestions, tint: accent, onAnswer: { right in
+            WrappedQuiz(questions: quizQuestions, tint: accent, onAnswer: { right, q in
                 if !muted { WrappedChime.play(right: right) }
+                // Right or wrong, the answer's song plays, unless it already does.
+                guard let i = q.options.firstIndex(of: q.answer), q.songs.indices.contains(i),
+                      let id = q.songs[i], music.currentId != id else { return }
+                music.play(songId: id)
+            }, onQuestion: { q in
+                // One of the options, picked at random: the wrong one every time gave it away.
+                // Only when every option has one: a song for just one of them would point at it.
+                guard let id = quizPick(q), music.currentId != id else { return }
+                music.play(songId: id)
             }) { reveal(celebrate: $0) }
         case .clock: clockSlide
         case .calendar: calendarSlide
@@ -585,7 +602,7 @@ struct WrappedStoryView: View {
                     Text(album.name).font(WrappedFont.title(48)).textCase(.uppercase)
                         .lineLimit(3).minimumScaleFactor(0.5)
                         .stretchIn(beats(2))
-                    Text(album.artist).font(.headline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    MarqueeText(text: album.artist.displayCredit, font: .headline, color: .white.opacity(0.7), alignment: .leading)
                     if album.plays > 0 {
                         Text("\(album.plays) plays").font(.subheadline.weight(.semibold)).foregroundStyle(accent)
                     }
@@ -647,7 +664,7 @@ struct WrappedStoryView: View {
                     Text(verbatim: first.pick.title).font(WrappedFont.title(48)).textCase(.uppercase)
                         .lineLimit(3).minimumScaleFactor(0.5)
                         .stretchIn(beats(4))
-                    Text(verbatim: first.pick.artist).font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
+                    Text(verbatim: first.pick.artist.displayCredit).font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
                     Text(first.at.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
@@ -714,6 +731,7 @@ struct WrappedStoryView: View {
     private func chip(_ text: Text, hot: Bool = false) -> some View {
         text.font(.subheadline.weight(.semibold)).lineLimit(1)
             .padding(.horizontal, 12).padding(.vertical, 8)
+            .foregroundStyle(hot ? accent.onFill : Color.white)
             .background(hot ? AnyShapeStyle(accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
     }
 
@@ -729,7 +747,7 @@ struct WrappedStoryView: View {
                         Text(verbatim: "\(i + 1)").font(WrappedFont.title(52)).frame(width: 38)
                         artwork(id: "artist\(i)", circle: true, size: 78)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: a.name).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                            MarqueeText(text: a.name, font: .title3.weight(.bold), alignment: .leading)
                             Text("\(a.plays) plays").font(.subheadline).foregroundStyle(.white.opacity(0.65))
                         }
                         Spacer(minLength: 0)
@@ -807,7 +825,7 @@ struct WrappedStoryView: View {
                             Text(verbatim: "#1").font(WrappedFont.title(40)).foregroundStyle(accent)
                             Text(first.title).font(.title3.weight(.bold)).lineLimit(2)
                             HStack(spacing: 8) {
-                                Text(first.artist).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                                MarqueeText(text: first.artist.displayCredit, font: .subheadline, color: .white.opacity(0.7), alignment: .leading)
                                 if playingSong == 0, !muted { EqualizerBars() }
                             }
                             if first.plays > 0 {
@@ -827,8 +845,8 @@ struct WrappedStoryView: View {
                         Text(verbatim: "\(i + 1)").font(WrappedFont.title(40)).frame(width: 32)
                         artwork(id: "song\(i)", size: 62)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(song.title).font(.headline).lineLimit(1)
-                            Text(song.artist).font(.subheadline).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                            MarqueeText(text: song.title, font: .headline, alignment: .leading)
+                            MarqueeText(text: song.artist.displayCredit, font: .subheadline, color: .white.opacity(0.65), alignment: .leading)
                         }
                         Spacer(minLength: 0)
                         if playingSong == i, !muted { EqualizerBars() }
@@ -918,6 +936,7 @@ struct WrappedStoryView: View {
                     Button { playArtist(name) } label: {
                         Text(verbatim: name).font(.subheadline.weight(.semibold)).lineLimit(1)
                             .padding(.horizontal, 12).padding(.vertical, 7)
+                            .foregroundStyle(playingName == name ? accent.onFill : Color.white)
                             .background(playingName == name ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.12)),
                                         in: Capsule())
                     }
@@ -950,7 +969,7 @@ struct WrappedStoryView: View {
                 if let old = habits.oldFavorite {
                     let age = min(99, now - old.year + 18)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: "« \(old.pick.title) » · \(old.pick.artist), \(String(old.year))")
+                        Text(verbatim: "« \(old.pick.title) » \(old.pick.artist.displayCredit), \(String(old.year))")
                             .font(.headline).lineLimit(2)
                         Text("\(old.plays) plays. On that one, you're \(age).")
                             .font(.title3.weight(.semibold)).foregroundStyle(accent)
@@ -1002,8 +1021,8 @@ struct WrappedStoryView: View {
                                     .lineLimit(1).minimumScaleFactor(0.7)
                                 artwork(id: "month\(m)", size: 40)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(verbatim: pick.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Text(verbatim: pick.artist).font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                                    MarqueeText(text: pick.title, font: .subheadline.weight(.semibold), alignment: .leading)
+                                    MarqueeText(text: pick.artist.displayCredit, font: .caption, color: .white.opacity(0.6), alignment: .leading)
                                 }
                                 Spacer(minLength: 0)
                                 if playingName == pick.songId, !muted { EqualizerBars() }
@@ -1018,7 +1037,7 @@ struct WrappedStoryView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Label("After midnight", systemImage: "moon.stars.fill").font(.subheadline.weight(.bold))
                             .foregroundStyle(accent)
-                        Text(verbatim: "\(night.title) · \(night.artist)").font(.headline).lineLimit(1)
+                        MarqueeText(text: "\(night.title), \(night.artist.displayCredit)", font: .headline, alignment: .leading)
                     }
                     .padding(.top, 18)
                     .riseIn(beats(8))
@@ -1168,21 +1187,22 @@ struct WrappedStoryView: View {
         var out: [WrappedQuiz.Question] = []
         let artists = stats.topArtists
         // Two to pick from, each with its picture and its real count, in a set order.
-        func pair(_ prompt: LocalizedStringKey, _ items: [(name: String, plays: Int, image: UIImage?)],
+        func pair(_ prompt: LocalizedStringKey, _ items: [(name: String, plays: Int, image: UIImage?, song: String?)],
                   right: Int, flip: Bool) -> WrappedQuiz.Question {
             let shown = flip ? Array(items.reversed()) : items
             return .init(prompt: prompt, options: shown.map(\.name), answer: items[right].name,
-                         details: shown.map { String(localized: "\($0.plays) plays") }, images: shown.map(\.image))
+                         details: shown.map { String(localized: "\($0.plays) plays") }, images: shown.map(\.image),
+                         songs: shown.map(\.song))
         }
         if artists.count >= 4 {
-            out.append(pair("Who did you play more?", [(artists[3].name, artists[3].plays, images["artist3"]),
-                                                       (artists[1].name, artists[1].plays, images["artist1"])],
+            out.append(pair("Who did you play more?", [(artists[3].name, artists[3].plays, images["artist3"], artistSong(artists[3].name)),
+                                                       (artists[1].name, artists[1].plays, images["artist1"], artistSong(artists[1].name))],
                             right: 1, flip: false))
         }
         let songs = stats.topSongs
         if songs.count >= 6, songs[2].plays > songs[5].plays {
-            out.append(pair("Which song did you play more?", [(songs[5].title, songs[5].plays, images["song5"]),
-                                                             (songs[2].title, songs[2].plays, images["song2"])],
+            out.append(pair("Which song did you play more?", [(songs[5].title, songs[5].plays, images["song5"], songs[5].serverId),
+                                                             (songs[2].title, songs[2].plays, images["song2"], songs[2].serverId)],
                             right: 1, flip: true))
         }
         if let habits {
@@ -1217,7 +1237,7 @@ struct WrappedStoryView: View {
         let tint = shareTint ?? accent
         let card = WrappedSummaryCard(stats: stats, images: images, format: format, tint: tint)
         // The card shrinks to leave room for the buttons under it, down to an SE.
-        let room = (UIScreen.main.bounds.height - 384) / format.size.height
+        let room = (PlatformScreen.size.height - 384) / format.size.height
         return VStack(spacing: 14) {
             Spacer(minLength: 0)
             let scale = min(format == .square ? 0.95 : 0.92, room)
@@ -1320,6 +1340,7 @@ struct WrappedStoryView: View {
                 Text(verbatim: symbols[day - 1])
                     .font(.subheadline.weight(.bold))
                     .frame(width: 34, height: 34)
+                    .foregroundStyle(day == favorite ? accent.onFill : Color.white)
                     .background(day == favorite ? accent : .white.opacity(0.1), in: Circle())
                     .scaleEffect(day == favorite ? 1.15 : 1)
                     .riseIn(beats(4) + Double(i) * 0.05)
@@ -1539,7 +1560,7 @@ private struct RiseIn: ViewModifier {
 @MainActor
 final class WrappedMusic {
     private var players: [String: AVPlayer] = [:]
-    private var currentId: String?
+    private(set) var currentId: String?
     private var fade: Task<Void, Never>?
     private var resumeMain = false
     private var muted = false
@@ -1650,13 +1671,17 @@ final class WrappedMusic {
         }
     }
 
+    /// Out of the app: the story's song stops and the song it paused carries on.
     func suspend() {
         fade?.cancel()
         players.values.forEach { $0.pause() }
         currentId = nil
+        if resumeMain { AudioPlayer.shared.play() }
     }
 
+    /// Back on the story: that song is paused again before the slide's plays, or both ran.
     func resume() {
+        if AudioPlayer.shared.isPlaying { AudioPlayer.shared.pause(); resumeMain = true }
         if !muted { play(songId: wanted) }
     }
 

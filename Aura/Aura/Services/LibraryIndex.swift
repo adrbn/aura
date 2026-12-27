@@ -28,24 +28,27 @@ final class LibraryIndex {
         let genres: [String], years: [Int]
         /// Artist names lowercased, to tell "Mumford & Sons" from two artists.
         let artistNames: Set<String>
+        /// Artist id → the name it sorts by, for albums by artist.
+        let artistSortKeys: [String: String]
 
         init(key: String, _ stored: Stored) {
             self.key = key
             songs = stored.songs; albums = stored.albums; artists = stored.artists
             songDocs = songs.map {
-                LocalSearch.Doc(title: $0.title, artist: $0.artist, album: $0.album, genre: $0.genre,
+                LocalSearch.Doc(title: $0.title, artist: $0.artist, album: $0.album, genre: $0.genreNames.joined(separator: " "),
                                 year: $0.year, popularity: $0.playCount ?? 0)
             }
             albumDocs = albums.map {
-                LocalSearch.Doc(artist: $0.artist, album: $0.name, genre: $0.genre, year: $0.year,
+                LocalSearch.Doc(artist: $0.artist, album: $0.name, genre: $0.genreNames.joined(separator: " "), year: $0.year,
                                 popularity: $0.playCount ?? 0)
             }
             artistDocs = artists.map { LocalSearch.Doc(artist: $0.name, popularity: $0.albumCount ?? 0) }
             artistNames = Set(artists.map { $0.name.lowercased() })
+            artistSortKeys = Dictionary(artists.map { ($0.id, $0.sortKey) }, uniquingKeysWith: { a, _ in a })
             vocabulary = LocalSearch.Vocabulary(songDocs + albumDocs + artistDocs)
             songIndex = Dictionary(songs.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
             var genreCounts: [String: Int] = [:]
-            for song in songs { if let g = song.genre, !g.isEmpty { genreCounts[g, default: 0] += 1 } }
+            for song in songs { for g in song.genreNames { genreCounts[g, default: 0] += 1 } }
             genres = genreCounts.sorted { $0.value > $1.value }.map(\.key)
             years = Set(songs.compactMap(\.year)).filter { $0 > 0 }.sorted(by: >)
         }
@@ -66,11 +69,19 @@ final class LibraryIndex {
     }
     private var refreshTask: Task<Void, Never>?
     private static let pageSize = 500
+    /// Changed when a saved index lacks something the app now reads: it's then rebuilt at once.
+    private static let format = "genres"
     /// The whole library is tens of megabytes: fetched again at most this often, however
     /// often the server scans. What came in since is still found — see `search`.
     private static let rebuildEvery: TimeInterval = 6 * 3600
 
     private init() {}
+
+    /// Whether a library read earlier is saved on the phone for the server in use.
+    var hasSaved: Bool {
+        guard let key = currentKey else { return false }
+        return FileManager.default.fileExists(atPath: Self.file(for: key).path)
+    }
 
     /// Whether search can be answered on the phone for the server in use.
     var isReady: Bool { corpus != nil && corpus?.key == currentKey }
@@ -104,7 +115,7 @@ final class LibraryIndex {
         guard !songs.isEmpty else { return nil }
         return (AlbumWithSongs(id: album.id, name: album.name, artist: album.artist, artistId: album.artistId,
                                coverArt: album.coverArt, songCount: album.songCount, duration: album.duration,
-                               year: album.year, genre: album.genre, song: songs),
+                               year: album.year, genre: album.genre, song: songs, artists: album.artists),
                 album.starred != nil)
     }
 
@@ -120,7 +131,17 @@ final class LibraryIndex {
 
     var artists: [Artist]? { ready?.artists }
     var artistNames: Set<String>? { ready?.artistNames }
+    var artistSortKeys: [String: String] { ready?.artistSortKeys ?? [:] }
     var songs: [Song]? { ready?.songs }
+
+    /// Every song, once the saved library is read in: for a request that starts Aura in the
+    /// background, before any page asked for it. Empty when nothing was ever saved.
+    func loadedSongs() async -> [Song] {
+        guard !isReady, hasSaved else { return songs ?? [] }
+        refreshIfNeeded()
+        for _ in 0..<50 where !isReady { try? await Task.sleep(for: .milliseconds(100)) }
+        return songs ?? []
+    }
 
     /// The songs with these ids that the phone holds, keyed by id.
     func songs(ids: [String]) -> [String: Song] {
@@ -132,19 +153,27 @@ final class LibraryIndex {
 
     /// Every album in one of the server's list orders.
     func albums(sortedBy type: String) -> [Album]? {
-        guard let albums = ready?.albums else { return nil }
-        let name: (Album, Album) -> Bool = { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        ready.map { Self.sorted($0.albums, by: type, artists: $0.artistSortKeys) }
+    }
+
+    /// The albums held on the phone, unsorted, to sort away from the screen.
+    var allAlbums: [Album]? { ready?.albums }
+
+    /// On names folded once: twenty thousand albums compared by locale held the Albums
+    /// page for a second on every sort chip.
+    nonisolated static func sorted(_ albums: [Album], by type: String, artists: [String: String] = [:]) -> [Album] {
+        let byName: () -> [Album] = {
+            albums.map { (SongQuery.fold($0.sortKey), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+        }
         switch type {
         case "alphabeticalByArtist":
-            return albums.sorted {
-                let order = ($0.artist ?? "").localizedStandardCompare($1.artist ?? "")
-                return order == .orderedSame ? name($0, $1) : order == .orderedAscending
-            }
+            return albums.map { (SongQuery.fold($0.artistSortKey(artists)), SongQuery.fold($0.sortKey), $0) }
+                .sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }.map(\.2)
         case "newest": return albums.sorted { ($0.created ?? "") > ($1.created ?? "") }
         case "frequent": return albums.filter { ($0.playCount ?? 0) > 0 }.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
         case "recent": return albums.filter { $0.played != nil }.sorted { ($0.played ?? "") > ($1.played ?? "") }
         case "random": return albums.shuffled()
-        default: return albums.sorted(by: name)
+        default: return byName()
         }
     }
 
@@ -152,8 +181,8 @@ final class LibraryIndex {
     var genres: [GenreEntry]? {
         guard let corpus = ready else { return nil }
         var songs: [String: Int] = [:], albums: [String: Int] = [:]
-        for song in corpus.songs { if let g = song.genre, !g.isEmpty { songs[g, default: 0] += 1 } }
-        for album in corpus.albums { if let g = album.genre, !g.isEmpty { albums[g, default: 0] += 1 } }
+        for song in corpus.songs { for g in song.genreNames { songs[g, default: 0] += 1 } }
+        for album in corpus.albums { for g in album.genreNames { albums[g, default: 0] += 1 } }
         return songs.map { GenreEntry(songCount: $0.value, albumCount: albums[$0.key] ?? 0, value: $0.key) }
     }
 
@@ -164,18 +193,21 @@ final class LibraryIndex {
         var artists: [String: Int] = [:], genres: [String: Int] = [:]
         for song in songs {
             if let a = song.artist { artists[a, default: 0] += 1 }
-            if let g = song.genre { genres[g, default: 0] += 1 }
+            for g in song.genreNames { genres[g, default: 0] += 1 }
         }
         let scored = corpus.songs.compactMap { song -> (Song, Int)? in
             guard !excluding.contains(song.id) else { return nil }
-            let score = 3 * (song.artist.flatMap { artists[$0] } ?? 0) + (song.genre.flatMap { genres[$0] } ?? 0)
+            let score = 3 * (song.artist.flatMap { artists[$0] } ?? 0) + song.genreNames.reduce(0) { $0 + (genres[$1] ?? 0) }
             return score > 0 ? (song, score) : nil
         }
         return Array(scored.sorted { $0.1 > $1.1 }.prefix(count * 4).map(\.0).shuffled().prefix(count))
     }
 
     func songs(genre: String) -> [Song]? {
-        ready?.songs.filter { $0.genre == genre }
+        // An index saved before the songs' genre lists knows their first genre only (#79):
+        // the server answers until it's rebuilt.
+        guard let songs = ready?.songs, songs.contains(where: { $0.genres != nil }) else { return nil }
+        return songs.filter { $0.genreNames.contains(genre) }
     }
 
     // MARK: Building
@@ -187,21 +219,27 @@ final class LibraryIndex {
         refreshTask = Task {
             defer { refreshTask = nil }
             let file = Self.file(for: key)
-            let saved: Stored? = await Task.detached(priority: .utility) {
+            // Read at the priority of a page waiting for it: Songs opens on this.
+            let saved: Stored? = await Task.detached(priority: .userInitiated) {
                 guard let data = try? Data(contentsOf: file) else { return nil }
                 return try? JSONDecoder().decode(Stored.self, from: data)
             }.value
             if let saved, corpus?.key != key {
-                corpus = await Task.detached(priority: .utility) { Corpus(key: key, saved) }.value
+                corpus = await Task.detached(priority: .userInitiated) { Corpus(key: key, saved) }.value
             }
 
             guard let status = try? await SubsonicClient.shared.getScanStatus(server: server), !status.scanning,
                   // ponytail: past this the index outweighs what a phone should hold in memory;
                   // such a library keeps searching on the server.
                   (status.count ?? 0) <= 150_000 else { return }
-            let stamp = "\(status.lastScan ?? "")|\(status.count ?? -1)"
+            let stamp = "\(Self.format)|\(status.lastScan ?? "")|\(status.count ?? -1)"
             guard saved?.stamp != stamp else { return }
-            if saved != nil, let built = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+            let sameFormat = saved?.stamp.hasPrefix("\(Self.format)|") == true
+            // A rescan alone waits out the interval (Navidrome rescans on a timer), but a new
+            // song count rebuilds now: songs added to the server were missing from Songs
+            // until the index's next rebuild, hours later (#60).
+            let sameCount = saved?.stamp.split(separator: "|").last == "\(status.count ?? -1)"
+            if saved != nil, sameFormat, sameCount, let built = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                Date().timeIntervalSince(built) < Self.rebuildEvery { return }
             // The first read of a library is shown on Home, so the slow first minutes read
             // as the price of the instant pages that follow rather than as a slow app.
@@ -300,7 +338,7 @@ final class LibraryIndex {
                 .map { corpus.albums[$0] }
                 .sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }.map(\.name)
         case "genre":
-            let held = Set(songs.compactMap(\.genre))
+            let held = Set(songs.flatMap(\.genreNames))
             names = corpus.genres.filter { held.contains($0) && starts($0) }
         case "year", "annee", "année":
             let held = Set(songs.compactMap(\.year))

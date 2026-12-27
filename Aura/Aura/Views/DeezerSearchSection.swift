@@ -19,6 +19,8 @@ struct DeezerFinds: Equatable {
     var missing: [String: Int] = [:]
 
     var isEmpty: Bool { songs.isEmpty && releases.isEmpty }
+    /// Found in Apple's catalogue, Deezer having stopped answering.
+    var isApple: Bool { (songs.first?.id ?? releases.first.flatMap { Int($0.id) } ?? 0) < 0 }
 
     init() {}
 
@@ -82,7 +84,7 @@ struct DeezerSearchRows: View {
         // Deezer" the albums ran straight on from the songs, and the songs' See All sat
         // between the two as if it belonged to either.
         if !finds.songs.isEmpty {
-            SearchSectionHeader(title: "Songs on Deezer", hidden: finds.songs.count - collapsedLimit,
+            SearchSectionHeader(title: finds.isApple ? "Songs on Apple Music" : "Songs on Deezer", hidden: finds.songs.count - collapsedLimit,
                                 isExpanded: showsAllSongs) { showsAllSongs.toggle() }
             ForEach(showsAllSongs ? finds.songs : Array(finds.songs.prefix(collapsedLimit))) { find in
                 DeezerSongRow(find: find, openAlbum: { navPath.append(find.release) }) { play(find) }
@@ -91,7 +93,7 @@ struct DeezerSearchRows: View {
             }
         }
         if !finds.releases.isEmpty {
-            SearchSectionHeader(title: "Albums on Deezer", hidden: finds.releases.count - collapsedLimit,
+            SearchSectionHeader(title: finds.isApple ? "Albums on Apple Music" : "Albums on Deezer", hidden: finds.releases.count - collapsedLimit,
                                 isExpanded: showsAllReleases) { showsAllReleases.toggle() }
             ForEach(showsAllReleases ? finds.releases : Array(finds.releases.prefix(collapsedLimit))) { release in
                 Button { navPath.append(release) } label: { DeezerReleaseRow(release: release, missing: finds.missing[release.id]) }
@@ -135,15 +137,18 @@ private struct DeezerSongRow: View {
     var body: some View {
         HStack(spacing: 12) {
             CoverArtImage(coverArt: find.release.cover, size: 44, cornerRadius: 6, placeholderName: find.hit.title)
+                .overlay { PlayingCover(id: "deezer-\(find.hit.id)") }
             VStack(alignment: .leading, spacing: 2) {
-                Text(find.hit.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor) : AnyShapeStyle(.primary))
-                    .lineLimit(1)
-                Text("\(find.hit.artist.name) · \(find.release.title)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Marquee(key: find.hit.title, alignment: .leading) {
+                    Text(find.hit.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor.playing) : AnyShapeStyle(.primary))
+                }
+                Marquee(key: "\(find.hit.artist.name), \(find.release.title)", alignment: .leading) {
+                    Text("\(find.hit.artist.name), \(find.release.title)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 8)
             trailing
@@ -194,13 +199,13 @@ private struct DeezerReleaseRow: View {
         HStack(spacing: 12) {
             CoverArtImage(coverArt: release.cover, size: 44, cornerRadius: 6, placeholderName: release.title)
             VStack(alignment: .leading, spacing: 2) {
-                Text(release.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                MarqueeText(text: release.title, font: .subheadline.weight(.medium), alignment: .leading)
                 if let missing {
-                    (Text("\(release.artist.name) · ") + Text("\(missing) missing").foregroundStyle(accentColor)
+                    (Text("\(release.artist.name), ") + Text("\(missing) missing").foregroundStyle(accentColor)
                         + fetching)
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 } else {
-                    Text("\(release.artist.name) · \(release.typeLabel)")
+                    Text("\(release.artist.name), \(release.typeLabel)")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }

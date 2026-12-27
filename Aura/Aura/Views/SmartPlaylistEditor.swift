@@ -58,7 +58,7 @@ struct SmartRules: Codable, Equatable {
 
     private static func matches(_ rule: Rule, _ song: Song, _ now: Date) -> Bool {
         switch rule {
-        case .genre(let g): return song.genre?.localizedCaseInsensitiveContains(g) == true
+        case .genre(let g): return song.genreNames.contains { $0.localizedCaseInsensitiveContains(g) }
         case .artist(let a):
             let a = a.trimmingCharacters(in: .whitespaces)
             return a.isEmpty || song.artist?.localizedCaseInsensitiveContains(a) == true
@@ -150,6 +150,7 @@ struct SmartPlaylistEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                SettingsPageTitle(playlistId == nil ? "New Smart Playlist" : "Edit Rules")
                 Section {
                     TextField("Name", text: $name)
                 }
@@ -188,15 +189,14 @@ struct SmartPlaylistEditor: View {
                     }
                     ForEach(found.prefix(5)) { song in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(song.title).lineLimit(1)
-                            Text(song.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            MarqueeText(text: song.displayTitle, alignment: .leading)
+                            MarqueeText(text: song.displayArtist?.displayCredit ?? "", font: .caption, color: .secondary, alignment: .leading)
                         }
                     }
                 }
             }
             .tint(accent)
-            .navigationTitle(playlistId == nil ? "New Smart Playlist" : "Edit Rules")
-            .navigationBarTitleDisplayMode(.inline)
+            .settingsPageBar(playlistId == nil ? "New Smart Playlist" : "Edit Rules")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

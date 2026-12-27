@@ -46,16 +46,14 @@ struct MacSongsView: View {
         case .random: key = "random"
         case .genre: key = "genre"
         }
-        // The phone's defaults: the whole library and the favourites newest first, the rest
-        // in their own order.
-        let byDate = kind == .all || kind == .favorites
+        // The phone's defaults: the whole library newest first; the favourites last liked
+        // first, as the server keeps them; the rest in their own order.
+        let byDate = kind == .all
         _sortOrder = AppStorage(wrappedValue: byDate ? .recentlyAdded : .none, "mac_songs_sort_\(key)")
         _sortAscending = AppStorage(wrappedValue: true, "mac_songs_sort_ascending_\(key)")
     }
 
     private let pageSize = 500
-    /// A stop, so a mis-configured server can't spin forever.
-    private let ceiling = 20_000
 
     private var title: Text {
         switch kind {
@@ -93,15 +91,19 @@ struct MacSongsView: View {
                         .monospacedDigit()
                     if isLoading { ProgressView().controlSize(.small) }
                     Spacer()
-                    sortMenu
-                    Button { player.playShuffled(songs, source: source) } label: {
-                        Label("Shuffle", systemImage: "shuffle")
+                    MacCircleButton(systemImage: "shuffle", help: "Shuffle") {
+                        player.playShuffled(songs, source: source)
                     }
-                    .controlSize(.small)
+                    MacPlayPill {
+                        if let first = sorted.first { player.playSong(first, fromQueue: sorted, source: source) }
+                    }
                 }
                 .padding(.horizontal, 28)
                 .padding(.top, 26)
-                .padding(.bottom, 10)
+                sortChips
+                    .padding(.horizontal, 28)
+                    .padding(.top, 10)
+                    .padding(.bottom, 10)
                 MacSongTable(songs: sorted, source: source)
             }
         }
@@ -113,28 +115,35 @@ struct MacSongsView: View {
         .onChange(of: sortAscending) { _, _ in resort() }
     }
 
-    private var sortMenu: some View {
-        Menu {
-            Picker("Sort By", selection: $sortOrder) {
-                ForEach(Sort.allCases, id: \.self) { order in
-                    Text(label(for: order)).tag(order)
+    /// The phone's sort chips: every order in view, the chosen one filled. Clicking it
+    /// again turns the order round, its arrow showing which way.
+    private var sortChips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 7) {
+                ForEach(Sort.allCases.filter { kind != .all || $0 != .none }, id: \.self) { order in
+                    let on = order == sortOrder
+                    Button {
+                        if on { sortAscending.toggle() } else { sortOrder = order }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(label(for: order))
+                            if on, order != .none {
+                                Image(systemName: sortAscending ? "arrow.up" : "arrow.down")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(on ? Color.black : Color.primary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(on ? Color.white : Color.white.opacity(0.1), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.inline)
-            Divider()
-            Button {
-                sortAscending.toggle()
-            } label: {
-                Label(sortAscending ? "Descending" : "Ascending",
-                      systemImage: sortAscending ? "arrow.down" : "arrow.up")
-            }
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
         }
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .controlSize(.small)
-        .help("Sort By")
+        .scrollIndicators(.hidden)
     }
 
     /// "Default" said nothing about what order it was; each list names its own.
@@ -212,11 +221,12 @@ struct MacSongsView: View {
         return played.isEmpty ? all : Array(played.prefix(100))
     }
 
-    /// Pages of `pageSize` from the offset, until a short page or the ceiling.
+    /// Pages of `pageSize` from the offset, until a short page or one with nothing new.
     private func loadPaged(_ page: (Int) async throws -> [Song]) async {
         var collected: [Song] = []
         var seen = Set<String>()
-        while collected.count < ceiling {
+        // No cap: the loop ends on a short page, an empty one, or one that adds nothing new.
+        while true {
             guard let batch = try? await page(collected.count), !batch.isEmpty else { break }
 
             // Deduplicated, and stopped as soon as a page adds nothing new. Not every
@@ -255,7 +265,7 @@ struct MacAlbumArtistsView: View {
     @State private var isLoading = false
 
     var body: some View {
-        MacGrid(title: "Album Artists", items: artists, isLoading: isLoading, emptyMessage: "No artists") { artist in
+        MacGrid(title: "Album Artists", items: artists, isLoading: isLoading, emptyMessage: "No artists", coverArt: { $0.coverArt }) { artist in
             NavigationLink(value: artist) {
                 MacCoverTile(coverArt: artist.coverArt, title: artist.name,
                              subtitle: artist.albumCount.map { String(localized: "\($0) albums") },
@@ -338,6 +348,75 @@ struct MacGenresView: View {
                 .sorted { ($0.songCount ?? 0) > ($1.songCount ?? 0) }
         } catch {
             AppLogger.shared.log("❌ genres failed: \(error.localizedDescription)")
+        }
+    }
+}
+
+/// The server's internet radio stations, as the phone's Library lists them (issue 65): a click
+/// plays the station with the others around it, to skip through, through the same
+/// `playStation` as the phone and CarPlay. They're added in the server's own web page; the
+/// app only plays them.
+struct MacRadioStationsView: View {
+    @State private var serverManager = ServerManager.shared
+    @State private var player = AudioPlayer.shared
+    @State private var stations: [InternetRadioStation] = []
+    @State private var isLoading = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Radio Stations").auraDisplay(52)
+                .padding(.horizontal, 28)
+                .padding(.top, 26)
+                .padding(.bottom, 4)
+            if isLoading && stations.isEmpty {
+                MacLoadingState()
+            } else if stations.isEmpty {
+                ContentUnavailableView("No radio stations on your server", systemImage: "radio")
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
+                        ForEach(stations) { station in
+                            Button { player.playStation(station, from: stations) } label: { tile(station) }
+                                .buttonStyle(MacPressStyle())
+                                .macHoverLift(scale: 1.015)
+                        }
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 20)
+                }
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .navigationTitle("Radio Stations")
+        .task { await load() }
+    }
+
+    /// The genre tile with the station's picture, or a cover drawn from its name when it has
+    /// none; the one playing is named in the accent.
+    private func tile(_ station: InternetRadioStation) -> some View {
+        HStack(spacing: 10) {
+            CoverArtImage(coverArt: station.stationArt, size: 32, cornerRadius: 4,
+                          placeholderName: station.name, placeholderKind: .station)
+            Text(station.name)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(player.currentSong?.id == station.song.id ? Color.appAccent : .primary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 48)
+        .background(.primary.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .contentShape(Rectangle())
+    }
+
+    private func load() async {
+        guard let server = serverManager.currentServer else { return }
+        defer { isLoading = false }
+        do {
+            stations = try await SubsonicClient.shared.getInternetRadioStations(server: server)
+        } catch {
+            AppLogger.shared.log("❌ Radio stations load error: \(error.localizedDescription)")
         }
     }
 }

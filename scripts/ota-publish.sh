@@ -67,8 +67,11 @@ xcode() {
 
 echo "→ archive"
 # Debug, like a cable install: Release hides what is still being worked on (Wrapped).
+# Optimised all the same: unoptimised Swift sorted and listed a 20 000-song library
+# many times slower than the App Store build, so the phone showed lags users never get.
 xcode archive -project Aura/Aura.xcodeproj -scheme Aura -configuration Debug \
-  -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -allowProvisioningUpdates
+  -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -allowProvisioningUpdates \
+  SWIFT_OPTIMIZATION_LEVEL=-O
 
 echo "→ export"
 xcode -exportArchive -archivePath "$ARCHIVE" \

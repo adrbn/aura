@@ -22,7 +22,7 @@ struct MacArtistsView: View {
 
     var body: some View {
         MacGrid(title: "Artists", trailing: AnyView(sortPicker),
-                items: shown, isLoading: isLoading, emptyMessage: "No artists") { artist in
+                items: shown, isLoading: isLoading, emptyMessage: "No artists", coverArt: { $0.coverArt }) { artist in
             NavigationLink(value: artist) {
                 MacCoverTile(coverArt: artist.coverArt, title: artist.name,
                              subtitle: subtitle(artist),
@@ -52,7 +52,7 @@ struct MacArtistsView: View {
         let albums = artist.albumCount.map { String(localized: "\($0) albums") }
         guard AppSettings.shared.showPlayCounts || order == "Most Played",
               let plays = artist.playCount, plays > 0 else { return albums }
-        return [albums, String(localized: "· \(plays) plays")].compactMap { $0 }.joined(separator: " ")
+        return [albums, String(localized: "\(plays) plays")].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func load() async {
@@ -75,6 +75,8 @@ struct MacArtistDetailView: View {
     @State private var showsAllSongs = false
     /// The portrait the artist's info points to, shown when the server has none of its own.
     @State private var photo: String?
+    /// Moves once the right photo took the place of a namesake's.
+    @State private var photoVersion = 0
     @State private var showsPhoto = false
     @State private var isDownloadingAll = false
     @State private var downloadedAlbumIds: Set<String> = []
@@ -93,28 +95,28 @@ struct MacArtistDetailView: View {
                     title: artist.name,
                     subtitle: String(localized: "\(albums.count) albums"),
                     placeholderName: artist.name,
-                    onCoverTap: { showsPhoto = true }
+                    onCoverTap: { showsPhoto = true },
+                    logoName: artist.name
                 ) {
-                    Button { play() } label: { Label("Play", systemImage: "play.fill") }
-                    Button { player.playShuffled(topSongs, source: source) } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                    }
-                    .disabled(topSongs.isEmpty)
-                    Button { mix() } label: { Label("Instant Mix", systemImage: "sparkles") }
+                    MacCircleButton(systemImage: "shuffle", help: "Shuffle") { player.playShuffled(topSongs, source: source) }
                         .disabled(topSongs.isEmpty)
-                    Button { toggleStar() } label: { Image(systemName: isStarred ? "heart.fill" : "heart") }
-                        .help(isStarred ? "Unfavourite" : "Favourite")
+                    MacPlayPill { play() }
+                    .disabled(topSongs.isEmpty)
+                    MacCircleButton(systemImage: isStarred ? "heart.fill" : "heart",
+                                    help: isStarred ? "Unfavourite" : "Favourite") { toggleStar() }
                         .disabled(!loaded)
-                    Button { if !allAlbumsDownloaded { downloadAllAlbums() } } label: {
-                        if isDownloadingAll {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: allAlbumsDownloaded ? "checkmark" : "arrow.down")
+                    MacMoreMenu {
+                        Button { mix() } label: { Label("Instant Mix", systemImage: "sparkles") }
+                            .disabled(topSongs.isEmpty)
+                        Button { if !allAlbumsDownloaded { downloadAllAlbums() } } label: {
+                            Label(allAlbumsDownloaded ? "Downloaded" : "Download",
+                                  systemImage: allAlbumsDownloaded ? "checkmark" : "arrow.down")
                         }
+                        .disabled(albums.isEmpty || isDownloadingAll || allAlbumsDownloaded)
                     }
-                    .help("Download")
-                    .disabled(albums.isEmpty || isDownloadingAll)
+                    if isDownloadingAll { ProgressView().controlSize(.small) }
                 }
+                .id(photoVersion)
 
                 if !loaded {
                     MacLoadingState().frame(height: 240)
@@ -127,7 +129,8 @@ struct MacArtistDetailView: View {
                         .scrollDisabled(true)
                     if topSongs.count > 10 {
                         Button(showsAllSongs ? "Show Less" : "See All Songs") { showsAllSongs.toggle() }
-                            .buttonStyle(.link)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.appAccent)
                             .padding(.horizontal, 28)
                             .padding(.top, 6)
                     }
@@ -142,6 +145,9 @@ struct MacArtistDetailView: View {
                 }
             }
         }
+        // In the light of the artist's photo, as the album page is in its cover's.
+        .background { ZStack { ArtworkCanvas(coverArt: artist.coverArt, height: 640); MacFadingGrid() } }
+        .overlay(alignment: .top) { MacTopVeil(coverArt: artist.coverArt) }
         .navigationTitle(artist.name)
         .task { await load() }
         .sheet(isPresented: $showsPhoto) {
@@ -191,25 +197,24 @@ struct MacArtistDetailView: View {
         async let starredFetch = try? SubsonicClient.shared.getStarred2(server: server)
         async let infoFetch = try? SubsonicClient.shared.getArtistInfo2(server: server, id: artist.id)
         var songs = (try? await SubsonicClient.shared.getTopSongs(server: server, artistName: artist.name)) ?? []
+        let popularCount = songs.count
         if let more = try? await SubsonicClient.shared.search3(
             server: server, query: artist.name, artistCount: 0, albumCount: 100, songCount: 200) {
             let songIds = Set(songs.map(\.id))
             songs += (more.song ?? []).filter {
                 !songIds.contains($0.id)
-                    && ($0.artistId == artist.id || $0.artist?.localizedCaseInsensitiveContains(artist.name) == true)
+                    && ($0.artistId == artist.id || Self.credits($0.artist, artist.name))
             }
+            // A composer or producer who sings nothing: the songs they had a hand in.
+            if songs.isEmpty { songs = (more.song ?? []).filter { $0.involves(artist.id) } }
             var albumIds = Set(allAlbums.map(\.id))
             for album in more.album ?? [] where !albumIds.contains(album.id)
-                && album.artist?.localizedCaseInsensitiveContains(artist.name) == true {
+                && Self.credits(album.artist, artist.name) {
                 allAlbums.append(album)
                 albumIds.insert(album.id)
             }
         }
-        // Stable on ties, so the server's own ranking from getTopSongs stays in front.
-        topSongs = songs.enumerated().sorted { a, b in
-            let pa = a.element.playCount ?? 0, pb = b.element.playCount ?? 0
-            return pa == pb ? a.offset < b.offset : pa > pb
-        }.map(\.element)
+        topSongs = Song.rankedTopSongs(songs, popularCount: popularCount)
         albums = allAlbums.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
         isStarred = await starredFetch?.artist?.contains { $0.id == artist.id } ?? false
         // The info's portrait only when the server has none of its own.
@@ -223,6 +228,9 @@ struct MacArtistDetailView: View {
             }
             if own == nil { photo = url }
         }
+        // The server may have taken a namesake's photo: the records tell who it is.
+        if let match = await ArtistIdentity.match(name: artist.name, titles: allAlbums.map(\.name) + songs.map(\.title)),
+           await ArtistIdentity.repairPhoto(artist.coverArt, of: artist.name, match) { photoVersion += 1 }
     }
 
     private func play() {
@@ -260,6 +268,19 @@ struct MacArtistDetailView: View {
                 downloadedAlbumIds.insert(album.id)
             }
             isDownloadingAll = false
+        }
+    }
+
+    /// Whether `credit` names `name` as one of its artists: "Longo • Cronin" or "Crowded
+    /// House" hold the letters of "Cro" but are not by him.
+    static func credits(_ credit: String?, _ name: String) -> Bool {
+        guard let credit else { return false }
+        var names = [credit]
+        for separator in [" • ", " · ", "; ", ", ", " & ", " feat. ", " ft. ", " featuring ", " with "] {
+            names = names.flatMap { $0.components(separatedBy: separator) }
+        }
+        return ([credit] + names).contains {
+            $0.trimmingCharacters(in: .whitespaces).compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
         }
     }
 }

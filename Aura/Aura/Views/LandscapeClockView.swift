@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The phone on its side, on a nightstand or a desk: the song and a large clock, or the
-/// lyrics, big.
+/// The phone on its side, in a car holder or on a desk: a large cover, the song and big
+/// buttons to reach without looking, or the lyrics, big. A swipe anywhere changes song (#75).
 ///
 /// The interface itself never rotates. The view turns its own content a quarter turn to
 /// face the way the phone is held. Letting iOS rotate the window meant Now Playing was laid
@@ -24,17 +24,24 @@ struct LandscapeClockView: View {
     /// Quarter turns: +90° with the phone's top to the left, -90° with it to the right.
     @State private var angle: Double = 90
     @State private var showsLyrics = false
+    /// The time large across the top, the cover and the song small at the foot (A), instead
+    /// of the large cover and big buttons (B).
+    @State private var bigClock = false
     @State private var isShown = false
-    @AppStorage("landscapeClockStyle") private var clockStyle: ClockStyle = .digital
+    /// Set while a finger slides, so lifting it after a swipe isn't also read as a tap on
+    /// the cover or the lyrics; cleared a moment after.
+    @State private var swiping = false
+    /// Set while a finger carries the song along the bar, so the swipe doesn't change song.
+    @State private var scrubbing = false
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    enum ClockStyle: String {
-        case digital, analog
-    }
-
-    /// Clear of the Dynamic Island, whichever side it is on.
-    private static let sideInset: CGFloat = 60
+    /// The Dynamic Island's side needs more room than the other.
+    private static let islandInset: CGFloat = 78
+    private static let edgeInset: CGFloat = 44
+    /// The island is on the left of the turned content with the phone's top to the left.
+    private var leadingInset: CGFloat { angle > 0 ? Self.islandInset : Self.edgeInset }
+    private var trailingInset: CGFloat { angle > 0 ? Self.edgeInset : Self.islandInset }
     private static let fade = Animation.easeOut(duration: 0.25)
 
     var body: some View {
@@ -51,8 +58,27 @@ struct LandscapeClockView: View {
                     .rotationEffect(.degrees(angle))
                     .position(x: geo.size.width / 2, y: geo.size.height / 2)
             }
+            // Read on the unturned screen: what the eye sees as a sideways swipe runs along
+            // the screen's height, one way or the other depending on the side it lies on.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 15)
+                    .onChanged { _ in swiping = true }
+                    .onEnded { drag in
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(350))
+                            swiping = false
+                        }
+                        guard !scrubbing else { return }
+                        let across = angle > 0 ? drag.translation.height : -drag.translation.height
+                        let along = angle > 0 ? drag.translation.width : -drag.translation.width
+                        guard abs(across) > 70, abs(across) > abs(along) * 1.5 else { return }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        if across < 0 { player.next() } else { player.previous() }
+                    }
+            )
         }
         .ignoresSafeArea()
+        .environment(\.layoutDirection, .leftToRight)
         .opacity(isShown ? 1 : 0)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -62,20 +88,27 @@ struct LandscapeClockView: View {
             angle = Self.angle(for: orientation) ?? 90
             showsLyrics = lyricsMode && hasSyncedLyrics
             withAnimation(Self.fade) { isShown = true }
-            keepAwakeIfCharging()
+            keepAwake()
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             let now = UIDevice.current.orientation
             if now == .portrait {
-                leave()
+                // Turning from one side to the other passes through upright: only a phone
+                // still upright half a second later means it's over. Closing on the way
+                // through also kept it shut on the new side.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if UIDevice.current.orientation == .portrait { leave() }
+                }
             } else if let turned = Self.angle(for: now), turned != angle {
                 withAnimation(.smooth(duration: 0.45)) { angle = turned }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
-            keepAwakeIfCharging()
+            keepAwake()
         }
+        .onChange(of: player.isPlaying) { _, _ in keepAwake() }
         .task(id: player.currentSong?.coverArt) { await loadBackground() }
     }
 
@@ -95,18 +128,18 @@ struct LandscapeClockView: View {
         }
     }
 
-    /// On a charger the phone is a clock, and stays lit; on battery it sleeps as it always
-    /// does rather than drain overnight.
-    private func keepAwakeIfCharging() {
+    /// Lit while the music plays, as in a car, or on a charger; paused on battery, it
+    /// sleeps as it always does.
+    private func keepAwake() {
         UIDevice.current.isBatteryMonitoringEnabled = true
         let state = UIDevice.current.batteryState
-        UIApplication.shared.isIdleTimerDisabled = state == .charging || state == .full
+        UIApplication.shared.isIdleTimerDisabled = player.isPlaying || state == .charging || state == .full
     }
 
     // MARK: - Layout
 
     private var background: some View {
-        Color.black
+        Color.themeBg
             .overlay {
                 if let img = backgroundImage {
                     Image(uiImage: img)
@@ -114,7 +147,7 @@ struct LandscapeClockView: View {
                         .aspectRatio(contentMode: .fill)
                         .blur(radius: 100)
                         .scaleEffect(1.4)
-                        .overlay(Color.black.opacity(0.6))
+                        .overlay(Color.themeBg.opacity(0.55))
                         .transition(.opacity)
                 }
             }
@@ -126,20 +159,18 @@ struct LandscapeClockView: View {
         ZStack {
             if showsLyrics && hasSyncedLyrics {
                 // A tap anywhere goes back to the clock.
-                LandscapeLyrics(size: size)
-                    .contentShape(Rectangle())
-                    .onTapGesture { showsLyrics = false }
+                // Rebuilt for each song: lines of the last one, animating out, read past
+                // the end of the next one's shorter list.
+                lyricsPanel
+                    .padding(.leading, leadingInset)
+                    .padding(.trailing, trailingInset)
                     .transition(.opacity)
             } else {
-                // The time first, as a bedside clock reads; the song beside it.
-                HStack(spacing: 0) {
-                    clockPanel(size: size)
-                        .frame(width: (size.width - Self.sideInset * 2) * 0.58)
-                    songPanel(size: size)
-                        .frame(maxWidth: .infinity)
-                }
-                .padding(.horizontal, Self.sideInset)
-                .transition(.opacity)
+                // A large cover to the left, the song, the time and big buttons to the right.
+                carPanel(size: size)
+                    .padding(.leading, leadingInset)
+                    .padding(.trailing, trailingInset)
+                    .transition(.opacity)
             }
         }
         .animation(Self.fade, value: showsLyrics)
@@ -148,125 +179,166 @@ struct LandscapeClockView: View {
     /// One line at a time needs to know which line: lyrics without timing stay off.
     private var hasSyncedLyrics: Bool { player.lyrics.contains { $0.time != nil } }
 
-    private func songPanel(size: CGSize) -> some View {
-        let artSize = min(size.height * 0.34, size.width * 0.17)
-        return VStack(spacing: 0) {
+    /// The song small at the top, the time to its right, the sung line big below and the
+    /// next one quieter under it, the bar at the foot.
+    private var lyricsPanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let song = player.currentSong {
+                HStack(spacing: 10) {
+                    CoverArtAsyncImage(coverArt: song.coverArt, size: 38)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                    VStack(alignment: .leading, spacing: 1) {
+                        MarqueeText(text: song.displayTitle, font: .subheadline.weight(.semibold),
+                                    color: .white, alignment: .leading)
+                        MarqueeText(text: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"),
+                                    font: .caption, color: .white.opacity(0.65), alignment: .leading)
+                    }
+                    Spacer(minLength: 16)
+                    clock(size: 28)
+                }
+            }
+            // A tap on the lines goes back to the cover.
+            LandscapeLyricLines()
+                .id(player.currentSong?.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { if !swiping { showsLyrics = false } }
+            progress
+        }
+        .padding(.vertical, 22)
+    }
+
+    private func clock(size: CGFloat) -> some View {
+        Text(currentTime, format: .dateTime.hour().minute())
+            .font(.system(size: size, weight: .regular))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .lineLimit(1)
+    }
+
+    /// One set of pieces in two arrangements: a tap on the time makes it grow across the top
+    /// while the cover shrinks to the foot with the song beside it, and back.
+    private func carPanel(size: CGSize) -> some View {
+        let width = size.width - Self.islandInset - Self.edgeInset
+        // Half the width at most: on the closed Duo, nearly square, a cover as tall as the
+        // screen ran under the camera and squeezed the song into a narrow column.
+        let art = min(size.height - 72, width / 2)
+        let side = bigClock ? Self.smallArt : art
+        let column = art + 28
+        // As tall as the screen allows; "11:46 AM" is held by the width instead.
+        let digits = CGFloat(currentTime.formatted(.dateTime.hour().minute()).count)
+        let large = min(size.height * 0.42, width / (digits * 0.56))
+        // The large time, the date under it and the small cover each need their own height.
+        let height = bigClock ? max(art, large * 0.86 + 44 + Self.smallArt) : art
+        return ZStack(alignment: .topLeading) {
             if let song = player.currentSong {
                 // The cover opens the lyrics. A real button: a tap gesture on the cover
                 // went unanswered inside the turned content.
-                Button { showsLyrics = true } label: {
-                    CoverArtAsyncImage(coverArt: song.coverArt, size: artSize)
+                Button { if !swiping { showsLyrics = true } } label: {
+                    CoverArtAsyncImage(coverArt: song.coverArt, size: art)
+                        .clipShape(RoundedRectangle(cornerRadius: bigClock ? 10 * art / Self.smallArt : 12))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!hasSyncedLyrics)
+                // Not `.disabled`: a plain button greys its label, here the cover itself.
+                .allowsHitTesting(hasSyncedLyrics)
+                .accessibilityHidden(!hasSyncedLyrics)
                 .accessibilityLabel("Show Lyrics")
-                .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
-                .scaleEffect(player.isPlaying ? 1.0 : 0.94)
+                .shadow(color: .black.opacity(0.45), radius: 20, y: 8)
+                .scaleEffect(player.isPlaying || bigClock ? 1.0 : 0.95)
                 .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
+                .scaleEffect(side / art, anchor: .bottomLeading)
+                .frame(maxHeight: .infinity, alignment: .bottom)
 
-                VStack(spacing: 3) {
-                    Text(song.title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                    Text(song.artist ?? String(localized: "Unknown Artist"))
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.6))
+                VStack(alignment: .leading, spacing: 0) {
+                    MarqueeText(text: song.displayTitle, font: .title2.weight(.bold), color: .white, alignment: .leading)
+                    MarqueeText(text: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"),
+                                font: .title3, color: .white.opacity(0.65), alignment: .leading)
+                        .padding(.top, 2)
+                    progress.padding(.top, bigClock ? 4 : 18)
                 }
-                .lineLimit(1)
-                .frame(width: artSize + 60)
-                .padding(.top, 18)
+                .padding(.leading, bigClock ? side + 18 : column)
+                .frame(maxHeight: .infinity, alignment: bigClock ? .bottom : .center)
 
-                progress
-                    .frame(width: artSize)
-                    .padding(.top, 22)
+                Text(currentTime, format: .dateTime.weekday(.wide).month().day())
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    // Beside the small time, it stops before the digits.
+                    .frame(width: bigClock ? width / 1.35 : width - column - digits * 18 - 12, alignment: .leading)
+                    .scaleEffect(bigClock ? 1.35 : 1, anchor: .topLeading)
+                    .offset(x: bigClock ? 0 : column, y: bigClock ? large * 0.86 : 5)
 
+                growingClock(large: large)
+
+                transport
+                    .padding(.leading, column)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .opacity(bigClock ? 0 : 1)
+                    .allowsHitTesting(!bigClock)
+                    .accessibilityHidden(bigClock)
             }
         }
-        .frame(maxHeight: .infinity)
-    }
-
-    /// Where the song is, to read at a glance — not a slider to catch by mistake.
-    private var progress: some View {
-        let fraction = player.duration > 0 ? min(max(player.currentTime / player.duration, 0), 1) : 0
-        return GeometryReader { bar in
-            Capsule().fill(.white.opacity(0.18))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.75))
-                        .frame(width: bar.size.width * fraction)
-                }
-        }
-        .frame(height: 3)
-    }
-
-    /// The time, digital or with hands; a tap on it changes which, and it's remembered.
-    private func clockPanel(size: CGSize) -> some View {
-        Group {
-            switch clockStyle {
-            case .digital: digitalClock(size: size)
-            case .analog: analogClock(diameter: min(size.height * 0.6, size.width * 0.32))
-            }
-        }
+        .frame(height: height)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(Self.fade) { clockStyle = clockStyle == .digital ? .analog : .digital }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Switches between a digital and an analog clock")
     }
 
-    private func digitalClock(size: CGSize) -> some View {
-        // Scaled to the screen, so it reads large on every device and never clips.
-        let timeSize = min(size.height * 0.3, size.width * 0.14)
-        return VStack(spacing: 4) {
-            Text(currentTime, format: .dateTime.hour().minute())
-                .font(.system(size: timeSize, weight: .semibold))
-                .foregroundStyle(.white)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .animation(.smooth, value: currentTime.formatted(.dateTime.hour().minute()))
-            Text(currentTime, format: .dateTime.weekday(.wide).month().day())
-                .font(.system(size: max(timeSize * 0.16, 15), weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+    private static let smallArt: CGFloat = 92
+
+    /// Drawn at its large size and scaled down in the corner, so it grows without its digits
+    /// being laid out again on the way.
+    private func growingClock(large: CGFloat) -> some View {
+        Button {
+            guard !swiping else { return }
+            withAnimation(.smooth(duration: 0.5)) { bigClock.toggle() }
+        } label: {
+            clock(size: large)
+                .fixedSize()
+                // The line's empty top, so the digits themselves meet the cover's top edge.
+                .padding(.top, -large * 0.24)
+                // Small, it takes ten points more on each side: easier to hit in a car.
+                .contentShape(Rectangle().inset(by: bigClock ? 0 : -large / 3))
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
+        .buttonStyle(.plain)
+        .scaleEffect(bigClock ? 1 : 30 / large, anchor: bigClock ? .topLeading : .topTrailing)
+        .frame(maxWidth: .infinity, alignment: bigClock ? .leading : .trailing)
     }
 
-    private func analogClock(diameter: CGFloat) -> some View {
-        let calendar = Calendar.current
-        let hour = Double(calendar.component(.hour, from: currentTime) % 12)
-        let minute = Double(calendar.component(.minute, from: currentTime))
-        let second = Double(calendar.component(.second, from: currentTime))
-
-        return ZStack {
-            Circle()
-                .stroke(.white.opacity(0.15), lineWidth: 2)
-            ForEach(0..<12, id: \.self) { i in
-                Rectangle()
-                    .fill(.white.opacity(i % 3 == 0 ? 0.6 : 0.25))
-                    .frame(width: i % 3 == 0 ? 2.5 : 1.5, height: i % 3 == 0 ? 14 : 8)
-                    .offset(y: -diameter / 2 + 16)
-                    .rotationEffect(.degrees(Double(i) * 30))
+    /// Big enough to hit in a car holder without looking.
+    private var transport: some View {
+        HStack {
+            Spacer()
+            Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)) }
+                .accessibilityLabel("Previous")
+            Spacer()
+            Button { player.togglePlayPause() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 44))
+                    .contentTransition(.symbolEffect(.replace))
             }
-            hand(width: 4, length: diameter * 0.25, colour: .white)
-                .rotationEffect(.degrees((hour + minute / 60) * 30))
-            hand(width: 2.5, length: diameter * 0.35, colour: .white.opacity(0.8))
-                .rotationEffect(.degrees(minute * 6))
-            hand(width: 1.5, length: diameter * 0.38, colour: accentColor)
-                .rotationEffect(.degrees(second * 6))
-            Circle().fill(accentColor).frame(width: 8, height: 8)
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            Spacer()
+            Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)) }
+                .accessibilityLabel("Next")
+            Spacer()
         }
-        .frame(width: diameter, height: diameter)
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .frame(height: 56)
     }
 
-    private func hand(width: CGFloat, length: CGFloat, colour: Color) -> some View {
-        RoundedRectangle(cornerRadius: width / 2)
-            .fill(colour)
-            .frame(width: width, height: length)
-            .offset(y: -length / 2)
+    /// The same bar as Now Playing: a finger slid along it carries the song from where it is.
+    private var progress: some View {
+        PlayerProgressBar { dragging in
+            if dragging {
+                scrubbing = true
+            } else {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    scrubbing = false
+                }
+            }
+        }
     }
 
     /// The cover for the blurred background, from the artwork cache — so it's there offline
@@ -289,70 +361,97 @@ struct LandscapeClockView: View {
 
 // MARK: - Lyrics, on its side
 
-/// The sung line alone in the middle, the one before above and the next below, quiet,
-/// blurred and well apart. A whole column read as a wall of text from across a room.
-private struct LandscapeLyrics: View {
-    let size: CGSize
-
+/// The line sung in the middle, the one before and the one after smaller either side of it,
+/// by Now Playing's rules: which line has the focus, one text size so a line never wraps
+/// again as it arrives, the words lighting one by one, the blur, the translation.
+private struct LandscapeLyricLines: View {
     @Environment(AudioPlayer.self) private var player
     @State private var translator = LyricsTranslator.shared
     @State private var appSettings = AppSettings.shared
+    /// The Now Playing switch: off for those who sing along and want the next line sharp.
+    @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
 
-    private static let motion = Animation.smooth(duration: 0.6)
+    private static let motion = Animation.smooth(duration: 0.5)
+    private static let edgeFade: CGFloat = 22
 
     var body: some View {
-        let (anchor, sung) = position
-        let gap = size.height * 0.3
-        ZStack {
-            ForEach(max(anchor - 1, 0)...min(anchor + 1, player.lyrics.count - 1), id: \.self) { index in
-                let isCurrent = index == anchor && sung
-                line(player.lyrics[index], isCurrent: isCurrent)
-                    .scaleEffect(isCurrent ? 1 : 0.7)
-                    .opacity(isCurrent ? 1 : 0.28)
-                    .blur(radius: isCurrent ? 0 : 3)
-                    .offset(y: CGFloat(index - anchor) * gap)
+        let lines = player.lyrics
+        let sung = LyricWordTiming.sungTogether(
+            lines: lines, focus: LyricWordTiming.heldIndex(lines: lines, at: player.lyricsTime), at: player.lyricsTime)
+        // Two either side, the outer ones unseen: a line comes into view and leaves it by
+        // moving, never by being added or taken away.
+        let shown = lines.indices.clamped(to: sung.lowerBound - 2 ..< sung.upperBound + 3)
+        SungLineStack(sung: sung.lowerBound - shown.lowerBound ... sung.upperBound - shown.lowerBound) {
+            ForEach(shown, id: \.self) { index in
+                line(index, of: lines, distance: min(index - sung.lowerBound, 0) + max(index - sung.upperBound, 0))
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, 90)
-        .frame(width: size.width, height: size.height)
-        .animation(Self.motion, value: anchor)
         .animation(Self.motion, value: sung)
+        .animation(Self.motion, value: translator.lines.count)
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.edgeFade)
+                Color.white
+                LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.edgeFade)
+            }
+            .padding(.horizontal, -16)   // room for the blur
+        }
     }
 
-    private func line(_ line: LyricsLine, isCurrent: Bool) -> some View {
-        VStack(spacing: 6) {
-            Text(line.text)
-                // One size for every line, as in portrait: a line set smaller re-wraps
-                // when it becomes the sung one. The neighbours are scaled down instead.
-                .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(3)
-            if isCurrent, appSettings.translateLyrics,
-               let translation = translator.lines[line.text], !translation.isEmpty {
+    private func line(_ index: Int, of lines: [LyricsLine], distance: Int) -> some View {
+        let line = lines[index]
+        let isSung = distance == 0
+        // Has the focus but hasn't begun: the coming line in a break, or the first one.
+        let isAnticipated = isSung && (line.time ?? 0) > player.lyricsTime
+        return VStack(alignment: .leading, spacing: 6) {
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isSung || !player.isPlaying)) { _ in
+                LyricWordTiming.text(
+                    line.text,
+                    words: isSung && appSettings.betaKaraokeLyrics
+                        ? LyricWordTiming.timedWords(lines: lines, index: index) : nil,
+                    at: player.liveLyricsTime)
+                    .font(.system(size: 42, weight: .bold))
+                    .minimumScaleFactor(0.5)   // only a line taller than the screen shrinks
+            }
+            if appSettings.translateLyrics, let translation = translator.lines[line.text], !translation.isEmpty {
                 Text(translation)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .lineLimit(2)
+                    .font(.system(size: 22, weight: .semibold))
+                    .opacity(0.6)
             }
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.white.opacity(isSung ? (isAnticipated ? 0.45 : 1) : abs(distance) == 1 ? 0.28 : 0))
+        .blur(radius: isSung || !blurNeighbours ? 0 : 5)
+        // Smaller towards the sung line, so its neighbours stay close to it.
+        .scaleEffect(isSung ? 1 : 0.72,
+                     anchor: isSung ? .leading : distance < 0 ? .bottomLeading : .topLeading)
+    }
+}
+
+/// Lines stacked with those being sung in the middle of the room there is; the others run
+/// out from them either side.
+private struct SungLineStack: Layout {
+    /// The sung lines' places among the subviews.
+    let sung: ClosedRange<Int>
+    private let spacing: CGFloat = 14
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
     }
 
-    /// The line to centre on — the last one reached, or the first before any — and
-    /// whether it is being sung now, rather than past in an instrumental break.
-    private var position: (Int, Bool) {
-        var last: Int?
-        for (i, line) in player.lyrics.enumerated() {
-            guard let time = line.time else { continue }
-            if time <= player.currentTime { last = i } else { break }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.indices.contains(sung.upperBound) else { return }
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(bounds.size)).height }
+        let lit = heights[sung].reduce(-spacing) { $0 + $1 + spacing }
+        var y = bounds.midY - lit / 2 - heights[..<sung.lowerBound].reduce(0) { $0 + $1 + spacing }
+        for (line, height) in zip(subviews, heights) {
+            line.place(at: CGPoint(x: bounds.minX, y: y),
+                       proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height + spacing
         }
-        guard let last, let lineTime = player.lyrics[last].time else { return (0, false) }
-        let next = last + 1 < player.lyrics.count ? player.lyrics[last + 1].time : nil
-        let gap = (next ?? player.duration) - lineTime
-        let sung = min(max(Double(player.lyrics[last].text.count) * 0.1, 4), 12)
-        if gap > sung + 2, player.currentTime > lineTime + sung { return (last, false) }
-        return (last, true)
     }
 }

@@ -5,8 +5,78 @@ import Foundation
 /// Links other apps, Shortcuts' Open URL and automations can use:
 /// aura://playlist/<id>, aura://album/<id> (add ?shuffle=1 to shuffle),
 /// aura://compare/<aura> (iPhone), aura://play, aura://pause, aura://toggle, aura://next, aura://previous.
+#if os(iOS)
+/// A song shared to Aura from another app (Shazam, Safari, Messages): looked for on
+/// Soulseek in the sideloaded build, in the library in the App Store one.
+@MainActor @Observable
+final class SharedFind {
+    static let shared = SharedFind()
+    struct Query: Identifiable { let id = UUID(); let text: String }
+    var query: Query?
+
+    private static var defaults: UserDefaults? {
+        UserDefaults(suiteName: "group." + (Bundle.main.bundleIdentifier ?? ""))
+    }
+
+    func take(_ text: String) {
+        Self.defaults?.removeObject(forKey: "pendingFind")
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        #if APPSTORE_BUILD
+        query = Query(text: text)
+        #else
+        // Fetched in the background like a radar song: the card follows it, the user
+        // stays where they were.
+        Task { await fetch(text) }
+        #endif
+    }
+
+    #if !APPSTORE_BUILD
+    private func fetch(_ text: String) async {
+        guard ReleaseFetcher.shared.isAvailable else {
+            ToastManager.shared.show(String(localized: "Turn on Developer Options in Settings first"), icon: "exclamationmark.triangle")
+            return
+        }
+        // The same song is on its album and on compilations ("NRJ Hits 11"): the most-played
+        // copy is the artist's own release, the one Soulseek shares under their name.
+        let songs = await RadarCatalog.search(text)?.songs ?? []
+        guard let first = songs.first,
+              let hit = songs.filter({ $0.artist.id == first.artist.id && RadarRules.sameTitle($0.title, first.title) })
+                  .max(by: { ($0.rank ?? 0) < ($1.rank ?? 0) }),
+              let release = await RadarCatalog.release(ofTrack: String(hit.id)) else {
+            ToastManager.shared.show(String(localized: "Song not found: \(text)"), icon: "magnifyingglass")
+            return
+        }
+        RadarService.shared.remember([release])
+        ReleaseFetcher.shared.get(release, track: SoulseekPick.Track(hit.track), liking: hit.title)
+        ToastManager.shared.show(String(localized: "On its way: \(hit.title)"), icon: "arrow.down.circle.fill")
+    }
+    #endif
+
+    /// What the extension left when it couldn't open the app itself.
+    func takePending() {
+        guard let text = Self.defaults?.string(forKey: "pendingFind") else { return }
+        take(text)
+    }
+
+}
+#endif
+
 enum AuraURL {
     @MainActor static func open(_ url: URL) {
+        #if os(iOS)
+        // A song sent from Files, Mail or Safari ("Open in Aura"): imported like one picked
+        // in the app, then the copy iOS left in the inbox goes.
+        if url.isFileURL {
+            Task {
+                let (imported, _) = await DownloadManager.shared.importFiles([url])
+                if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+                ToastManager.shared.show(String(localized: "Imported: \(imported)"),
+                                         icon: imported > 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+            }
+            return
+        }
+        #endif
         guard url.scheme == "aura" else { return }
         let player = AudioPlayer.shared
         let id = url.pathComponents.dropFirst().first
@@ -43,6 +113,13 @@ enum AuraURL {
                 }
             }
         #if os(iOS)
+        // The downloads on the Lock Screen and in the Dynamic Island.
+        case "downloads": DownloadManager.shared.listAsked = true
+        case "find":
+            // aura://find?q=… from the share extension: a song shared from Shazam, Safari…
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "q" }?.value ?? ""
+            SharedFind.shared.take(query)
         case "compare":
             // aura://compare/<aura> from aura.adrbn.dev/aura/: a friend's aura against mine.
             guard WrappedAvailability.released, let id, let friend = AuraPrint.decode(id) else { return }

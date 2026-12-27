@@ -1,11 +1,28 @@
 import SwiftUI
 import CarPlay
 import Intents
+import CoreSpotlight
+import UserNotifications
 
-class AppDelegate: NSObject, UIApplicationDelegate {
+class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Stored when iOS relaunches us to deliver background download events;
     /// called by DownloadManager once the session has finished processing them.
     static var backgroundSessionCompletionHandler: (() -> Void)?
+
+    /// Set before launch ends, or the tap that launched the app is lost.
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        #if !APPSTORE_BUILD
+        ArrivalNotice.shared.open(response.notification.request.content.userInfo)
+        #endif
+        done()
+    }
 
     /// Vends the scene configuration. SwiftUI's generated Info.plist wipes the custom
     /// `UISceneConfigurations`, so the CarPlay scene must be registered here in code —
@@ -22,8 +39,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         return UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
     }
 
-    /// Upright on a phone screen: the landscape clock turns its own content rather than the
-    /// window. A wide screen — iPhone Duo open — turns with the device like any big display.
+    /// Upright on a phone screen. A wide screen — iPhone Duo open — turns with the device
+    /// like any big display.
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         window?.traitCollection.horizontalSizeClass == .regular ? .allButUpsideDown : .portrait
     }
@@ -37,6 +54,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
+        #if !APPSTORE_BUILD
+        if ArrivalNotice.owns(identifier) {
+            ArrivalNotice.shared.woken(identifier, done: completionHandler)
+            return
+        }
+        #endif
         AppDelegate.backgroundSessionCompletionHandler = completionHandler
         // Touching the singleton recreates the background session so the
         // pending delegate events (finished downloads) get delivered.
@@ -62,6 +85,9 @@ struct AuraApp: App {
         UIScrollView.appearance().showsHorizontalScrollIndicator = false
         applyThemeAppearance()
         WatchLink.shared.start()
+        #if os(iOS)
+        MetalArchiveLock.dropEarly()
+        #endif
     }
 
     var body: some Scene {
@@ -76,10 +102,25 @@ struct AuraApp: App {
                     .environment(audioPlayer)
                     .preferredColorScheme(appSettings.appearanceMode.colorScheme)
                     .tint(appSettings.activeTheme.accentColor)
+                    .toggleStyle(AccentSwitchStyle())
                     .environment(\.appAccentColor, appSettings.activeTheme.accentColor)
                     .onOpenURL { AuraURL.open($0) }
+                    .onContinueUserActivity(CSSearchableItemActionType) { SpokenRequestHandler.play($0) }
                     #if os(iOS)
-                    .sheet(item: Bindable(AuraCompare.shared).friend) { AuraCompareView(theirs: $0) }
+                    // Hung outside the .tint above, these sheets get the accent from here.
+                    .sheet(item: Bindable(AuraCompare.shared).friend) { AuraCompareView(theirs: $0).appAccented() }
+                    #if os(iOS)
+                    .sheet(isPresented: Bindable(ImportReview.shared).isPresented) { ImportReviewSheet().appAccented() }
+                    .sheet(item: Bindable(SongInfoEdit.shared).song) { SongInfoEditor(song: $0).appAccented() }
+                    #endif
+                    #endif
+                    #if os(iOS)
+                    // On a cold launch the scene starts active and onChange never fires: the
+                    // imports' review waits for the downloads list to be read, then opens.
+                    .task {
+                        try? await Task.sleep(for: .seconds(2))
+                        DownloadManager.shared.completeImported()
+                    }
                     #endif
                     .onChange(of: scenePhase) { oldPhase, newPhase in
                         // No auto-open of NowPlayingView on return from background.
@@ -89,12 +130,21 @@ struct AuraApp: App {
                         // Persist the session (song + queue + live position) as soon as we
                         // leave the foreground, so a cold relaunch resumes where we were —
                         // iOS may terminate a backgrounded app with no further callback.
+                        #if os(iOS)
+                        if newPhase == .active {
+                            SharedFind.shared.takePending()
+                            DownloadManager.shared.completeImported()
+                        }
+                        #endif
                         if newPhase == .inactive || newPhase == .background {
                             audioPlayer.persistPlaybackState()
                             // On the way out, while the app still counts as in front: a
                             // transfer started once it is in the background is left to
                             // iOS's discretion and can wait for hours.
                             DownloadManager.shared.handOffQueueForBackground()
+                            #if os(iOS)
+                            MetalArchiveLock.drop()
+                            #endif
                         }
                         // Back in the app: online or offline is decided again, from the
                         // connection as it is now, not as it was when the app was left.
@@ -135,7 +185,7 @@ struct AuraApp: App {
 
                 if showSplash {
                     SplashScreen()
-                        .transition(.opacity.animation(.easeOut(duration: 0.8)))
+                        .transition(.opacity.animation(.easeOut(duration: 0.4)))
                         .zIndex(1)
                 }
             }
@@ -158,7 +208,7 @@ struct AuraApp: App {
             .task {
                 // The welcome wall's covers load during the splash, so they are there when
                 // the first screen appears.
-                if isFirstLaunchFlow || serverManager.currentServer == nil {
+                if isFirstLaunchFlow || !serverManager.hasLibrary {
                     Task { await CoverWallStore.shared.load() }
                 }
                 // Pinned playlists follow you between devices; start listening for the
@@ -166,7 +216,7 @@ struct AuraApp: App {
                 PinSync.shared.start()
                 // Looking for other Auras is what makes iOS ask for the local network: on a
                 // first launch it waits for the onboarding, which explains it first.
-                let onboarding = isFirstLaunchFlow || serverManager.currentServer == nil
+                let onboarding = isFirstLaunchFlow || !serverManager.hasLibrary
                 if !onboarding {
                     RemoteLink.shared.start()
                     #if os(iOS)
@@ -179,9 +229,10 @@ struct AuraApp: App {
                 // sayable until this runs.
                 AuraAppShortcuts.updateAppShortcutParameters()
                 SpokenRequestHandler.prepare(ask: !onboarding)
-                // The lockup settles at ~2.3s (glyph in by 0.5s, still until 1.5s, name out
-                // over 0.8s); hold a beat past that, then fade.
-                try? await Task.sleep(for: .seconds(2.8))
+                // The whole press (~1.15 s) only on a first launch. After that, only as long as
+                // the app takes to start (#64): Home opens from its cached copy, so any longer
+                // only delays it.
+                try? await Task.sleep(for: .seconds(isFirstLaunchFlow ? 1.5 : 0.8))
                 if isFirstLaunchFlow {
                     // First launch: show onboarding immediately, keep splash behind it
                     showOnboarding = true
@@ -213,7 +264,6 @@ struct AuraApp: App {
     private func applyThemeAppearance() {
         let theme = AppSettings.shared.activeTheme
 
-        // Display face for navigation titles.
         let displayLarge = AppTypography.uiDisplay(34)
         let displayInline = AppTypography.uiDisplay(17)
 
@@ -260,20 +310,16 @@ struct AuraApp: App {
 }
 
 struct SplashScreen: View {
-    @State private var appeared = false
-    @State private var revealed = false
     @State private var glyphScale: CGFloat = 1
-    @State private var nameWidth: CGFloat = 0
-    private static let gap: CGFloat = 12
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            // Drifting aurora blobs in the icon's pink, deliberately soft: pink is the
-            // icon's ACCENT, never the field. A saturated pink background reads as a
-            // different brand — and it is what the white wordmark would otherwise need.
-            // These sit below the gold originals' opacities for that reason.
+            // Drifting aurora blobs in the colour chosen in Settings, there from the first
+            // frame (they used to grow in, leaving the screen black for half a second),
+            // deliberately soft:
+            // the accent is never the field, only a glow on black under the white wordmark.
             TimelineView(.animation) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
@@ -282,8 +328,8 @@ struct SplashScreen: View {
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    Color(red: 1.0, green: 0.45, blue: 0.52).opacity(0.60),
-                                    Color(red: 1.0, green: 0.25, blue: 0.31).opacity(0.28),
+                                    Color.appAccent.opacity(0.60),
+                                    Color.appAccent.opacity(0.28),
                                     Color.clear
                                 ],
                                 center: .center,
@@ -296,15 +342,15 @@ struct SplashScreen: View {
                             x: -80 + CGFloat(sin(t * 0.4)) * 30,
                             y: -200 + CGFloat(cos(t * 0.3)) * 25
                         )
-                        .scaleEffect(appeared ? 1.15 + CGFloat(sin(t * 0.5)) * 0.05 : 0.6)
+                        .scaleEffect(1.15 + CGFloat(sin(t * 0.5)) * 0.05)
 
                     // Center-right rose glow
                     Ellipse()
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    Color(red: 1.0, green: 0.35, blue: 0.45).opacity(0.46),
-                                    Color(red: 0.95, green: 0.20, blue: 0.35).opacity(0.20),
+                                    Color.appAccent.opacity(0.46),
+                                    Color.appAccent.opacity(0.20),
                                     Color.clear
                                 ],
                                 center: .center,
@@ -317,15 +363,15 @@ struct SplashScreen: View {
                             x: 100 + CGFloat(cos(t * 0.35)) * 25,
                             y: 50 + CGFloat(sin(t * 0.45)) * 30
                         )
-                        .scaleEffect(appeared ? 1.1 + CGFloat(cos(t * 0.4)) * 0.05 : 0.6)
+                        .scaleEffect(1.1 + CGFloat(cos(t * 0.4)) * 0.05)
 
                     // Bottom soft blush
                     Ellipse()
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    Color(red: 1.0, green: 0.55, blue: 0.60).opacity(0.34),
-                                    Color(red: 0.90, green: 0.30, blue: 0.40).opacity(0.14),
+                                    Color.appAccent.opacity(0.34),
+                                    Color.appAccent.opacity(0.14),
                                     Color.clear
                                 ],
                                 center: .center,
@@ -338,14 +384,14 @@ struct SplashScreen: View {
                             x: -40 + CGFloat(sin(t * 0.5)) * 20,
                             y: 250 + CGFloat(cos(t * 0.35)) * 20
                         )
-                        .scaleEffect(appeared ? 1.2 + CGFloat(sin(t * 0.3)) * 0.06 : 0.6)
+                        .scaleEffect(1.2 + CGFloat(sin(t * 0.3)) * 0.06)
 
                     // Extra subtle highlight glow — adds depth
                     Ellipse()
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    Color(red: 1.0, green: 0.78, blue: 0.82).opacity(0.20),
+                                    Color.appAccent.opacity(0.20),
                                     Color.clear
                                 ],
                                 center: .center,
@@ -358,11 +404,10 @@ struct SplashScreen: View {
                             x: CGFloat(cos(t * 0.6)) * 60,
                             y: -50 + CGFloat(sin(t * 0.4)) * 50
                         )
-                        .scaleEffect(appeared ? 1.0 : 0.4)
+                        .scaleEffect(1.0)
                 }
                 .blur(radius: 65)
             }
-            .animation(.easeOut(duration: 1.8), value: appeared)
 
             // Film grain overlay
             GrainOverlay()
@@ -370,39 +415,21 @@ struct SplashScreen: View {
                 .blendMode(.overlay)
                 .ignoresSafeArea()
 
-            // The glyph is already in the middle (the launch screen draws it too), then slides left while the name comes
-            // out of it to the right, ending as the ▶ Aura lockup.
-            HStack(spacing: Self.gap) {
-                AppIconGlyph().fill(.white).frame(width: 30.4, height: 34.8)
-                    .scaleEffect(glyphScale)
-                Text(verbatim: "Aura")
-                    .font(AppTypography.display(45, relativeTo: .largeTitle))
-                    .foregroundStyle(.white)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nameWidth = $0 }
-                    .offset(x: revealed ? 0 : -(nameWidth + Self.gap))
-                    .opacity(revealed ? 1 : 0)
-                    // Clipped at its own left edge, so it seems to leave the glyph.
-                    .mask(Rectangle().padding(.trailing, -40))
-            }
-            .offset(x: revealed ? 0 : (nameWidth + Self.gap) / 2)
-            // Hidden only until the name is measured, so the glyph's first frame is
-            // already centred, right where the launch screen left it. No fade, no slide.
-            .opacity(nameWidth > 0 ? 1 : 0)
-            .animation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.8), value: revealed)
+            // The glyph alone, where the launch screen left it, pressed once like a button.
+            AppIconGlyph().fill(.white).frame(width: 30.4, height: 34.8)
+                .scaleEffect(glyphScale)
         }
         .ignoresSafeArea()
-        .onAppear { appeared = true }
         .task {
-            // A tap on the glyph: it gives under the finger, comes back up past its size
-            // with one small settle, holds, then shrinks back as the name comes out of it.
-            try? await Task.sleep(for: .seconds(0.35))
-            withAnimation(.easeIn(duration: 0.12)) { glyphScale = 0.9 }
+            // One press, as a finger on a button: it gives (ease-in, 0.12 s, to 88 %), then
+            // is let go on a spring — a damped oscillation, x(t) = e^(-ζωt)·cos(ωt), with
+            // ζ ≈ 0.45 — that passes its size once, a little less the second time, and is
+            // still by ~1.15 s. The screen holds it still until 1.5 s, then fades: the
+            // motion is over well before Home shows.
+            try? await Task.sleep(for: .seconds(0.15))
+            withAnimation(.easeIn(duration: 0.12)) { glyphScale = 0.88 }
             try? await Task.sleep(for: .seconds(0.12))
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { glyphScale = 1.16 }
-            try? await Task.sleep(for: .seconds(0.95))
-            withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.8)) { glyphScale = 1 }
-            revealed = true
+            withAnimation(.spring(duration: 0.85, bounce: 0.45)) { glyphScale = 1 }
         }
     }
 }
@@ -410,6 +437,9 @@ struct SplashScreen: View {
 /// The app icon's play glyph, path for path from AppIcon.icon/Assets/play_glyph.svg,
 /// scaled from its own bounds (x 400–704.9, y 337.3–686.7) into the frame.
 struct AppIconGlyph: Shape {
+    /// Play points the same way in every language.
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+
     func path(in r: CGRect) -> Path {
         let ox = 400.0, oy = 337.3, w = 304.9, h = 349.4
         func p(_ x: Double, _ y: Double) -> CGPoint {
@@ -482,6 +512,7 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
     static func prepare(ask: Bool = true) {
 #if APPSTORE_BUILD || DEBUG
         AudioPlayer.shared.sourceStarted = donate
+        AudioPlayer.shared.songStarted = donate
         guard ask || INPreferences.siriAuthorizationStatus() != .notDetermined else { return }
         INPreferences.requestSiriAuthorization { status in
             guard status == .authorized else { return }
@@ -490,20 +521,53 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
                 let client = SubsonicClient.shared
                 let artists = (try? await client.getArtists(server: server)) ?? []
                 let playlists = (try? await client.getPlaylists(server: server)) ?? []
-                // The system weighs the list by its order and may not read a long one to
-                // the end, so favourites lead and a large library is cut where it stops
-                // being a vocabulary. A name left out can still be asked for — it is only
-                // less likely to be heard right.
                 let favourites = (try? await client.getStarred2(server: server))?.artist ?? []
-                let names = (favourites + artists).map(\.name).prefix(vocabularyLimit)
-                INVocabulary.shared().setVocabularyStrings(
-                    NSOrderedSet(array: Array(names)), of: .mediaMusicArtistName)
+                let frequent = (try? await client.getAlbumList2(server: server, type: "frequent", size: 500)) ?? []
+                let recent = (try? await client.getAlbumList2(server: server, type: "recent", size: 500)) ?? []
+                // The library on the phone knows who sings each song; it takes a moment to load.
+                for _ in 0..<40 where !LibraryIndex.shared.isReady { try? await Task.sleep(for: .seconds(0.5)) }
+                let songs = LibraryIndex.shared.songs ?? []
+                // The songs of "Play … on Aura" come from it: on a first launch it was empty.
+                AuraAppShortcuts.updateAppShortcutParameters()
+                let likeliest = await Task.detached(priority: .utility) { Self.likeliest(songs) }.value
+                let names = vocabulary([
+                    favourites.map(\.name),
+                    likeliest,
+                    (frequent + recent).flatMap { SongQuery.artistNames($0.artist ?? "") },
+                    artists.sorted { ($0.albumCount ?? 0) > ($1.albumCount ?? 0) }.map(\.name),
+                ])
+                AppLogger.shared.log("🗣 Siri knows \(names.count) artists, from \(names.prefix(5).joined(separator: ", "))")
+                INVocabulary.shared().setVocabularyStrings(NSOrderedSet(array: names), of: .mediaMusicArtistName)
+                // How much music is here: one of the things Siri goes by to pick an app.
+                if let count = (try? await client.getScanStatus(server: server))?.count {
+                    let context = INMediaUserContext()
+                    context.numberOfLibraryItems = count
+                    context.becomeCurrent()
+                }
                 INVocabulary.shared().setVocabularyStrings(
                     NSOrderedSet(array: Array(playlists.map(\.name).prefix(vocabularyLimit))),
                     of: .mediaPlaylistTitle)
+                await index(songs, of: server)
             }
         }
 #endif
+    }
+
+    /// Who sings the songs played most, then the songs just added. Albums alone miss them:
+    /// a "Forever" on a compilation, added this week and never played, names no one.
+    static func likeliest(_ songs: [Song]) -> [String] {
+        let played = songs.filter { ($0.playCount ?? 0) > 0 }
+            .sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }.prefix(500)
+        let added = songs.sorted { ($0.created ?? "") > ($1.created ?? "") }.prefix(1000)
+        return (played + added).flatMap { SongQuery.artistNames($0.artist ?? "") }
+    }
+
+    /// Names for Siri, the likeliest to be asked for first. It weighs them by their order and
+    /// may not read a long list to the end: cut from an alphabetical one, a large library's
+    /// "Chris Brown" was never among them.
+    static func vocabulary(_ lists: [[String]]) -> [String] {
+        var seen = Set<String>()
+        return Array(lists.joined().filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(vocabularyLimit))
     }
 
     /// Tells the system an album, a playlist or an artist was just played, so that it can
@@ -525,40 +589,112 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
         INInteraction(intent: intent, response: nil).donate(completion: nil)
     }
 
+    /// Each song heard, with who sings it. Siri asked "which video?" for "Forever by Chris
+    /// Brown on Aura": nothing had ever told it that Aura has that song.
+    private static func donate(_ song: Song) {
+        let intent = INPlayMediaIntent(
+            mediaItems: [INMediaItem(identifier: "song:\(song.id)", title: song.title, type: .song,
+                                     artwork: nil, artist: song.artist)],
+            mediaContainer: nil, playShuffled: nil, playbackRepeatMode: .unknown, resumePlayback: nil,
+            playbackQueueLocation: .unknown, playbackSpeed: nil, mediaSearch: nil)
+        INInteraction(intent: intent, response: nil).donate(completion: nil)
+    }
+
+    // MARK: Spotlight
+
+    private static let spotlight = CSSearchableIndex(name: "songs", protectionClass: .completeUntilFirstUserAuthentication)
+    private static let spotlightKey = "spotlightSongs"
+
+    /// Every song in the iPhone's own search, where Siri looks up a title before it picks an
+    /// app; and where a song can be found and played without opening Aura first. Written
+    /// again only when the library has changed.
+    private static func index(_ songs: [Song], of server: ServerConfig) async {
+        let key = "\(server.id) \(songs.count) \(songs.compactMap(\.created).max() ?? "")"
+        guard !songs.isEmpty, UserDefaults.standard.string(forKey: spotlightKey) != key else { return }
+        do {
+            try await spotlight.deleteSearchableItems(withDomainIdentifiers: ["songs"])
+            for start in stride(from: 0, to: songs.count, by: 1000) {
+                try await spotlight.indexSearchableItems(songs[start..<min(start + 1000, songs.count)].map(searchable))
+            }
+            UserDefaults.standard.set(key, forKey: spotlightKey)
+            AppLogger.shared.log("🗣 \(songs.count) songs in the iPhone's search")
+        } catch {
+            AppLogger.shared.log("🗣 The iPhone's search took no songs: \(error.localizedDescription)")
+        }
+    }
+
+    private static func searchable(_ song: Song) -> CSSearchableItem {
+        let about = CSSearchableItemAttributeSet(contentType: .audio)
+        about.title = song.title
+        about.artist = song.artist
+        about.album = song.album
+        about.musicalGenre = song.genre
+        about.contentDescription = [song.artist, song.album].compactMap { $0 }.joined(separator: " · ")
+        about.playCount = song.playCount.map { NSNumber(value: $0) }
+        about.duration = song.duration.map { NSNumber(value: $0) }
+        let item = CSSearchableItem(uniqueIdentifier: "song:\(song.id)", domainIdentifier: "songs", attributeSet: about)
+        item.expirationDate = .distantFuture
+        return item
+    }
+
+    /// A song tapped in the iPhone's search.
+    static func play(_ activity: NSUserActivity) {
+        guard let found = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+              found.hasPrefix("song:"), let server = ServerManager.shared.currentServer else { return }
+        let id = String(found.dropFirst("song:".count))
+        Task {
+            var song = await LibraryIndex.shared.songs?.first { $0.id == id }
+            if song == nil { song = try? await SubsonicClient.shared.getSong(server: server, id: id) }
+            guard let song else { return AppLogger.shared.log("🔎 \(found): nothing to play") }
+            AudioPlayer.shared.playSong(song, source: .search(query: song.title))
+        }
+    }
+
     // MARK: Play
 
     func resolveMediaItems(for intent: INPlayMediaIntent) async -> [INPlayMediaMediaItemResolutionResult] {
-        let search = intent.mediaSearch
+        guard let found = await Self.find(intent.mediaSearch) else { return [.unsupported()] }
+        return [.success(with: found)]
+    }
+
+    /// What was asked for, in the library.
+    static func find(_ search: INMediaSearch?) async -> INMediaItem? {
         let genre = search?.genreNames?.first
         let named = search?.mediaName ?? search?.albumName
         let said = [named, search?.artistName, genre].compactMap { $0 }.first { !$0.isEmpty }
-        AppLogger.shared.log("🗣 Siri asked for \(said ?? "music") (type \(search?.mediaType.rawValue ?? 0))")
+        AppLogger.shared.log("🗣 Siri asked for title: \(search?.mediaName ?? "none"), artist: \(search?.artistName ?? "none"), album: \(search?.albumName ?? "none"), type: \(search?.mediaType.rawValue ?? 0)")
         // Nothing named: "play Aura", "play my music on Aura".
         guard let said else {
             let mine = search?.reference == .my
-            return [.success(with: Self.item(mine ? .favourites : .resume, id: "", title: "Aura"))]
+            return Self.item(mine ? .favourites : .resume, id: "", title: "Aura")
         }
-        guard let server = ServerManager.shared.currentServer else { return [.unsupported()] }
+        guard let server = ServerManager.shared.currentServer else { return nil }
         let client = SubsonicClient.shared
         // "Carry On by Kygo": the song and its artist go to the search together, which
         // is what tells that song from every other one of the same name.
         let both = [named, search?.artistName].compactMap { $0 }.filter { !$0.isEmpty }
         let query = both.count == 2 ? both.joined(separator: " ") : said
-        // "Miss Rachel" for "Ms. Rachel": as said, then spelled the way libraries write it.
+        // Asked for together with the search: Siri gives up on an answer that takes too long.
+        async let everyPlaylist = try? client.getPlaylists(server: server)
+        async let everyGenre = try? client.getGenres(server: server)
+        // The phone's own copy of the library answers first: a server that was asleep took
+        // eight seconds, and Siri gives up after ten.
+        if let mine = await onPhone(search) { return mine }
+        // "Miss Rachel" for "Ms. Rachel": as said, then spelled the way libraries write it,
+        // then without the "on" of "on Aura".
         var found: SearchResult3?
-        for attempt in [query, Self.key(query)] where found.map(Self.isEmpty) ?? true {
+        for attempt in [query, Self.key(query), Self.withoutOn(query)] where found.map(Self.isEmpty) ?? true {
             found = try? await client.search3(
                 server: server, query: attempt, artistCount: 5, albumCount: 5, songCount: 5)
         }
-        guard let found else { return [.unsupported()] }
-        let playlists = ((try? await client.getPlaylists(server: server)) ?? [])
-            .filter { Self.same($0.name, said) }
-        let genres = ((try? await client.getGenres(server: server)) ?? [])
-            .filter { Self.same($0.value, genre ?? said) }
+        guard let found else { return nil }
+        let playlists = (await everyPlaylist ?? []).filter { Self.same($0.name, said) || Self.same($0.name, Self.withoutOn(said)) }
+        let style = genre ?? said
+        let genres = (await everyGenre ?? []).filter { Self.same($0.value, style) || Self.same($0.value, Self.withoutOn(style)) }
 
         let artists = (found.artist ?? []).map { Self.item(.artist, id: $0.id, title: $0.name) }
-        let albums = (found.album ?? []).map { Self.item(.album, id: $0.id, title: $0.name) }
-        let songs = (found.song ?? []).map { Self.item(.song, id: $0.id, title: $0.title) }
+        let albums = (found.album ?? []).map { Self.item(.album, id: $0.id, title: $0.name, artist: $0.artist) }
+        let songs = (found.song ?? []).map { Self.item(.song, id: $0.id, title: $0.title, artist: $0.artist) }
         let lists = playlists.map { Self.item(.playlist, id: $0.id, title: $0.name) }
         let styles = genres.map { Self.item(.genre, id: $0.value, title: $0.value) }
 
@@ -575,9 +711,65 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
         }
         // With an artist given alongside a title, the title is what was asked for.
         let all = both.count == 2 ? songs + albums + artists : artists + lists + albums + songs + styles
-        let exact = all.filter { Self.same($0.title ?? "", named ?? said) }
-        guard let pick = typed.first ?? exact.first ?? all.first else { return [.unsupported()] }
-        return [.success(with: pick)]
+        let title = named ?? said
+        let exact = all.first { Self.same($0.title ?? "", title) }
+            ?? all.first { Self.same($0.title ?? "", Self.withoutOn(title)) }
+        guard let pick = typed.first ?? exact ?? all.first else {
+            AppLogger.shared.log("🗣 Siri: nothing found for \(query)")
+            return nil
+        }
+        return pick
+    }
+
+    /// iOS 27 hands over what was said in one piece, "Forever de Chris Brown". A name that is
+    /// exactly that comes first ("Cœur de pirate"), then a title and its artist, then the nearest.
+    static func find(said: String) async -> INMediaItem? {
+        AppLogger.shared.log("🗣 Siri (iOS 27) asked for \(said)")
+        let said = withoutApp(said)
+        let whole = await find(INMediaSearch(mediaName: said))
+        if let whole, same(whole.title ?? "", said) { return whole }
+        for (title, artist) in readings(said) {
+            if let found = await find(INMediaSearch(mediaName: title, artistName: artist)) { return found }
+        }
+        return whole
+    }
+
+    /// Every way to read "Forever de Chris Brown" as a title and its artist.
+    /// ponytail: needs spaces and the title first, so not Japanese or Chinese; those go as one piece.
+    static func readings(_ said: String) -> [(title: String, artist: String)] {
+        let words = said.components(separatedBy: " ").filter { !$0.isEmpty }
+        return words.indices.dropFirst().dropLast().filter { byWords.contains(words[$0].lowercased()) }.map {
+            (words[..<$0].joined(separator: " "), words[($0 + 1)...].joined(separator: " "))
+        }
+    }
+
+    private static let byWords: Set<String> = [
+        "by", "de", "du", "des", "par", "von", "di", "dei", "del", "da", "do", "dos", "por", "per", "van",
+        "door", "av", "af", "fra", "od", "przez", "от", "від", "của", "oleh", "dari", "من", "של", "โดย",
+    ]
+
+    /// "Forever sur Aura" is a request for "Forever", should the app's name be left on it.
+    static func withoutApp(_ said: String) -> String {
+        let words = said.components(separatedBy: " ").filter { !$0.isEmpty }
+        guard words.count > 2, ["aura", "ora"].contains(words[words.count - 1].lowercased()),
+              linking.contains(words[words.count - 2].lowercased()) else { return said }
+        return words.dropLast(2).joined(separator: " ")
+    }
+
+    /// Something Siri was given before, by its identifier: a saved shortcut keeps only that.
+    static func item(identifier: String) async -> INMediaItem? {
+        guard let colon = identifier.firstIndex(of: ":"), let kind = Kind(rawValue: String(identifier[..<colon])) else { return nil }
+        let id = String(identifier[identifier.index(after: colon)...])
+        if kind == .genre { return item(kind, id: id, title: id) }
+        if kind == .favourites || kind == .resume { return item(kind, id: "", title: "Aura") }
+        guard let server = ServerManager.shared.currentServer else { return nil }
+        let client = SubsonicClient.shared
+        switch kind {
+        case .artist: return (try? await client.getArtist(server: server, id: id)).map { item(kind, id: id, title: $0.name) }
+        case .album: return (try? await client.getAlbum(server: server, id: id)).map { item(kind, id: id, title: $0.name, artist: $0.artist) }
+        case .playlist: return (try? await client.getPlaylist(server: server, id: id)).map { item(kind, id: id, title: $0.name) }
+        default: return (try? await client.getSong(server: server, id: id)).map { item(kind, id: id, title: $0.title, artist: $0.artist) }
+        }
     }
 
     func handle(intent: INPlayMediaIntent) async -> INPlayMediaIntentResponse {
@@ -607,9 +799,10 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
         switch kind {
         case .artist:
             let top = (try? await client.getTopSongs(server: server, artistName: name)) ?? []
+            let names = await LibraryIndex.shared.artistNames
             let rest = ((try? await client.search3(server: server, query: name, artistCount: 0,
                                                    albumCount: 0, songCount: 100))?.song ?? [])
-                .filter { ($0.artist ?? "").localizedCaseInsensitiveContains(name) }
+                .filter { credits($0.artist, name, known: names) }
             let known = Set(top.map(\.id))
             songs = top + rest.filter { !known.contains($0.id) }
             source = .artist(id: id, name: name)
@@ -621,9 +814,12 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
             songs = (try? await client.getPlaylist(server: server, id: id))?.entry ?? []
             source = .playlist(id: id, name: name)
         case .song:
-            songs = ((try? await client.search3(server: server, query: name, artistCount: 0,
-                                                albumCount: 0, songCount: 20))?.song ?? [])
-                .filter { $0.id == id }
+            // By id: a search for the bare title ("Forever") can miss the one Siri picked.
+            if let mine = await LibraryIndex.shared.songs(ids: [id])[id] {
+                songs = [mine]
+            } else {
+                songs = (try? await client.getSong(server: server, id: id)).map { [$0] } ?? []
+            }
             source = .search(query: name)
         case .genre:
             songs = (try? await client.getSongsByGenre(server: server, genre: id, count: 100)) ?? []
@@ -690,7 +886,7 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
         return INUpdateMediaAffinityIntentResponse(code: done ? .success : .failure, userActivity: nil)
     }
 
-    private static func item(_ kind: Kind, id: String, title: String) -> INMediaItem {
+    private static func item(_ kind: Kind, id: String, title: String, artist: String? = nil) -> INMediaItem {
         let type: INMediaItemType
         switch kind {
         case .artist: type = .artist
@@ -700,7 +896,7 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
         case .genre: type = .genre
         case .favourites, .resume: type = .music
         }
-        return INMediaItem(identifier: "\(kind.rawValue):\(id)", title: title, type: type, artwork: nil)
+        return INMediaItem(identifier: "\(kind.rawValue):\(id)", title: title, type: type, artwork: nil, artist: artist)
     }
 
     /// "kygo" is "Kygo", and "beyonce" is "Beyoncé".
@@ -718,6 +914,106 @@ final class SpokenRequestHandler: NSObject, INPlayMediaIntentHandling, INUpdateM
             .filter { !$0.isEmpty }.map { spoken[$0] ?? $0 }
         return (words.first == "the" && words.count > 1 ? words.dropFirst() : words[...]).joined(separator: " ")
     }
+
+    /// "Joue Forever de Chris Brown sur Aura": Siri takes "Aura" away and can leave the word
+    /// before it on the name, so the artist asked for is "Chris Brown sur"; or it hears both
+    /// as one more name, "Chris Brown Aurora", "Kygo CORA". Tried only once the name as said
+    /// finds nothing: "Carry On" and "Come With" are real titles, and Aurora sings.
+    static func withoutOn(_ name: String) -> String {
+        var words = key(name).components(separatedBy: " ")
+        if words.count > 1, let last = words.last, last.count <= 6, last.hasSuffix("ora") || last.hasSuffix("ura") {
+            words.removeLast()
+        }
+        if words.count > 1, let last = words.last, linking.contains(last) { words.removeLast() }
+        return words.joined(separator: " ")
+    }
+
+    // MARK: Found on the phone
+
+    /// A song and who sings it, or an artist alone, in the library the phone holds.
+    private static func onPhone(_ search: INMediaSearch?) async -> INMediaItem? {
+        let type = search?.mediaType ?? .unknown
+        guard [.unknown, .music, .song, .artist].contains(type), search?.genreNames?.first == nil,
+              (search?.albumName ?? "").isEmpty else { return nil }
+        let title = search?.mediaName ?? "", artist = search?.artistName ?? ""
+        let songs = await LibraryIndex.shared.loadedSongs()
+        guard !songs.isEmpty else { return nil }
+        if !title.isEmpty, !artist.isEmpty {
+            // Off the main thread: a large library takes a moment to go through.
+            guard let song = await Task.detached(priority: .userInitiated, operation: {
+                pick(title, by: artist, among: songs)
+            }).value else { return nil }
+            AppLogger.shared.log("🗣 Siri: \(song.title) by \(song.artist ?? "?"), found on the phone")
+            return item(.song, id: song.id, title: song.title, artist: song.artist)
+        }
+        guard type != .song else { return nil }
+        let name = title.isEmpty ? artist : title
+        let artists = await LibraryIndex.shared.artists ?? []
+        // Said alone, "Carry On" may be a title: only a name Siri gave as an artist's is cut.
+        guard let one = artists.first(where: { same($0.name, name) })
+                ?? artists.first(where: { title.isEmpty && same($0.name, withoutOn(name)) }) else { return nil }
+        AppLogger.shared.log("🗣 Siri: \(one.name), found on the phone")
+        return item(.artist, id: one.id, title: one.name)
+    }
+
+    /// The song Siri means by a title and an artist: of that artist's `songs`, the one with
+    /// that title, or else the one that sounds most like it. It wrote "valse" for "Levels".
+    static func pick(_ title: String, by artist: String, among songs: [Song]) -> Song? {
+        // Thousands of songs share far fewer credits: each is read once.
+        var read: [String: Set<String>] = [:]
+        func names(_ credit: String) -> Set<String> {
+            if let known = read[credit] { return known }
+            let names = Set((SongQuery.artistNames(credit) + [credit]).map(key))
+            read[credit] = names
+            return names
+        }
+        for name in [key(artist), withoutOn(artist)] where !name.isEmpty {
+            let theirs = songs.filter { names($0.artist ?? "").contains(name) }
+            guard !theirs.isEmpty else { continue }
+            let heard = theirs.map { song in
+                let whole = distance(title, song.title)
+                return (song: song, near: min(whole, distance(title, LyricsVersion.baseTitle(song.title))), whole: whole)
+            }
+            // On 1,500 titles an artist does not have, this limit takes 1 in 45 for another song.
+            return heard.filter { $0.near <= 0.36 }.min {
+                ($0.near, $0.whole, -($0.song.playCount ?? 0)) < ($1.near, $1.whole, -($1.song.playCount ?? 0))
+            }?.song
+        }
+        return nil
+    }
+
+    /// How far two titles are from sounding alike: 0 the same, 1 nothing in common. The
+    /// consonants count for three quarters: hearing English as French, Siri keeps them and
+    /// makes up the vowels.
+    private static func distance(_ a: String, _ b: String) -> Double {
+        func far(_ a: String, _ b: String) -> Double {
+            Double(Fuzzy.levenshtein(a, b)) / Double(max(a.count, b.count, 1))
+        }
+        let a = key(a).replacingOccurrences(of: " ", with: ""), b = key(b).replacingOccurrences(of: " ", with: "")
+        guard !a.isEmpty, !b.isEmpty else { return 1 }
+        let x = consonants(a), y = consonants(b)
+        // No Latin consonant to go by, as in a Japanese title: the letters alone.
+        guard !x.isEmpty, !y.isEmpty else { return far(a, b) }
+        return (far(a, b) + 3 * far(x, y)) / 4
+    }
+
+    /// "levels" is "lvls", "valse" is "vls": one letter for each family of sounds.
+    private static func consonants(_ word: String) -> String {
+        let families: [Character: Character] = [
+            "b": "p", "p": "p", "d": "t", "t": "t", "g": "k", "k": "k", "c": "k", "q": "k", "x": "k",
+            "f": "v", "v": "v", "w": "v", "s": "s", "z": "s", "j": "j", "l": "l", "r": "r", "m": "m", "n": "m",
+        ]
+        let sounds = word.replacingOccurrences(of: "ph", with: "f")
+            .replacingOccurrences(of: "ch", with: "j").replacingOccurrences(of: "sh", with: "j")
+        return String(sounds.compactMap { families[$0] }.reduce(into: [Character]()) { if $0.last != $1 { $0.append($1) } })
+    }
+
+    /// Folded the way `key` folds: no accents, no capitals.
+    private static let linking: Set<String> = [
+        "on", "in", "with", "using", "from", "sur", "dans", "avec", "depuis", "auf", "mit", "bei",
+        "en", "con", "desde", "su", "da", "op", "met", "no", "na", "em", "com", "pa", "i", "med",
+        "a", "amb", "в", "на", "через", "على", "في",
+    ]
 
     private static func isEmpty(_ r: SearchResult3) -> Bool {
         (r.artist ?? []).isEmpty && (r.album ?? []).isEmpty && (r.song ?? []).isEmpty
@@ -737,5 +1033,13 @@ private struct OrientationRefresher: View {
                     scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
                 }
             }
+    }
+}
+
+private extension View {
+    func appAccented() -> some View {
+        let accent = AppSettings.shared.activeTheme.accentColor
+        return tint(accent).environment(\.appAccentColor, accent)
+            .environment(AudioPlayer.shared).environment(ServerManager.shared)
     }
 }

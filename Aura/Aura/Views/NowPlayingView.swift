@@ -7,6 +7,8 @@ struct NowPlayingView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var appSettings = AppSettings.shared
     @AppStorage(PlayerButton.key) private var playerButtons = ""
+    /// Off for those who sing along and want the next line sharp (#64).
+    @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
     @State private var serverManager = ServerManager.shared
     @State private var translator = LyricsTranslator.shared
     /// `-queueInline YES` opens on the queue under the artwork header, for checking the layout.
@@ -22,18 +24,23 @@ struct NowPlayingView: View {
     /// Beside the player, the queue takes over a few seconds after a song turns out to have
     /// no words to show; the lyrics button brings the empty column back.
     @State private var wordlessQueue = false
-    @State private var backgroundImage: UIImage?
+    /// Opens on the backdrop it last showed, when the song is the same: starting empty, the
+    /// player came up black and coloured itself a moment later, each time it opened.
+    @State private var backgroundImage: UIImage? = NowPlayingView.lastBackdrop?.image
     /// How the blurred cover behind everything is corrected: a vibrant tint for dark covers,
     /// a deeper veil for light ones.
-    @State private var backdropTone = BackdropTone.plain
+    @State private var backdropTone = NowPlayingView.lastBackdrop?.tone ?? BackdropTone.plain
+    /// No picture to blur, so the backdrop is the placeholder cover's own colours.
+    @State private var placeholderBackdrop = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var screenWidth: CGFloat = 0
     @State private var screenHeight: CGFloat = 0
-    @State private var showClockMode = false
-    @State private var clockOrientation: UIDeviceOrientation = .landscapeLeft
+    @State private var showLandscape = false
+    @State private var landscapeOrientation: UIDeviceOrientation = .landscapeLeft
     /// Closed by hand while still on its side: it stays closed until the phone is upright
     /// again, rather than coming straight back at the next sensor wobble.
-    @State private var clockDismissed = false
+    @State private var landscapeDismissed = false
     @State private var showAddToPlaylist = false
     @State private var showEqualizer = false
     @State private var navAlbumId: String?
@@ -50,10 +57,9 @@ struct NowPlayingView: View {
     /// Setting up a Gemini key, from the translate button.
     @State private var showTranslationSetup = false
     @State private var showShareSheet = false
-    @State private var showRadioExistsDialog = false
-    @State private var existingRadioPlaylistId: String?
-    @State private var existingRadioPlaylistName: String = ""
     @State private var currentLineIndex: Int?
+    /// The focused line and those sung over it.
+    @State private var litLines: ClosedRange<Int>?
     @State private var nearestLineIndex: Int?
     @State private var dismissTask: Task<Void, Never>?
     /// ALPHA auto-hide toolbar: whether the options bar is currently revealed, and the
@@ -106,11 +112,7 @@ struct NowPlayingView: View {
     private var accentColor: Color { appSettings.activeTheme.accentColor }
 
     /// The sides' safe insets: the folded Duo keeps its status bar in a column on one side.
-    private var safeSides: UIEdgeInsets {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.windows.first(where: { $0.isKeyWindow })?.safeAreaInsets ?? .zero
-    }
+    private var safeSides: EdgeInsets { PlatformScreen.Window.shared.sides }
 
     private var safeTop: CGFloat {
         (UIApplication.shared.connectedScenes
@@ -146,8 +148,8 @@ struct NowPlayingView: View {
                         } else {
                             // Centred between the side insets, clear of a side status bar.
                             fittedPlayer(song: song, size: geo.size)
-                                .padding(.leading, safeSides.left)
-                                .padding(.trailing, safeSides.right)
+                                .padding(.leading, safeSides.leading)
+                                .padding(.trailing, safeSides.trailing)
                         }
                     }
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
@@ -194,7 +196,11 @@ struct NowPlayingView: View {
             }
             .onAppear {
                 #if DEBUG
-                if Shot.name == "lyrics" { showLyrics = true }
+                // After the cover's layout is measured: the lyrics take their height from it, and
+                // had no room at all when they were up from the first frame.
+                if Shot.name == "lyrics" {
+                    Task { try? await Task.sleep(for: .seconds(1)); showLyrics = true }
+                }
                 #endif
                 // Start preloading song links for the current song (which playlists hold it is looked up when Add to Playlist opens)
                 if let song = player.currentSong {
@@ -233,6 +239,28 @@ struct NowPlayingView: View {
                     }
             }
         }
+        // On its side, the phone shows the car view, which turns itself: the interface stays
+        // upright, so Now Playing is never laid out again in landscape underneath.
+        .fullScreenCover(isPresented: $showLandscape) {
+            LandscapeClockView(orientation: landscapeOrientation, lyricsMode: showLyrics && !queueInline) {
+                landscapeDismissed = UIDevice.current.orientation.isLandscape
+                var quiet = Transaction(); quiet.disablesAnimations = true
+                withTransaction(quiet) { showLandscape = false }
+            }
+            .environment(player)
+            .presentationBackground(.clear)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            let orientation = UIDevice.current.orientation
+            if orientation == .portrait { landscapeDismissed = false }
+            // A wide screen (iPad, open Duo) turns the whole interface already.
+            guard horizontalSizeClass != .regular, AppSettings.shared.landscapeClockEnabled,
+                  !showLandscape, !landscapeDismissed,
+                  orientation == .landscapeLeft || orientation == .landscapeRight else { return }
+            landscapeOrientation = orientation
+            var quiet = Transaction(); quiet.disablesAnimations = true
+            withTransaction(quiet) { showLandscape = true }
+        }
         // Opening the Duo with the phone's lyrics up would show them twice.
         .onChange(of: queueInline) { _, open in if !open { queueScrolled = false } }
         .onChange(of: lyricsBeside) { _, beside in
@@ -263,16 +291,16 @@ struct NowPlayingView: View {
             get: { player.isShowingQueue },
             set: { player.isShowingQueue = $0 }
         )) {
-            QueueView()
+            QueueView().coverSheet()
         }
         .sheet(isPresented: $showAddToPlaylist) {
             if let song = player.currentSong {
-                AddToPlaylistView(song: song)
+                AddToPlaylistView(song: song).coverSheet()
             }
         }
         .sheet(isPresented: $showCredits) {
             if let song = player.currentSong {
-                SongCreditsSheet(song: song)
+                SongCreditsSheet(song: song).coverSheet()
             }
         }
         .sheet(isPresented: $showShareSheet) {
@@ -289,58 +317,6 @@ struct NowPlayingView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.ultraThinMaterial)
         }
-        .confirmationDialog("A radio already exists", isPresented: $showRadioExistsDialog) {
-            if let savedId = existingRadioPlaylistId {
-                // Saved playlist on server
-                Button("View Saved Playlist") {
-                    player.pendingPlaylistId = savedId
-                    player.isShowingNowPlaying = false
-                }
-            } else {
-                // In-memory radio
-                Button("View Existing Radio") {
-                    player.pendingRadioOpen = true
-                    player.isShowingNowPlaying = false
-                }
-            }
-            Button("Generate New Radio") {
-                if let current = player.currentSong {
-                    player.startRadioFromSong(current)
-                    player.isShowingNowPlaying = false
-                }
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("\"\(existingRadioPlaylistName)\" already exists. View it or generate a new one?")
-        }
-        // The clock turns itself to face the phone on its side; the interface stays upright,
-        // so Now Playing is never laid out again in landscape underneath. It comes and goes
-        // without the cover's slide, which played while the whole screen turned.
-        .fullScreenCover(isPresented: $showClockMode) {
-            LandscapeClockView(orientation: clockOrientation, lyricsMode: showLyrics && !queueInline) {
-                clockDismissed = UIDevice.current.orientation.isLandscape
-                Self.withoutAnimation { showClockMode = false }
-            }
-            .environment(player)
-            .presentationBackground(.clear)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            // Physical-rotation notifications fire though the interface is held in portrait.
-            let orientation = UIDevice.current.orientation
-            if orientation == .portrait { clockDismissed = false }
-            // A wide screen turns the whole interface, so the clock's own turn would be one too many.
-            guard horizontalSizeClass != .regular else { return }
-            guard AppSettings.shared.landscapeClockEnabled, !showClockMode, !clockDismissed else { return }
-            guard orientation == .landscapeLeft || orientation == .landscapeRight else { return }
-            clockOrientation = orientation
-            Self.withoutAnimation { showClockMode = true }
-        }
-    }
-
-    private static func withoutAnimation(_ change: () -> Void) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction, change)
     }
 
     /// True on a wide screen (iPhone Duo open, on its side), where the lyrics sit beside the
@@ -428,7 +404,7 @@ struct NowPlayingView: View {
             .mask(queueFootFade)
             .padding(.leading, 8)
             // The open Duo keeps its clock and Wi-Fi in a column at the right edge: stop short of it.
-            .padding(.trailing, max(horizontalPadding, safeSides.right + 8))
+            .padding(.trailing, max(horizontalPadding, safeSides.trailing + 8))
             .padding(.top, max(safeTop, 20) + 6)
             .padding(.bottom, 20)
     }
@@ -509,10 +485,10 @@ struct NowPlayingView: View {
                     HStack(spacing: 4) {
                         Image(systemName: player.playbackSource.systemImage)
                             .font(.caption2)
-                        Text(player.playbackSource.displayName)
-                            .font(.caption)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        Marquee(key: player.playbackSource.displayName, alignment: .leading) {
+                            Text(player.playbackSource.displayName)
+                                .font(.caption)
+                        }
                     }
                     .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: w - 80)
@@ -555,7 +531,7 @@ struct NowPlayingView: View {
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, showLyrics ? 14 : 0)
-                .offset(x: showLyrics ? 0 : coverDragOffset)
+                .offset(x: showLyrics ? 0 : coverDragOffset * layoutDirection.sign)
                 .gesture(showLyrics ? nil : coverDragGesture)
                 // In front of the queue or lyrics while it shrinks over where they land.
                 .zIndex(1)
@@ -587,32 +563,42 @@ struct NowPlayingView: View {
             // it keeps a single stable identity instead. The opacity is the fade; the height
             // is what gives the lyrics their room.
             VStack(spacing: 4) {
-                if let albumId = song.albumId {
+                if let albumId = song.albumId ?? song.importedAlbumId {
                     Button {
                         player.pendingAlbumId = albumId
                         player.isShowingNowPlaying = false
                     } label: {
-                        MarqueeText(text: displayTitle(for: song),
+                        MarqueeText(text: song.displayTitle,
+                                    font: .title2.bold(),
+                                    color: .white,
+                                    isActive: !showLyrics)
+                    }
+                } else if song.isPreview, !song.isStation, !song.isPodcast {
+                    // A preview's title opens its release: the other songs, to hear and get.
+                    Button { openRelease(of: song) } label: {
+                        MarqueeText(text: song.displayTitle,
                                     font: .title2.bold(),
                                     color: .white,
                                     isActive: !showLyrics)
                     }
                 } else {
-                    MarqueeText(text: displayTitle(for: song),
+                    MarqueeText(text: song.displayTitle,
                                 font: .title2.bold(),
                                 color: .white,
                                 isActive: !showLyrics)
                 }
-                if song.isStation {
-                    // What the station says it's playing: words to read, not an artist to open.
-                    MarqueeText(text: song.artist ?? String(localized: "Radio"),
+                if song.isStation || song.isPodcast {
+                    // What the station says it's playing, or the show's author: words to read,
+                    // not an artist to open.
+                    MarqueeText(text: song.artist?.displayCredit ?? String(localized: "Radio"),
                                 font: .body,
                                 color: .white.opacity(0.7),
                                 isActive: !showLyrics)
                 } else {
                     TappableArtistText(
-                        artistString: song.artist ?? String(localized: "Unknown Artist"),
-                        primaryArtistId: song.artistId,
+                        artistString: song.displayArtist ?? String(localized: "Unknown Artist"),
+                        primaryArtistId: song.isPreview ? libraryArtistId(of: song)
+                            : song.isLocal ? libraryArtistId(of: song) ?? song.importedArtistId : song.artistId,
                         font: .body,
                         foregroundStyle: AnyShapeStyle(.white.opacity(0.7)),
                         tappableStyle: AnyShapeStyle(.white.opacity(0.7)),
@@ -621,7 +607,8 @@ struct NowPlayingView: View {
                             player.isShowingNowPlaying = false
                         },
                         scrolls: true,
-                        scrollsNow: !showLyrics
+                        scrollsNow: !showLyrics,
+                        credits: song.artists
                     )
                 }
             }
@@ -634,11 +621,11 @@ struct NowPlayingView: View {
             // parallax made them visibly drift apart mid-swipe.
             // Same reasoning as the artwork above: directional in, plain fade out.
             .transition(.asymmetric(
-                insertion: .offset(x: CGFloat(player.songChangeDirection.signum()) * w).combined(with: .opacity),
+                insertion: .offset(x: CGFloat(player.songChangeDirection.signum()) * w * layoutDirection.sign).combined(with: .opacity),
                 removal: .opacity
             ))
             .animation(.spring(response: 0.45, dampingFraction: 0.85), value: song.id)
-            .offset(x: showLyrics ? 0 : coverDragOffset)
+            .offset(x: showLyrics ? 0 : coverDragOffset * layoutDirection.sign)
             // Measured before the collapsing frame below, and only while open, so the frame
             // has a real number to animate to and from rather than `nil`.
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
@@ -693,7 +680,7 @@ struct NowPlayingView: View {
                             Text(String(year)).font(.caption).foregroundStyle(.white.opacity(0.5))
                         }
                         if song.year != nil && song.genre != nil {
-                            Text("·").font(.caption).foregroundStyle(.white.opacity(0.5))
+                            Text(verbatim: "·").font(.caption).foregroundStyle(.white.opacity(0.5))
                         }
                         if let genre = song.genre {
                             Button {
@@ -716,6 +703,8 @@ struct NowPlayingView: View {
                 )
                 .equatable()
             }
+            // Centred on the year's line, over it: the row keeps a library song's layout.
+            .overlay { if song.isPreview, !song.isStation, !song.isPodcast { PreviewBadge(song: song) } }
             .padding(.horizontal, horizontalPadding)
             .padding(.top, 2)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !hideControls { yearRowHeight = $0 } }
@@ -847,16 +836,8 @@ struct NowPlayingView: View {
         case .radio:
             Button {
                 if let current = player.currentSong {
-                    // Check if in-memory radio is specifically FOR this song
-                    let radioNameForSong = "Radio: \(current.title)"
-                    if player.radioPlaylistName == radioNameForSong && !player.radioPlaylistSongs.isEmpty {
-                        existingRadioPlaylistId = nil
-                        existingRadioPlaylistName = player.radioPlaylistName
-                        showRadioExistsDialog = true
-                    } else {
-                        // Check saved playlists on server for this song's radio
-                        Task { await checkForSavedRadio(song: current) }
-                    }
+                    player.startRadioFromSong(current)
+                    player.isShowingNowPlaying = false
                 }
             } label: {
                 Image(systemName: "antenna.radiowaves.left.and.right")
@@ -898,61 +879,11 @@ struct NowPlayingView: View {
     ///
     /// Only the *current* line is broken into words — every other line stays a single `Text`,
     /// so a 60-line lyric sheet costs no more to render than before.
-    ///
-    /// Built by concatenating `Text` values rather than laying out words in an `HStack`:
-    /// concatenation keeps SwiftUI's natural line wrapping, which a stack of words would
-    /// break on any line long enough to need it — i.e. exactly the lines that matter.
-    /// Which line to put the focus on: the one being sung, or — once that one is done and
-    /// the next hasn't begun — the one about to be.
-    ///
-    /// "Done" is known exactly when the server gave us word cues: the last cue's start. With
-    /// only a line timing to go on it has to be estimated from the text length, which is why
-    /// the estimate is deliberately generous — holding a finished line a beat too long reads
-    /// far better than jumping ahead of the music.
-    // Not a @ViewBuilder: the builder would wrap the branches in _ConditionalContent, and
-    // returning a concrete `Text` is the whole point — only `Text` concatenates.
-    /// The words of `line` with their timings, or `nil` when it should be drawn as one
-    /// undivided run: highlighting off, unsynced lyrics, or nothing to time it against.
-    private func karaokeWords(line: LyricsLine, index: Int, isCurrent: Bool) -> [LyricWord]? {
-        guard appSettings.betaKaraokeLyrics, isCurrent, areLyricsSynced else { return nil }
-        // The same words `LyricWordTiming.focusIndex` judges the line's end by.
-        return LyricWordTiming.timedWords(lines: player.lyrics, index: index)
-    }
-
     private func lyricLineText(line: LyricsLine, index: Int, isCurrent: Bool) -> Text {
-        guard let words = karaokeWords(line: line, index: index, isCurrent: isCurrent) else {
-            guard let marked = LyricWordTiming.repeated(line.text) else { return Text(line.text) }
-            return Text(marked.phrase + " ") + Self.repeatMarker(marked.marker)
-        }
-        // A switch per word, deliberately, and not a fill travelling through the glyphs.
-        // That was built — a TextRenderer sweeping a soft gradient front across each word —
-        // and it read as sluggish against the beat however fast it was tuned. What survives
-        // of it is only the last moment: a word still *arrives* rather than snapping on.
-        // The rest stay dimmed but legible, so the eye can read ahead.
-        return words.reduce(Text("")) { partial, word in
-            let text = word.marker ? Self.repeatMarker(word.text) : Text(word.text)
-            return partial + text.foregroundColor(.white.opacity(wordBrightness(word)))
-        }
-    }
-
-    /// "x4" after a repeated line, kept but small: it says how often, it isn't sung.
-    private static func repeatMarker(_ marker: String) -> Text {
-        Text(marker).font(.system(.subheadline, design: .rounded, weight: .semibold))
-    }
-
-    /// How lit a word is, from `unsungWord` to full.
-    ///
-    /// Short, and smooth because it is drawn on the display link rather than sampled from
-    /// the playback observer. Tying it to that observer instead put the whole fade inside
-    /// two or three of its 100ms reports, which is why it stepped.
-    private static let wordFade: TimeInterval = 0.09
-    private static let unsungWord: Double = 0.35
-
-    private func wordBrightness(_ word: LyricWord) -> Double {
-        let elapsed = word.elapsed(at: player.liveLyricsTime)
-        guard elapsed > 0 else { return Self.unsungWord }
-        let progress = min(1, elapsed / Self.wordFade)
-        return Self.unsungWord + (1 - Self.unsungWord) * progress
+        // The same words `LyricWordTiming.focusIndex` judges the line's end by.
+        let words = appSettings.betaKaraokeLyrics && isCurrent && areLyricsSynced
+            ? LyricWordTiming.timedWords(lines: player.lyrics, index: index) : nil
+        return LyricWordTiming.text(line.text, words: words, at: player.liveLyricsTime)
     }
 
     /// The artwork, at whatever size the current state asks for.
@@ -988,7 +919,7 @@ struct NowPlayingView: View {
                 // arrived: both from the right, which read as the wrong direction. A plain
                 // fade out cannot contradict the slide in.
                 .transition(.asymmetric(
-                    insertion: .offset(x: CGFloat(player.songChangeDirection.signum()) * w).combined(with: .opacity),
+                    insertion: .offset(x: CGFloat(player.songChangeDirection.signum()) * w * layoutDirection.sign).combined(with: .opacity),
                     removal: .opacity
                 ))
         }
@@ -1061,7 +992,7 @@ struct NowPlayingView: View {
     /// identifiable while reading.
     private func lyricsHeaderText(song: Song) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            MarqueeText(text: displayTitle(for: song),
+            MarqueeText(text: song.displayTitle,
                         font: .subheadline.weight(.semibold),
                         color: .white,
                         alignment: .leading)
@@ -1073,7 +1004,7 @@ struct NowPlayingView: View {
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
             } else {
-                MarqueeText(text: song.artist ?? String(localized: "Unknown Artist"),
+                MarqueeText(text: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"),
                             font: .caption,
                             color: .white.opacity(0.6),
                             alignment: .leading)
@@ -1135,47 +1066,6 @@ struct NowPlayingView: View {
         // Beside the player the lyrics get a column wider than a phone: bigger lines keep
         // the share of it they have on an iPhone.
         .system(size: lyricsBeside ? 40 : 30, weight: .bold, design: .default)
-    }
-
-    // Patterns: "(feat. X)", "(ft. X)", "(featuring X)", or without parens at end
-    private static let featRegexes: [NSRegularExpression] = [
-        "\\s*\\(feat\\.?\\s+([^)]+)\\)",
-        "\\s*\\(ft\\.?\\s+([^)]+)\\)",
-        "\\s*\\(featuring\\s+([^)]+)\\)",
-        "\\s+feat\\.?\\s+(.+)$",
-        "\\s+ft\\.?\\s+(.+)$",
-        "\\s+featuring\\s+(.+)$"
-    ].compactMap { try? NSRegularExpression(pattern: $0, options: .caseInsensitive) }
-
-    /// Strips "(feat. X)", "(ft. X)", "feat. X" etc. from a title when X already appears in the artist line.
-    private func displayTitle(for song: Song) -> String {
-        let title = song.title
-        let artist = song.artist ?? ""
-        guard !artist.isEmpty else { return title }
-
-        for regex in Self.featRegexes {
-            guard let match = regex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
-                  let featRange = Range(match.range(at: 1), in: title) else { continue }
-
-            let featArtists = String(title[featRange])
-            // Split featured artists by , & and similar
-            let featNames = featArtists
-                .replacingOccurrences(of: " & ", with: ",")
-                .replacingOccurrences(of: " and ", with: ",", options: .caseInsensitive)
-                .components(separatedBy: ",")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-
-            let artistLower = artist.lowercased()
-            let allPresent = featNames.allSatisfy { artistLower.contains($0.lowercased()) }
-
-            if allPresent {
-                let cleaned = title.replacingCharacters(in: Range(match.range, in: title)!, with: "")
-                    .trimmingCharacters(in: .whitespaces)
-                return cleaned
-            }
-        }
-        return title
     }
 
     private func scheduleDragDismiss() {
@@ -1240,27 +1130,13 @@ struct NowPlayingView: View {
         case .frequentlyPlayed:
             player.isShowingNowPlaying = false
             player.pendingFrequentlyPlayedOpen = true
+        case .songs:
+            player.isShowingNowPlaying = false
+            player.pendingLibraryPage = .songs
         case .queue, .autoplay:
             showQueue()
-        case .search, .songs, .unknown:
+        case .search, .unknown:
             break
-        }
-    }
-
-    // MARK: - Radio Duplicate Check
-
-    /// A radio already saved for this song is offered first; otherwise the radio opens at
-    /// once. Asked of the playlists kept on the phone: waiting on the server here held the
-    /// player on screen before anything happened.
-    private func checkForSavedRadio(song: Song) async {
-        let radioName = "Radio: \(song.title)"
-        if let existing = OfflinePlaylistsStore.shared.playlists.first(where: { $0.name == radioName }) {
-            existingRadioPlaylistId = existing.id
-            existingRadioPlaylistName = existing.name
-            showRadioExistsDialog = true
-        } else {
-            player.startRadioFromSong(song)
-            player.isShowingNowPlaying = false
         }
     }
 
@@ -1333,13 +1209,13 @@ struct NowPlayingView: View {
                         Spacer().frame(height: 120)
                             .id("lyrics-top-spacer")
                         ForEach(Array(player.lyrics.enumerated()), id: \.element.id) { index, line in
-                            let isCurrent = index == currentLineIndex
+                            let isCurrent = litLines?.contains(index) == true
                             let distance = distanceFromCurrentLine(index: index)
                             // Focused but not yet begun — the anticipated line during an
                             // instrumental. Word highlighting already greys it out cue by
                             // cue, but with that turned off it would sit there in full
                             // white as though it had been sung.
-                            let isAnticipated = isCurrent && (line.time ?? 0) > player.lyricsTime
+                            let isAnticipated = isCurrent && index > (nearestLineIndex ?? -1)
                             // Only the line being sung redraws on the display link, and
                             // only while the song is actually moving. Every other line is
                             // paused, so it draws once and costs nothing — which is what
@@ -1409,9 +1285,7 @@ struct NowPlayingView: View {
                 updateLyricIndices()
                 scrollToSungLine(proxy)
             }
-            .onChange(of: player.lyricsTime) { _, _ in
-                updateLyricIndices()
-            }
+            .background { LyricsClock(tick: updateLyricIndices) }
             .onChange(of: player.lyrics.count) { _, _ in
                 updateLyricIndices()
             }
@@ -1478,22 +1352,10 @@ struct NowPlayingView: View {
             if isStation {
                 liveBadge
             } else {
-                BufferedProgressBar(
-                    progress: player.progress,
-                    buffer: player.bufferProgress,
-                    accentColor: .white,
-                    onSeek: { player.seek(to: $0 * player.duration) },
-                    loading: player.isBuffering
-                )
+                PlayerProgressBar()
             }
 
-            HStack {
-                Text(formatTime(player.currentTime))
-                    .font(.caption2).foregroundStyle(.white.opacity(0.5))
-                Spacer()
-                Text("-\(formatTime(max(0, player.duration - player.currentTime)))")
-                    .font(.caption2).foregroundStyle(.white.opacity(0.5))
-            }
+            PlayerTimes()
             // A station has no length to count down: its line keeps its room, blank.
             .opacity(isStation ? 0 : 1)
             .accessibilityHidden(isStation)
@@ -1537,6 +1399,8 @@ struct NowPlayingView: View {
             }
             .padding(.top, 8)
         }
+        // A player runs left to right in every language, as on a real deck.
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     /// A live station: no length to show or seek in, no end to repeat from, no words, no
@@ -1583,7 +1447,7 @@ struct NowPlayingView: View {
                             .foregroundStyle(.primary)
                     } else {
                         Text(player.sleepTimerFormatted)
-                            .font(.system(size: 56, weight: .light, design: .rounded))
+                            .font(.system(size: 56, weight: .light))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
                             .padding(.top, 20)
@@ -1641,7 +1505,7 @@ struct NowPlayingView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(accentColor)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(accentColor.onFill)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                 }
@@ -1658,6 +1522,7 @@ struct NowPlayingView: View {
     private func updateLyricIndices() {
         guard !player.lyrics.isEmpty else {
             currentLineIndex = nil
+            litLines = nil
             nearestLineIndex = nil
             return
         }
@@ -1680,6 +1545,7 @@ struct NowPlayingView: View {
         // word by word when it starts. Clearing the focus instead, as this used to, left no
         // current line at all, so every line went dim and blurred during the instrumental.
         currentLineIndex = LyricWordTiming.focusIndex(lines: player.lyrics, after: last, at: time)
+        litLines = currentLineIndex.map { LyricWordTiming.sungTogether(lines: player.lyrics, focus: $0, at: time) }
     }
 
     private var currentLyricId: UUID? {
@@ -1699,8 +1565,8 @@ struct NowPlayingView: View {
     }
 
     private func distanceFromCurrentLine(index: Int) -> Int {
-        if let currentIndex = currentLineIndex {
-            return abs(index - currentIndex)
+        if let lit = litLines {
+            return max(lit.lowerBound - index, index - lit.upperBound, 0)
         }
         // During instrumental gaps, measure from the nearest (anchor) line
         if let anchor = nearestLineIndex {
@@ -1715,7 +1581,7 @@ struct NowPlayingView: View {
     }
 
     private func blurForDistance(_ distance: Int) -> CGFloat {
-        guard areLyricsSynced else { return 0 }          // Unsynced → no blur
+        guard areLyricsSynced, blurNeighbours else { return 0 }   // Unsynced or turned off → no blur
         guard currentLineIndex != nil else {
             // Instrumental gap: blur nearby lines, hide the rest
             if distance == 0 { return 3 }
@@ -1802,6 +1668,12 @@ struct NowPlayingView: View {
                         vibrant.opacity(0.4)
                             .blendMode(.screen)
                     }
+                } else if placeholderBackdrop {
+                    // The same gradient as the placeholder cover in front: black behind a
+                    // song with no artwork read as a page that failed to load.
+                    LinearGradient(colors: GeneratedCoverView.hashedPalette(song.isStation ? song.title : song.coverArt ?? song.albumId ?? "music"),
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .overlay(Color.black.opacity(0.35))
                 }
             }
             .drawingGroup() // Flatten to bitmap — prevents per-frame recomposite flicker
@@ -1819,22 +1691,33 @@ struct NowPlayingView: View {
     /// backdrop at once rather than after the pixels are read again.
     @MainActor private static var tones: [String: BackdropTone] = [:]
 
+    /// The backdrop on screen last, kept for the next opening while its song still plays.
+    @MainActor private static var shownBackdrop: (coverArt: String, image: UIImage, tone: BackdropTone)?
+    @MainActor static var lastBackdrop: (image: UIImage, tone: BackdropTone)? {
+        guard let shown = shownBackdrop, shown.coverArt == AudioPlayer.shared.currentSong?.coverArt else { return nil }
+        return (shown.image, shown.tone)
+    }
+
     /// The image straight away, with its tone if already known; the tone otherwise follows.
     private func showBackground(_ image: UIImage, coverArt: String) async {
         backgroundImage = image
         if let tone = Self.tones[coverArt] {
             backdropTone = tone
+            Self.shownBackdrop = (coverArt, image, tone)
             return
         }
         let tone = await Self.backdropTone(of: image)
         Self.tones[coverArt] = tone
         backdropTone = tone
+        Self.shownBackdrop = (coverArt, image, tone)
     }
 
     private func loadBackgroundImage(for song: Song) async {
+        placeholderBackdrop = false
         guard let coverArt = song.coverArt, ServerManager.shared.currentServer != nil else {
             backgroundImage = nil
             backdropTone = .plain
+            placeholderBackdrop = true
             return
         }
         if let cached = ArtworkCache.shared.image(for: "\(coverArt)_bg") {
@@ -1852,7 +1735,16 @@ struct NowPlayingView: View {
         // blurred beyond recognition, and ArtworkCache throttles and caches the fetch.
         let thumbKey = "\(coverArt)_\(ArtworkCache.thumbSize)"
         guard let img = await ArtworkCache.shared.fetchImage(
-            coverArt: coverArt, requestSize: ArtworkCache.thumbSize, key: thumbKey) else { return }
+            coverArt: coverArt, requestSize: ArtworkCache.thumbSize, key: thumbKey) else {
+            // Nothing to show at all, a file imported without its cover say: the placeholder's
+            // colours rather than the last song's backdrop or black.
+            if ArtworkCache.shared.cachedImageAnySize(forCoverArt: coverArt) == nil {
+                backgroundImage = nil
+                backdropTone = .plain
+                placeholderBackdrop = true
+            }
+            return
+        }
         if img !== backgroundImage { await showBackground(img, coverArt: coverArt) }
     }
 
@@ -1931,10 +1823,92 @@ struct NowPlayingView: View {
         ))
     }
 
+    /// The release a preview is from, asked of Deezer when it wasn't met on the radar or in
+    /// a search, opened in the tab on screen.
+    private func openRelease(of song: Song) {
+        Task {
+            let found: RadarRelease?
+            if let known = RadarService.shared.release(of: song) {
+                found = known
+            } else {
+                found = await RadarCatalog.release(ofTrack: song.id.replacingOccurrences(of: "deezer-", with: ""), like: song)
+            }
+            guard let release = found else {
+                ToastManager.shared.show(String(localized: "Deezer couldn't be reached"), icon: "exclamationmark.triangle")
+                return
+            }
+            RadarService.shared.remember([release])
+            player.pendingRelease = release
+            player.isShowingNowPlaying = false
+        }
+    }
+
+    /// A preview's artist as the library knows them, or nil — then the name isn't a link.
+    private func libraryArtistId(of song: Song) -> String? {
+        if let id = song.artistId, ArtistRef(id: id, name: "").libraryId != nil { return id }
+        guard let name = song.artist.map(SongQuery.fold) else { return nil }
+        return LibraryIndex.shared.artists?.first { SongQuery.fold($0.name) == name }?.id
+    }
+
+}
+
+// MARK: - What follows the clock
+
+// Ten times a second. Each in its own view: read from the page itself, the clock had the
+// whole page worked out again with it. In the background they stop where they are: nobody
+// sees them, and the screen locked over Now Playing kept them drawing all along.
+
+/// Shared with the landscape page.
+struct PlayerProgressBar: View {
+    var onScrub: ((Bool) -> Void)? = nil
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.scenePhase) private var phase
+    @State private var held: Double = 0
+
+    var body: some View {
+        BufferedProgressBar(
+            progress: phase == .background ? held : player.progress,
+            buffer: phase == .background ? 0 : player.bufferProgress,
+            accentColor: .white,
+            onSeek: { player.seek(to: $0 * player.duration) },
+            loading: player.isBuffering,
+            onScrub: onScrub
+        )
+        .onChange(of: phase) { _, now in if now == .background { held = player.progress } }
+    }
+}
+
+private struct PlayerTimes: View {
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.scenePhase) private var phase
+    @State private var held: Double = 0
+
+    var body: some View {
+        let time = phase == .background ? held : player.currentTime
+        HStack {
+            Text(formatTime(time))
+                .font(.caption2).foregroundStyle(.white.opacity(0.5))
+            Spacer()
+            Text("-\(formatTime(max(0, player.duration - time)))")
+                .font(.caption2).foregroundStyle(.white.opacity(0.5))
+        }
+        .onChange(of: phase) { _, now in if now == .background { held = player.currentTime } }
+    }
+
     private func formatTime(_ time: TimeInterval) -> String {
         guard !time.isNaN && !time.isInfinite else { return "0:00" }
         let t = max(0, time)
         return String(format: "%d:%02d", Int(t) / 60, Int(t) % 60)
+    }
+}
+
+private struct LyricsClock: View {
+    let tick: () -> Void
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        Color.clear.onChange(of: phase == .background ? 0 : player.lyricsTime) { _, _ in tick() }
     }
 }
 
@@ -1988,30 +1962,16 @@ struct SongActionsRow: View, Equatable {
 
     private var isStarred: Bool { player.currentSong?.isStarred ?? false }
 
-    /// The heart, with the two pieces of feedback the plain icon was missing.
-    ///
-    /// Starring is a server round-trip that can take seconds. With no visible state the
-    /// only signal was "nothing happened", so the natural reaction was to tap again and
-    /// again. It now pulses and refuses further taps while the call is in flight, and
-    /// answers a successful star with a short burst so the action reads as finished.
+    /// The heart: it fills the moment it's tapped, with a short burst, and the server is told
+    /// behind it.
     private var favoriteButton: some View {
-        ZStack {
-            if player.isTogglingFavorite {
-                Image(systemName: "heart.fill")
-                    .font(.title3)
-                    .foregroundStyle(.white.opacity(0.75))
-                    .symbolEffect(.pulse, options: .repeating)
-            } else {
-                Image(systemName: isStarred ? "heart.fill" : "heart")
-                    .font(.title3)
-                    .foregroundStyle(isStarred ? accentColor : .white.opacity(0.7))
-                    .scaleEffect(heartPop ? 1.35 : 1)
-            }
-        }
+        Image(systemName: isStarred ? "heart.fill" : "heart")
+        .font(.title3)
+        .foregroundStyle(isStarred ? accentColor : .white.opacity(0.7))
+        .scaleEffect(heartPop ? 1.35 : 1)
         .frame(width: 36, height: 36)
         .contentShape(Rectangle())
         .onTapGesture {
-            guard !player.isTogglingFavorite else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             if isStarred {
                 // Already favorited → open Add to Playlist
@@ -2025,8 +1985,7 @@ struct SongActionsRow: View, Equatable {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             showAddToPlaylist = true
         }
-        .accessibilityLabel(player.isTogglingFavorite ? "Saving favourite"
-                            : (isStarred ? "Remove from favourites" : "Add to favourites"))
+        .accessibilityLabel(isStarred ? "Remove from favourites" : "Add to favourites")
         .onChange(of: player.favoriteCelebration) { _, _ in
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             withAnimation(.spring(response: 0.28, dampingFraction: 0.45)) { heartPop = true }
@@ -2038,56 +1997,73 @@ struct SongActionsRow: View, Equatable {
     }
 
     var body: some View {
-        if song.isStation {
-            // A live station: nothing the server could star, rate or add to a playlist. Kept
+        if song.isStation || song.isPodcast {
+            // A live station or a podcast episode: nothing the server could star, rate or add to a playlist. Kept
             // in place, dimmed, so the page is laid out as it is for a song.
             actions
                 .disabled(true)
                 .allowsHitTesting(false)
                 .opacity(0.35)
         } else if song.isPreview {
-            HStack(spacing: 6) {
+            // Where a library song has its heart and menu; the badge is under the timeline.
+            HStack(spacing: 2) {
                 #if !APPSTORE_BUILD
-                if ReleaseFetcher.shared.isAvailable { getButton }
+                if ReleaseFetcher.shared.isAvailable { getButton } else { wishButton }
+                #else
+                wishButton
                 #endif
-                previewBadge
+                previewMenu
             }
         } else {
             actions
         }
     }
 
-    /// A release not on the server yet: nothing to queue or download from it — only heard,
-    /// or, in the sideload build, fetched.
-    private var previewBadge: some View {
-        Text(badgeText)
-            .font(.caption.weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(.white.opacity(0.85))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(.white.opacity(0.15), in: Capsule())
-            .contentTransition(.numericText())
-            .animation(.easeInOut, value: badgeText)
-            .accessibilityLabel(badgeText == String(localized: "Preview") ? String(localized: "Thirty-second preview") : badgeText)
+    /// Liking a preview where nothing here can fetch it: kept in the wishlist, to get from a
+    /// store or from Lidarr, and starred once the server has it.
+    private var wishButton: some View {
+        let isOn = Wishlist.shared.contains(song)
+        return Image(systemName: isOn ? "heart.fill" : "heart")
+            .font(.title3)
+            .foregroundStyle(isOn ? accentColor : .white.opacity(0.7))
+            .scaleEffect(heartPop ? 1.35 : 1)
+            .frame(width: 36, height: 36)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if isOn {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    Wishlist.shared.remove(song)
+                    return
+                }
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Wishlist.shared.like(song, keep: true)
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.45)) { heartPop = true }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(220))
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { heartPop = false }
+                }
+            }
+            .accessibilityLabel(isOn ? "Remove from your wishlist" : "Add to your wishlist")
     }
 
-    private var badgeText: String {
-        #if !APPSTORE_BUILD
-        if let fetch = releaseFetch {
-            switch fetch.stage {
-            case .searching: return String(localized: "Searching…")
-            case .downloading:
-                return fetch.progress > 0
-                    ? fetch.progress.formatted(.percent.precision(.fractionLength(0)))
-                    : String(localized: "Queued…")
-            case .importing: return String(localized: "Adding…")
-            case .ready: return String(localized: "In your library")
-            case .failed: break
+    /// Where else the preview's song can be had, and the way to turn its artist down.
+    private var previewMenu: some View {
+        Menu {
+            WishlistStoreButtons(song: song)
+            Button(role: .destructive) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Wishlist.shared.dislike(song)
+                player.next()
+            } label: {
+                Label("Not for me", systemImage: "hand.thumbsdown")
             }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.title3)
+                .foregroundStyle(.white.opacity(0.7))
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
         }
-        #endif
-        return String(localized: "Preview")
     }
 
     #if !APPSTORE_BUILD
@@ -2109,6 +2085,7 @@ struct SongActionsRow: View, Equatable {
                 guard !isOn else { return }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 ReleaseFetcher.shared.get(preview: song)
+                Wishlist.shared.like(song, keep: false)
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.45)) { heartPop = true }
                 Task {
                     try? await Task.sleep(for: .milliseconds(220))
@@ -2139,80 +2116,18 @@ struct SongActionsRow: View, Equatable {
                     Button { player.addToQueue(song) } label: {
                         Label("Add to Queue", systemImage: "text.append")
                     }
-                    Button { showAddToPlaylist = true } label: {
-                        Label("Add to Playlist", systemImage: "text.badge.plus")
-                    }
                 }
                 .controlGroupStyle(.compactMenu)
-                if showLyrics {
-                    // Lyrics with no timing at all: the phone can time them by listening.
-                    if !player.lyrics.isEmpty, player.lyrics.allSatisfy({ $0.time == nil }) {
-                        Button {
-                            syncByEar = true
-                            showSync = true
-                        } label: {
-                            Label("Sync Automatically", systemImage: "waveform")
-                        }
-                    }
-                    Button {
-                        syncByEar = false
-                        showSync = true
-                    } label: {
-                        Label("Sync Lyrics", systemImage: "timer")
-                    }
-                    .disabled(player.lyrics.isEmpty)
-                    Button { player.refetchLyrics() } label: {
-                        Label("Refetch Lyrics", systemImage: "arrow.clockwise")
-                    }
+                // A line of its own, not a third icon in the row above, where it went unseen (#52).
+                Button { showAddToPlaylist = true } label: {
+                    Label("Add to Playlist", systemImage: "text.badge.plus")
                 }
-                if !song.isPreview { SongRatingMenu(songs: [song]) }
-                Button { showCredits = true } label: {
-                    Label("Song Info", systemImage: "info.circle")
-                }
-                Button { showEqualizer = true } label: {
-                    Label("Equalizer", systemImage: "slider.vertical.3")
-                }
-                // A semitone at a time, speed and all, as on a turntable.
-                ControlGroup {
-                    Button { player.pitchSemitones -= 1 } label: {
-                        Label("Down", systemImage: "minus")
-                    }
-                    .disabled(player.pitchSemitones <= -6)
-                    Button { player.pitchSemitones = 0 } label: {
-                        if player.pitchSemitones == 0 {
-                            Text("Pitch")
-                        } else {
-                            Text(player.pitchSemitones.formatted(.number.sign(strategy: .always())))
-                        }
-                    }
-                    Button { player.pitchSemitones += 1 } label: {
-                        Label("Up", systemImage: "plus")
-                    }
-                    .disabled(player.pitchSemitones >= 6)
-                }
-                .menuActionDismissBehavior(.disabled)
-                // Speed keeps the voice's pitch, for podcasts and audiobooks.
-                Picker(selection: Binding(get: { player.playbackSpeed }, set: { player.playbackSpeed = $0 })) {
-                    ForEach(AudioPlayer.speeds, id: \.self) { speed in
-                        Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
-                    }
-                } label: {
-                    Label("Speed", systemImage: "gauge.with.dots.needle.67percent")
-                }
-                .pickerStyle(.menu)
-                if SharePlay.shared.isActive {
-                    Button { SharePlay.shared.leave() } label: {
-                        Label("Leave SharePlay", systemImage: "shareplay.slash")
-                    }
-                } else {
-                    ShareLink(item: ListenTogetherInvite(),
-                              preview: SharePreview("Listen Together on Aura")) {
-                        Label("SharePlay", systemImage: "shareplay")
-                    }
-                }
-                // Kept once downloaded, as a statement rather than an action.
+                // Kept once downloaded: it opens what the phone holds, where this song is.
                 if DownloadManager.shared.isDownloaded(song.id) {
-                    Button {} label: {
+                    Button {
+                        player.isShowingNowPlaying = false
+                        player.pendingLibraryPage = .downloaded
+                    } label: {
                         Label("Downloaded", systemImage: "checkmark.circle.fill")
                     }
                     .tint(accentColor)
@@ -2221,6 +2136,85 @@ struct SongActionsRow: View, Equatable {
                         Task { await DownloadManager.shared.downloadSong(song) }
                     } label: {
                         Label("Download", systemImage: "arrow.down.circle")
+                    }
+                }
+
+                Divider()
+                if !song.isPreview { SongRatingMenu(songs: [song]) }
+                Button { showCredits = true } label: {
+                    Label("Song Info", systemImage: "info.circle")
+                }
+
+                // The rarer tools, one row each, so the menu fits without scrolling.
+                Divider()
+                if showLyrics {
+                    Menu {
+                        // Lyrics with no timing at all: the phone can time them by listening.
+                        if !player.lyrics.isEmpty, player.lyrics.allSatisfy({ $0.time == nil }) {
+                            Button {
+                                syncByEar = true
+                                showSync = true
+                            } label: {
+                                Label("Sync Automatically", systemImage: "waveform")
+                            }
+                        }
+                        Button {
+                            syncByEar = false
+                            showSync = true
+                        } label: {
+                            Label("Sync Lyrics", systemImage: "timer")
+                        }
+                        .disabled(player.lyrics.isEmpty)
+                        Button { player.refetchLyrics() } label: {
+                            Label("Refetch Lyrics", systemImage: "arrow.clockwise")
+                        }
+                    } label: {
+                        Label("Lyrics", systemImage: "quote.bubble")
+                    }
+                }
+                Menu {
+                    Button { showEqualizer = true } label: {
+                        Label("Equalizer", systemImage: "slider.vertical.3")
+                    }
+                    // A semitone at a time, speed and all, as on a turntable.
+                    ControlGroup {
+                        Button { player.pitchSemitones -= 1 } label: {
+                            Label("Down", systemImage: "minus")
+                        }
+                        .disabled(player.pitchSemitones <= -6)
+                        Button { player.pitchSemitones = 0 } label: {
+                            if player.pitchSemitones == 0 {
+                                Text("Pitch")
+                            } else {
+                                Text(player.pitchSemitones.formatted(.number.sign(strategy: .always())))
+                            }
+                        }
+                        Button { player.pitchSemitones += 1 } label: {
+                            Label("Up", systemImage: "plus")
+                        }
+                        .disabled(player.pitchSemitones >= 6)
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                    // Speed keeps the voice's pitch, for podcasts and audiobooks.
+                    Picker(selection: Binding(get: { player.playbackSpeed }, set: { player.playbackSpeed = $0 })) {
+                        ForEach(AudioPlayer.speeds, id: \.self) { speed in
+                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                        }
+                    } label: {
+                        Label("Speed", systemImage: "gauge.with.dots.needle.67percent")
+                    }
+                    .pickerStyle(.menu)
+                } label: {
+                    Label("Sound", systemImage: "dial.medium")
+                }
+                if SharePlay.shared.isActive {
+                    Button { SharePlay.shared.leave() } label: {
+                        Label("Leave SharePlay", systemImage: "shareplay.slash")
+                    }
+                } else {
+                    ShareLink(item: ListenTogetherInvite(),
+                              preview: SharePreview("Listen Together on Aura")) {
+                        Label("SharePlay", systemImage: "shareplay")
                     }
                 }
             } label: {
@@ -2271,3 +2265,71 @@ private struct FoldAway: ViewModifier {
             .allowsHitTesting(!hidden)
     }
 }
+
+/// A preview's mark, between the timecodes: thirty seconds of a song the server doesn't
+/// have — or, in the sideload build, how far its fetch has got.
+struct PreviewBadge: View {
+    let song: Song
+
+    var body: some View {
+        Text(badgeText)
+            .font(.caption2.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(.white.opacity(0.15), in: Capsule())
+            .contentTransition(.numericText())
+            .animation(.easeInOut, value: badgeText)
+            .accessibilityLabel(badgeText == String(localized: "Preview") ? String(localized: "Thirty-second preview") : badgeText)
+    }
+
+    private var badgeText: String {
+        #if !APPSTORE_BUILD
+        if let fetch = ReleaseFetcher.shared.fetch(covering: song) {
+            switch fetch.stage {
+            case .searching: return String(localized: "Searching…")
+            case .downloading:
+                return fetch.progress > 0
+                    ? fetch.progress.formatted(.percent.precision(.fractionLength(0)))
+                    : String(localized: "Queued…")
+            case .importing: return String(localized: "Adding…")
+            case .ready: return String(localized: "In your library")
+            case .failed: break
+            }
+        }
+        #endif
+        return String(localized: "Preview")
+    }
+}
+
+extension View {
+    /// A sheet opened from the player sits on the player's own colours, deeper, so it reads
+    /// as the player's next layer rather than another screen.
+    func coverSheet() -> some View {
+        environment(\.coverSheet, true)
+            .presentationBackground { CoverSheetBackdrop() }
+    }
+}
+
+private struct CoverSheetBackdrop: View {
+    var body: some View {
+        Color.black.overlay {
+            if let (image, tone) = NowPlayingView.lastBackdrop {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .blur(radius: 130)
+                    .scaleEffect(1.5)
+                    .saturation(tone.saturation)
+                    // A step darker than the player: rows and text sit on it.
+                    .overlay(Color.black.opacity(min(tone.veil + 0.25, 0.85)))
+            } else {
+                Color.themeBg
+            }
+        }
+        .drawingGroup()
+        .ignoresSafeArea()
+    }
+}
+

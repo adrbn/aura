@@ -15,9 +15,11 @@ struct SongCreditsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    SheetTitle("Credits")
                     header
                     if !song.isPreview { ratingCard }
                     card("Song", rows: songRows)
+                    libraryCredits
                     credits
                     ForEach(Array(SongFileSections.groups(for: song).enumerated()), id: \.offset) { _, group in
                         card(group.title, rows: group.rows)
@@ -31,7 +33,7 @@ struct SongCreditsSheet: View {
                 .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
-            .background(Color.themeBg)
+            .sheetCanvas()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -50,7 +52,7 @@ struct SongCreditsSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationContentInteraction(.scrolls)
-        .presentationBackground(Color.themeBg)
+        .sheetBackground()
     }
 
     // MARK: - Pieces
@@ -68,10 +70,11 @@ struct SongCreditsSheet: View {
                     .font(.title3.weight(.bold))
                     .lineLimit(2)
                 if let artist = song.artist {
-                    Text(artist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Marquee(key: artist.displayCredit, alignment: .leading) {
+                        Text(artist.displayCredit)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -114,12 +117,68 @@ struct SongCreditsSheet: View {
     private var songRows: [(label: String, value: String)] {
         var rows: [(String, String)] = []
         if let album = song.album { rows.append(("Album", album)) }
-        if let genre = song.genre { rows.append(("Genre", genre)) }
+        if !song.genreNames.isEmpty { rows.append(("Genre", song.genreNames.joined(separator: ", "))) }
         if let year = song.year { rows.append(("Year", "\(year)")) }
         if let track = song.track { rows.append(("Track", "\(track)")) }
         rows.append(("Duration", song.durationFormatted))
         if let plays = song.playCount { rows.append(("Play Count", "\(plays)")) }
         return rows
+    }
+
+    /// The roles the server read from the files' tags (OpenSubsonic `contributors`), each
+    /// name opening its artist page. Nothing on servers without the extension.
+    @ViewBuilder
+    private var libraryCredits: some View {
+        let people = (song.contributors ?? []).compactMap { c -> (ArtistRef, String)? in
+            guard let artist = c.artist, artist.libraryId != nil,
+                  let role = c.role, !["artist", "albumartist"].contains(role.lowercased()) else { return nil }
+            return (artist, Self.roleName(role, subRole: c.subRole))
+        }
+        if !people.isEmpty {
+            section("Library Credits") {
+                VStack(spacing: 0) {
+                    ForEach(Array(people.enumerated()), id: \.offset) { i, person in
+                        if i > 0 { Divider().padding(.leading, 16) }
+                        Button {
+                            AudioPlayer.shared.isShowingNowPlaying = false
+                            AudioPlayer.shared.pendingArtistId = person.0.id
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(person.0.name).font(.subheadline.weight(.semibold))
+                                    Text(person.1).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color.primary.opacity(0.08)))
+            }
+        }
+    }
+
+    /// A server role in words: the ones the MusicBrainz cards already name the same way,
+    /// a performer by their instrument, anything else as the tag spells it.
+    private static func roleName(_ role: String, subRole: String?) -> String {
+        if let subRole, !subRole.isEmpty { return subRole.capitalized }
+        switch role.lowercased() {
+        case "composer": return String(localized: "Composer")
+        case "lyricist": return String(localized: "Lyricist")
+        case "producer": return String(localized: "Producer")
+        case "arranger": return String(localized: "Arranger")
+        case "remixer": return String(localized: "Remixer")
+        case "engineer": return String(localized: "Engineer")
+        case "mixer": return String(localized: "Mixing")
+        default: return role.capitalized
+        }
     }
 
     @ViewBuilder

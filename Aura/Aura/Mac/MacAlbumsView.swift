@@ -7,7 +7,8 @@ struct MacAlbumsView: View {
     @State private var serverManager = ServerManager.shared
     @State private var albums: [Album] = []
     @State private var isLoading = false
-    @State private var order = "alphabeticalByName"
+    // Shared with the phone, and the same default: the newest first.
+    @AppStorage("albums_sort") private var order = "newest"
 
     private let orders: [(String, String)] = [
         ("alphabeticalByName", "Name"),
@@ -21,10 +22,10 @@ struct MacAlbumsView: View {
     var body: some View {
         MacGrid(title: "Albums",
                 trailing: AnyView(sortPicker),
-                items: albums, isLoading: isLoading, emptyMessage: "No albums") { album in
+                items: albums, isLoading: isLoading, emptyMessage: "No albums", coverArt: { $0.coverArt }) { album in
             NavigationLink(value: album) {
                 MacCoverTile(coverArt: album.coverArt, title: album.name,
-                             subtitle: album.artist ?? String(localized: "Unknown Artist"), placeholderName: album.name)
+                             subtitle: album.artist?.displayCredit ?? String(localized: "Unknown Artist"), placeholderName: album.name)
             }
             .buttonStyle(MacPressStyle())
             .contextMenu { MacAlbumMenuItems(album: album) }
@@ -45,10 +46,15 @@ struct MacAlbumsView: View {
         guard let server = serverManager.currentServer else { return }
         isLoading = true
         defer { isLoading = false }
-        // 500 covers is a couple of screens of scrolling and one request; paging in on
-        // scroll would be a lot of machinery for a library one person owns.
-        albums = (try? await SubsonicClient.shared.getAlbumList2(
-            server: server, type: order, size: 500)) ?? []
+        // Page by page to the end: Navidrome answers 500 at most, and a larger library
+        // stopped at "J" (#56).
+        var all: [Album] = []
+        while let page = try? await SubsonicClient.shared.getAlbumList2(
+            server: server, type: order, size: 500, offset: all.count), !page.isEmpty {
+            all += page
+            if page.count < 500 || order == "random" { break }
+        }
+        albums = all
     }
 }
 
@@ -70,30 +76,37 @@ struct MacAlbumDetailView: View {
     /// left to fill the window, a short album left the rest of it empty.
     private static let rowHeight: CGFloat = 33, headHeight: CGFloat = 30
 
+    private var albumArtist: ArtistRef? {
+        guard let name = full?.artist ?? album.artist, !name.isEmpty else { return nil }
+        return ArtistRef(id: full?.artistId ?? album.artistId ?? "", name: name)
+    }
+
     var body: some View {
         ScrollView {
         VStack(spacing: 0) {
             MacDetailHeader(
                 coverArt: album.coverArt,
                 title: album.name,
-                subtitle: [album.artist, album.year.map(String.init),
+                subtitle: [album.year.map(String.init),
                            songs.isEmpty ? nil : String(localized: "\(songs.count) songs")]
                     .compactMap { $0 }.joined(separator: " · "),
                 placeholderName: album.name,
-                animatesCover: true
+                animatesCover: true,
+                artist: albumArtist
             ) {
-                Button { play(shuffled: false) } label: { Label("Play", systemImage: "play.fill") }
-                Button { play(shuffled: true) } label: { Label("Shuffle", systemImage: "shuffle") }
-                Button { toggleStar() } label: { Image(systemName: isStarred ? "heart.fill" : "heart") }
-                    .help(isStarred ? "Unfavourite" : "Favourite")
-                Button { player.startAlbumRadio(songs: songs) } label: {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
+                // The phone's three: shuffle, the white Play, the heart; the rest in ⋯.
+                MacCircleButton(systemImage: "shuffle", help: "Shuffle") { play(shuffled: true) }
+                MacPlayPill { play(shuffled: false) }
+                MacCircleButton(systemImage: isStarred ? "heart.fill" : "heart",
+                                help: isStarred ? "Unfavourite" : "Favourite") { toggleStar() }
+                MacMoreMenu {
+                    Button { player.startAlbumRadio(songs: songs) } label: {
+                        Label("Start Radio", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    .disabled(songs.isEmpty)
+                    downloadButton
+                    Button { saveCover() } label: { Label("Save Cover Art", systemImage: "square.and.arrow.down") }
                 }
-                .help("Start Radio")
-                .disabled(songs.isEmpty)
-                downloadButton
-                Button { saveCover() } label: { Image(systemName: "square.and.arrow.down") }
-                    .help("Save Cover Art")
             }
             Divider()
             if loaded {
@@ -120,7 +133,7 @@ struct MacAlbumDetailView: View {
             }
             #endif
             if !others.isEmpty {
-                MacShelf(title: "More by \(album.artist ?? "")", items: others) { other in
+                MacShelf(title: "More by \(album.artist?.displayCredit ?? "")", items: others) { other in
                     NavigationLink(value: other) {
                         MacPlayableCard(coverArt: other.coverArt, title: other.name,
                                         subtitle: other.year.map(String.init), placeholderName: other.name,
@@ -135,6 +148,8 @@ struct MacAlbumDetailView: View {
         }
         // The page opens in the light of its cover, as on the iPhone.
         .background { ZStack { ArtworkCanvas(coverArt: album.coverArt, height: 640); MacFadingGrid() } }
+        // The phone's top veil: the page scrolls away under its own colour, not cut at the window's edge.
+        .overlay(alignment: .top) { MacTopVeil(coverArt: album.coverArt) }
         .navigationTitle(album.name)
         .task { await load() }
     }
@@ -313,7 +328,7 @@ private struct MacMissingSongs: View {
         case .ready?:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(accentColor)
         case let stage? where stage != .failed:
-            FetchStepsRing(fetch: shown!, tint: accentColor).frame(width: 18, height: 18)
+            FetchStepsRing(fetch: shown!).frame(width: 18, height: 18)
         default:
             Button { fetcher.get(release, track: pick) } label: {
                 Image(systemName: own?.stage == .failed ? "arrow.clockwise.circle" : "arrow.down.circle")

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 struct LibraryFolder: Identifiable, Hashable {
     enum ID: Hashable {
@@ -10,6 +10,8 @@ struct LibraryFolder: Identifiable, Hashable {
     let id: ID
     let name: String
     var cachedContents: LibraryFolderContents? = nil
+    /// When its newest song arrived, or the folder itself where the server only says that.
+    var added: String? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
@@ -19,6 +21,33 @@ struct LibraryFolder: Identifiable, Hashable {
 struct LibraryFolderContents {
     let folders: [LibraryFolder]
     let songs: [Song]
+
+    /// Folders and songs come sorted by name.
+    func sorted(by order: FolderSort) -> LibraryFolderContents {
+        guard order == .recentlyAdded else { return self }
+        return LibraryFolderContents(folders: folders.sorted { ($0.added ?? "") > ($1.added ?? "") },
+                                     songs: songs.sorted { ($0.created ?? "") > ($1.created ?? "") })
+    }
+}
+
+enum FolderSort: String, CaseIterable {
+    case name = "Name", recentlyAdded = "Recently Added"
+    static let key = "folderSort"
+}
+
+struct FolderSortMenu: View {
+    @AppStorage(FolderSort.key) private var sort = FolderSort.name
+
+    var body: some View {
+        Menu {
+            Picker("Sort By", selection: $sort) {
+                ForEach(FolderSort.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "arrow.up.arrow.down").accessibilityLabel("Sort By")
+        }
+    }
 }
 
 enum LibraryFolderError: LocalizedError {
@@ -53,12 +82,20 @@ struct LibraryFolderTree {
         }
     }
 
+    /// Where the library really starts: the folders every song shares ("mnt", "music") are
+    /// passed over.
+    var top: LibraryFolderTree {
+        guard files.isEmpty, folders.count == 1, let only = folders.values.first else { return self }
+        return only.top
+    }
+
     func contents(sourceID: Int, path: [String] = []) -> LibraryFolderContents {
         let subfolders = folders.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
             .map { name, folder in
                 let childPath = path + [name]
-                return LibraryFolder(id: .path(sourceID, childPath), name: name,
-                                     cachedContents: folder.contents(sourceID: sourceID, path: childPath))
+                let contents = folder.contents(sourceID: sourceID, path: childPath)
+                return LibraryFolder(id: .path(sourceID, childPath), name: name, cachedContents: contents,
+                                     added: (contents.songs.compactMap(\.created) + contents.folders.compactMap(\.added)).max())
             }
         let songs = files.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.song)
         return LibraryFolderContents(folders: subfolders, songs: songs)

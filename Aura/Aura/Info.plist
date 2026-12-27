@@ -2,6 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Audio</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.audio</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -13,36 +30,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Aura saves the covers you choose to keep to your photo library.</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_aura-remote._tcp</string>
-		<string>_aura-remote._udp</string>
-		<string>_googlecast._tcp</string>
-	</array>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Aura connects to the music server on your local network that you configure, and to Aura on your Mac so this iPhone can control it.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Aura listens to a song on this iPhone, never to you, to place its lyrics where they are sung.</string>
-	<key>NSSiriUsageDescription</key>
-	<string>Aura uses Siri so you can ask for an artist, an album, a song or a playlist out loud.</string>
-	<key>INIntentsSupported</key>
-	<array>
-		<string>INPlayMediaIntent</string>
-		<string>INUpdateMediaAffinityIntent</string>
-	</array>
-	<key>INSupportedMediaCategories</key>
-	<array>
-		<string>INMediaCategoryMusic</string>
-	</array>
 	<key>INAlternativeAppNames</key>
 	<array>
 		<dict>
@@ -52,6 +39,38 @@
 			<string>ora</string>
 		</dict>
 	</array>
+	<key>INIntentsSupported</key>
+	<array>
+		<string>INPlayMediaIntent</string>
+		<string>INUpdateMediaAffinityIntent</string>
+	</array>
+	<key>INSupportedMediaCategories</key>
+	<array>
+		<string>INMediaCategoryMusic</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_aura-remote._tcp</string>
+		<string>_aura-remote._udp</string>
+		<string>_googlecast._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Aura connects to the music server on your local network that you configure, and to Aura on your Mac so this iPhone can control it.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Aura saves the covers you choose to keep to your photo library.</string>
+	<key>NSSiriUsageDescription</key>
+	<string>Aura uses Siri so you can ask for an artist, an album, a song or a playlist out loud.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Aura listens to a song on this iPhone, never to you, to place its lyrics where they are sung.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
@@ -92,7 +111,5 @@
 		<key>UIImageName</key>
 		<string>LaunchGlyph</string>
 	</dict>
-	<key>CADisableMinimumFrameDurationOnPhone</key>
-	<true/>
 </dict>
 </plist>

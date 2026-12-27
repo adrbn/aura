@@ -13,6 +13,26 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     private let delegateQueue = DispatchQueue(label: "com.aura.musika.audiocache", qos: .userInitiated)
     private var activeTasks: [String: URLSessionDataTask] = [:]
     private let lock = NSLock()
+    /// The song whose copy is under way, and those waiting for it: one at a time. A server that
+    /// converts every stream runs an encoder for each one asked for, and a small one that ran
+    /// out of them left the song playing without sound (issue 84).
+    private(set) var copying: String?
+    private(set) var waiting: [String] = []
+    /// The song the player is taking from the server as it converts it: the copies wait, its
+    /// own included, until the player holds enough of it. Navidrome runs one conversion for
+    /// everyone asking for the same song (`shared`), so its first seconds are enough. Any other
+    /// server ran one encoder for the player and another for the copy, both on the same song
+    /// (issue 84): there, nearly all of it, as a converted AAC can stop at 92% of its stated
+    /// length.
+    private(set) var arriving: (songId: String, shared: Bool)?
+    /// The servers that said they are Navidrome, by id.
+    private var sharing: Set<UUID> = []
+
+    func note(_ server: ServerConfig, type: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+        if type?.lowercased() == "navidrome" { sharing.insert(server.id) } else { sharing.remove(server.id) }
+    }
 
     private let metadataCacheKey = "musika_cached_audio_metadata"
     private var cachedMetadata: [String: Song] = [:]
@@ -64,12 +84,14 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         }
     }
 
-    private var cacheDirectory: URL {
+    /// Made once: each song row asked for it, and each ask went to the disk to create the
+    /// folder, thousands of times while a long list was laid out (an 8 s freeze in Songs).
+    private let cacheDirectory: URL = {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         let dir = caches.appendingPathComponent("musika_audio")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
-    }
+    }()
 
     // MARK: - Public API
 
@@ -148,21 +170,40 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
             return AVPlayerItem(asset: asset)
         }
 
+        // A copy at another quality or format — saved on Wi-Fi and asked for now on a 4G set
+        // lower, or before a switch from MP3 to AAC: the phone's copy plays and the network,
+        // weak or not, isn't asked for a song already here.
+        if let copy = substituteCopy(songId: songId, bitRate: bitRate),
+           let cacheURL = cacheSchemedURL(songId: songId, bitRate: bitRate, transcoded: usesTranscoding,
+                                          realURL: realURL, file: copy.lastPathComponent) {
+            AppLogger.shared.log("💾 Playing from cache, another quality: \(copy.lastPathComponent)")
+            let asset = AVURLAsset(url: cacheURL)
+            asset.resourceLoader.setDelegate(self, queue: delegateQueue)
+            return AVPlayerItem(asset: asset)
+        }
+
         // Not cached — use real URL directly for instant progressive playback
         AppLogger.shared.log("🌐 Streaming directly: \(songId) | mode: \(usesTranscoding ? "mp3" : "source")")
-        // Start background cache download
-        if AppSettings.shared.cacheEnabled {
-            // A converted stream asked for twice at once is converted once: the second request
-            // reads the server's file while it is still being written. Started first, the cache
-            // download left the player that half-empty file, which held no audio track yet
-            // (CoreMedia -12640) and skipped song after song — so the player asks first.
-            // ponytail: fixed head start; tie it to the item's readyToPlay if 3 s proves short.
-            let delay: TimeInterval = usesTranscoding ? 3 : 0
-            DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.backgroundCache(songId: songId, realURL: realURL, bitRate: bitRate, transcoded: usesTranscoding)
-            }
-        }
+        // Started together, the copy left the player the server's half-written file, with no
+        // audio track in it yet (CoreMedia -12640): the player asks first.
+        if usesTranscoding { waitForArrival(of: songId, from: server) }
+        // Its own copy comes after the next songs' (`prefetchNextTrack`): asked for here, it
+        // took half the line from the player, and the next songs waited behind it.
         return Self.streamItem(realURL)
+    }
+
+    /// The stream of a song not on this phone, for a player to open before its turn. Nil when
+    /// the phone has it, and when the server converts it: that would be one more conversion
+    /// at a time (issue 84).
+    func streamAhead(of song: Song, server: ServerConfig, bitRate: Int?) -> HeldStream? {
+        guard !shouldTranscodeStream(songSuffix: song.suffix, songContentType: song.contentType),
+              DownloadManager.shared.localURL(for: song.id) == nil,
+              !isCached(songId: song.id, bitRate: bitRate, transcoded: false),
+              substituteCopy(songId: song.id, bitRate: bitRate) == nil,
+              let url = SubsonicClient.shared.streamURL(server: server, id: song.id, maxBitRate: bitRate,
+                                                        songSuffix: song.suffix, songContentType: song.contentType)
+        else { return nil }
+        return HeldStream(url: url, copy: cacheFileURL(songId: song.id, bitRate: bitRate, transcoded: false))
     }
 
     /// Download audio in the background for caching (doesn't block playback)
@@ -171,8 +212,8 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     /// Such a stream carries no length and answers no byte range, so the player can't seek
     /// past what has arrived; a jump further on asks the server to start converting from
     /// there instead. Nil when the song plays from a download or the cache, or is streamed
-    /// as the file itself, all of which seek anywhere. No background cache starts: the one
-    /// begun with the song's first stream is still under way.
+    /// as the file itself, all of which seek anywhere. Its copy keeps waiting for the
+    /// song to arrive, as it did with the song's first stream.
     func streamItem(songId: String, server: ServerConfig, bitRate: Int?, songSuffix: String?,
                     songContentType: String?, from offset: Int) -> AVPlayerItem? {
         guard DownloadManager.shared.localURL(for: songId) == nil,
@@ -191,7 +232,15 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     static func streamItem(_ url: URL) -> AVPlayerItem {
         var options = ServerHeaders.assetOptions(for: url) ?? [:]
         if url.query?.contains("format=aac") == true { options[AVURLAssetOverrideMIMETypeKey] = "audio/aac" }
-        return AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+        let asset = AVURLAsset(url: url, options: options)
+        // The player makes its own connection, outside every URLSession, and asks its
+        // resource loader about a certificate the system refused, and about a client
+        // certificate (mutual TLS). Only set for a server with a pinned or a client
+        // certificate, so every other stream loads exactly as before.
+        if ServerTrust.pins(url) {
+            asset.resourceLoader.setDelegate(ServerTrust.Delegate.shared, queue: .global(qos: .userInitiated))
+        }
+        return AVPlayerItem(asset: asset)
     }
 
     /// The stream as a download asks for it: without the estimated length. A converted AAC
@@ -205,50 +254,89 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
 
     private func backgroundCache(songId: String, realURL: URL, bitRate: Int?, transcoded: Bool) {
         lock.lock()
-        let alreadyActive = activeTasks[songId] != nil
-        lock.unlock()
-        if alreadyActive { return }
-
-        let task = URLSession.shared.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
-            guard let self = self, let data = data, error == nil,
-                  let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                self?.lock.lock()
-                self?.activeTasks.removeValue(forKey: songId)
-                self?.lock.unlock()
+        defer { lock.unlock() }
+        // Already asked for, and held since: its turn may have come.
+        guard activeTasks[songId] == nil else { return startNextCopy() }
+        activeTasks[songId] = ServerTrust.session.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
+            // Dropped by `keepCopies`, which already gave its turn away.
+            guard let self, (error as? URLError)?.code != .cancelled else { return }
+            defer { self.endCopy(songId) }
+            guard let data, error == nil, let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                AppLogger.shared.log("❌ Copy failed: \(songId) — \(error?.localizedDescription ?? "bad response")")
                 return
             }
             // Don't cache error responses (Subsonic returns HTTP 200 with error JSON/XML)
-            guard data.count > 1024 else {
-                AppLogger.shared.log("⚠️ Background cache skipped: \(songId) — response too small (\(data.count) bytes, likely error)")
-                self.lock.lock()
-                self.activeTasks.removeValue(forKey: songId)
-                self.lock.unlock()
-                return
-            }
-            if let firstByte = data.first, firstByte == 0x7B || firstByte == 0x3C { // '{' or '<'
-                AppLogger.shared.log("⚠️ Background cache skipped: \(songId) — response is JSON/XML error, not audio")
-                self.lock.lock()
-                self.activeTasks.removeValue(forKey: songId)
-                self.lock.unlock()
+            guard data.count > 1024, data.first != 0x7B, data.first != 0x3C else { // '{' or '<'
+                AppLogger.shared.log("⚠️ Copy skipped: \(songId) — not audio (\(data.count) bytes)")
                 return
             }
             let fileURL = self.cacheFileURL(songId: songId, bitRate: bitRate, transcoded: transcoded)
             do {
                 try data.write(to: fileURL, options: .atomic)
                 self.touchFile(at: fileURL)
+                self.dropLesserCopies(keeping: fileURL)
                 self.persistOfflineArtwork(for: songId)
-                AppLogger.shared.log("💾 Background cached: \(songId) (\(data.count) bytes)")
+                AppLogger.shared.log("💾 Copied: \(songId) (\(data.count) bytes)")
                 self.enforceCacheLimit()
-            } catch { AppLogger.shared.log("❌ Background cache write failed for \(songId): \(error.localizedDescription)") }
-            self.lock.lock()
-            self.activeTasks.removeValue(forKey: songId)
-            self.lock.unlock()
+            } catch { AppLogger.shared.log("❌ Copy write failed for \(songId): \(error.localizedDescription)") }
         }
+        waiting.append(songId)
+        startNextCopy()
+    }
 
+    /// Called with the lock held.
+    private func startNextCopy() {
+        guard arriving == nil, copying == nil, !waiting.isEmpty else { return }
+        let songId = waiting.removeFirst()
+        copying = songId
+        activeTasks[songId]?.resume()
+    }
+
+    private func endCopy(_ songId: String) {
         lock.lock()
-        activeTasks[songId] = task
-        lock.unlock()
-        task.resume()
+        defer { lock.unlock() }
+        activeTasks.removeValue(forKey: songId)
+        if copying == songId { copying = nil }
+        startNextCopy()
+    }
+
+    /// Called with the lock held.
+    private func dropCopies(where dropped: (String) -> Bool) {
+        for songId in waiting + [copying].compactMap({ $0 }) where dropped(songId) {
+            activeTasks.removeValue(forKey: songId)?.cancel()
+            waiting.removeAll { $0 == songId }
+            if copying == songId { copying = nil }
+        }
+    }
+
+    /// Stops the copies of songs skipped or no longer next, so the server stops converting them.
+    /// The song playing comes first in `songIds`. Starts none of those left: on a skip, the
+    /// player is about to ask for its own song.
+    func keepCopies(of songIds: [String]) {
+        lock.lock()
+        defer { lock.unlock() }
+        if arriving?.songId != songIds.first { arriving = nil }
+        dropCopies { !songIds.contains($0) }
+    }
+
+    /// The player is about to stream this song, converted as it comes: every copy makes way.
+    /// Those dropped here are asked for again five seconds into the song.
+    func waitForArrival(of songId: String, from server: ServerConfig) {
+        lock.lock()
+        defer { lock.unlock() }
+        arriving = (songId, sharing.contains(server.id))
+        dropCopies { _ in true }
+    }
+
+    /// The player holds this share of the song: enough, and the copies take their turns.
+    // ponytail: the player loads about a minute ahead, so on a server that shares nothing the
+    // next songs come near the end of this one. Feed the player from the copy if that hurts.
+    func playerHolds(_ share: Double, of songId: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let arriving, arriving.songId == songId, share >= (arriving.shared ? 0.01 : 0.9) else { return }
+        self.arriving = nil
+        startNextCopy()
     }
 
     /// The song as the player will play it, on disk: the download, or the stream cache —
@@ -261,7 +349,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         if !FileManager.default.fileExists(atPath: file.path) {
             guard let url = SubsonicClient.shared.streamURL(server: server, id: song.id, maxBitRate: bitRate,
                                                             songSuffix: song.suffix, songContentType: song.contentType),
-                  let (data, response) = try? await URLSession.shared.data(for: ServerHeaders.request(url)),
+                  let (data, response) = try? await ServerTrust.session.data(for: ServerHeaders.request(url)),
                   let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
                   // Subsonic answers an error with 200 and a JSON or XML body.
                   data.count > 1024, data.first != 0x7B, data.first != 0x3C
@@ -273,6 +361,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
                 return nil
             }
             touchFile(at: file)
+            dropLesserCopies(keeping: file)
             enforceCacheLimit()
         }
         let ext = transcoded ? TranscodeFormat.current.fileExtension : (song.suffix?.lowercased() ?? "mp3")
@@ -294,77 +383,12 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
 
         // Already cached or downloaded
         if isCached(songId: songId, bitRate: bitRate, transcoded: usesTranscoding) || DownloadManager.shared.isDownloaded(songId) { return }
-
-        lock.lock()
-        let alreadyActive = activeTasks[songId] != nil
-        lock.unlock()
-        if alreadyActive { return }
+        // A copy as good as this one, or better, already here.
+        if let copy = bestCopy(of: songId), copy.quality >= bitRate ?? Int.max { return }
 
         guard let realURL = SubsonicClient.shared.streamURL(server: server, id: songId, maxBitRate: bitRate, songSuffix: songSuffix, songContentType: songContentType) else { return }
-
         AppLogger.shared.log("🔮 Prefetching: \(songId)")
-        let task = URLSession.shared.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
-            guard let self = self, let data = data, error == nil else {
-                if let error = error, (error as NSError).code != NSURLErrorCancelled {
-                    AppLogger.shared.log("❌ Prefetch failed: \(songId) — \(error.localizedDescription)")
-                }
-                self?.lock.lock()
-                self?.activeTasks.removeValue(forKey: songId)
-                self?.lock.unlock()
-                return
-            }
-
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                self.lock.lock()
-                self.activeTasks.removeValue(forKey: songId)
-                self.lock.unlock()
-                return
-            }
-
-            // Don't cache error responses (Subsonic returns HTTP 200 with error JSON/XML)
-            guard data.count > 1024 else {
-                AppLogger.shared.log("⚠️ Prefetch skipped: \(songId) — response too small (\(data.count) bytes, likely error)")
-                self.lock.lock()
-                self.activeTasks.removeValue(forKey: songId)
-                self.lock.unlock()
-                return
-            }
-            if let firstByte = data.first, firstByte == 0x7B || firstByte == 0x3C { // '{' or '<'
-                AppLogger.shared.log("⚠️ Prefetch skipped: \(songId) — response is JSON/XML error, not audio")
-                self.lock.lock()
-                self.activeTasks.removeValue(forKey: songId)
-                self.lock.unlock()
-                return
-            }
-
-            let fileURL = self.cacheFileURL(songId: songId, bitRate: bitRate, transcoded: usesTranscoding)
-            do {
-                try data.write(to: fileURL, options: .atomic)
-                self.touchFile(at: fileURL)
-                self.persistOfflineArtwork(for: songId)
-                AppLogger.shared.log("💾 Prefetch cached: \(songId) (\(data.count) bytes)")
-                self.enforceCacheLimit()
-            } catch {
-                AppLogger.shared.log("❌ Prefetch write error: \(error.localizedDescription)")
-            }
-
-            self.lock.lock()
-            self.activeTasks.removeValue(forKey: songId)
-            self.lock.unlock()
-        }
-
-        lock.lock()
-        activeTasks[songId] = task
-        lock.unlock()
-        task.resume()
-    }
-
-    /// Cancel a prefetch in progress
-    func cancelPrefetch(songId: String) {
-        lock.lock()
-        let task = activeTasks.removeValue(forKey: songId)
-        lock.unlock()
-        task?.cancel()
+        backgroundCache(songId: songId, realURL: realURL, bitRate: bitRate, transcoded: usesTranscoding)
     }
 
     /// Clear the entire audio cache
@@ -426,6 +450,72 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         FileManager.default.fileExists(atPath: cacheFileURL(songId: songId, bitRate: bitRate, transcoded: transcoded).path)
     }
 
+    // MARK: - A copy at any quality
+
+    /// Each cached song's best copy by song id, read from the folder at most every few
+    /// seconds: checking a whole queue doesn't list it once per song.
+    private var bestCopies: [String: String] = [:]
+    private var bestCopiesRead = Date.distantPast
+
+    /// A copy's quality from its name ("<id>_<bitrate or orig>_<mode>.audio"): the
+    /// original above any bitrate.
+    private static func quality(of name: String) -> Int {
+        let parts = name.split(separator: "_")
+        guard parts.count >= 3 else { return 0 }
+        let quality = parts[parts.count - 2]
+        return quality == "orig" ? Int.max : Int(quality) ?? 0
+    }
+
+    /// The song's best copy in the cache, whatever quality or format it was saved at.
+    func bestCopy(of songId: String) -> (url: URL, quality: Int)? {
+        lock.lock()
+        if Date().timeIntervalSince(bestCopiesRead) > 5 {
+            var best: [String: String] = [:]
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: cacheDirectory.path)) ?? []
+            for name in names where name.hasSuffix(".audio") {
+                let parts = name.split(separator: "_")
+                guard parts.count >= 3 else { continue }
+                let id = parts.dropLast(2).joined(separator: "_")
+                if best[id].map({ Self.quality(of: $0) < Self.quality(of: name) }) ?? true { best[id] = name }
+            }
+            bestCopies = best
+            bestCopiesRead = Date()
+        }
+        let name = bestCopies[songId]
+        lock.unlock()
+        guard let name else { return nil }
+        let url = cacheDirectory.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? (url, Self.quality(of: name)) : nil
+    }
+
+    /// A better copy just saved: the song's lower ones would never play again, only take
+    /// room the cache limit then counts.
+    func dropLesserCopies(keeping kept: URL) {
+        let name = kept.lastPathComponent
+        let parts = name.split(separator: "_")
+        guard parts.count >= 3 else { return }
+        let songId = parts.dropLast(2).joined(separator: "_")
+        let fm = FileManager.default
+        for other in (try? fm.contentsOfDirectory(atPath: cacheDirectory.path)) ?? []
+        where other != name && other.hasPrefix(songId + "_") && other.hasSuffix(".audio") {
+            let otherParts = other.split(separator: "_")
+            guard otherParts.count >= 3, otherParts.dropLast(2).joined(separator: "_") == songId,
+                  Self.quality(of: other) < Self.quality(of: name) else { continue }
+            try? fm.removeItem(at: cacheDirectory.appendingPathComponent(other))
+        }
+        lock.lock(); bestCopiesRead = .distantPast; lock.unlock()
+    }
+
+    /// The copy to play instead of the network: one at least as good as asked for, or any
+    /// copy at all on a metered network — a weak 4G is where a stream stalls — or with none.
+    /// On Wi-Fi a lower copy gives way to the quality asked for.
+    private func substituteCopy(songId: String, bitRate: Int?) -> URL? {
+        guard let copy = bestCopy(of: songId) else { return nil }
+        let constrained = ServerManager.shared.isExpensiveNetwork || !ServerManager.shared.hasNetwork
+            || AppSettings.shared.offlineMode
+        return copy.quality >= bitRate ?? Int.max || constrained ? copy.url : nil
+    }
+
     /// Update modification date (for LRU)
     private func touchFile(at url: URL) {
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
@@ -475,11 +565,13 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     // MARK: - Custom URL Scheme
 
     /// Encode the real URL into a custom-scheme URL: musika-cache://<songId>?br=<bitRate>&mode=<mode>&real=<encodedRealURL>
-    private func cacheSchemedURL(songId: String, bitRate: Int?, transcoded: Bool, realURL: URL) -> URL? {
+    private func cacheSchemedURL(songId: String, bitRate: Int?, transcoded: Bool, realURL: URL, file: String? = nil) -> URL? {
         var components = URLComponents()
         components.scheme = cacheScheme
         components.host = songId
         var queryItems = [URLQueryItem(name: "real", value: realURL.absoluteString)]
+        // A copy saved at another quality, played in place of the one asked for.
+        if let file { queryItems.append(URLQueryItem(name: "file", value: file)) }
         if let br = bitRate {
             queryItems.append(URLQueryItem(name: "br", value: String(br)))
         }
@@ -489,7 +581,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     }
 
     /// Parse song ID, bitrate, and real URL from a custom-scheme URL
-    private func parseSchemeURL(_ url: URL) -> (songId: String, bitRate: Int?, transcoded: Bool, realURL: URL)? {
+    private func parseSchemeURL(_ url: URL) -> (songId: String, bitRate: Int?, transcoded: Bool, realURL: URL, file: String?)? {
         guard url.scheme == cacheScheme else { return nil }
         let songId = url.host ?? ""
         guard !songId.isEmpty else { return nil }
@@ -499,7 +591,9 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
               let realURL = URL(string: realString) else { return nil }
         let bitRate = items.first(where: { $0.name == "br" })?.value.flatMap(Int.init)
         let transcoded = items.first(where: { $0.name == "mode" })?.value == "mp3"
-        return (songId, bitRate, transcoded, realURL)
+        // Only a name in the cache folder, never a path out of it.
+        let file = items.first(where: { $0.name == "file" })?.value.flatMap { $0.contains("/") ? nil : $0 }
+        return (songId, bitRate, transcoded, realURL, file)
     }
 
     // MARK: - AVAssetResourceLoaderDelegate
@@ -517,24 +611,26 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         let bitRate = parsed.bitRate
         let realURL = parsed.realURL
         let fileURL = cacheFileURL(songId: songId, bitRate: bitRate, transcoded: parsed.transcoded)
+        // The copy chosen in its place, when one was; a download still lands under its own name.
+        let readURL = parsed.file.map { cacheDirectory.appendingPathComponent($0) } ?? fileURL
 
         // Serve from cache if available
-        if FileManager.default.fileExists(atPath: fileURL.path),
-           let data = try? Data(contentsOf: fileURL) {
+        if FileManager.default.fileExists(atPath: readURL.path),
+           let data = try? Data(contentsOf: readURL) {
             let contentType = detectUTI(from: data)
             if isUnsupportedPlaybackType(contentType) {
                 AppLogger.shared.log("🗑 Removing unsupported cached audio for \(songId) | UTI: \(contentType)")
-                try? FileManager.default.removeItem(at: fileURL)
+                try? FileManager.default.removeItem(at: readURL)
                 // Fall through to download below
             } else {
                 serve(data: data, contentType: contentType, loadingRequest: loadingRequest)
-                touchFile(at: fileURL)
+                touchFile(at: readURL)
                 return true
             }
         }
 
         // Download, cache, then serve
-        let task = URLSession.shared.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
+        let task = ServerTrust.session.dataTask(with: ServerHeaders.request(Self.wholeFile(realURL))) { [weak self] data, response, error in
             guard let self = self else {
                 loadingRequest.finishLoading(with: URLError(.cancelled))
                 return
@@ -555,6 +651,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
                 do {
                     try data.write(to: fileURL, options: .atomic)
                     self.touchFile(at: fileURL)
+                    self.dropLesserCopies(keeping: fileURL)
                     self.persistOfflineArtwork(for: songId)
                     self.enforceCacheLimit()
                 } catch {
@@ -586,7 +683,9 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     ) {
         if let url = loadingRequest.request.url, let parsed = parseSchemeURL(url) {
             lock.lock()
-            let task = activeTasks.removeValue(forKey: parsed.songId)
+            // A copy of the same song has its turn in the queue: only `keepCopies` ends it early.
+            let isCopy = copying == parsed.songId || waiting.contains(parsed.songId)
+            let task = isCopy ? nil : activeTasks.removeValue(forKey: parsed.songId)
             lock.unlock()
             task?.cancel()
         }
@@ -666,7 +765,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     }
 
     /// Detect audio format UTI from file magic bytes
-    private func detectUTI(from data: Data) -> String {
+    func detectUTI(from data: Data) -> String {
         guard data.count >= 12 else { return UTType.mp3.identifier }
         let bytes = [UInt8](data.prefix(12))
 
@@ -735,5 +834,21 @@ enum ADTS {
     static func isCut(_ url: URL, for song: Song) -> Bool {
         guard let expected = song.duration, expected > 10, let real = duration(of: url) else { return false }
         return real < Double(expected) - 3
+    }
+}
+
+/// The player's half of `ServerTrust`: a stream from a server whose certificate the user
+/// trusted, or that asks for a client certificate, plays like the API calls and covers do.
+/// Should the player not pass a client-certificate challenge on, the stream fails, but the
+/// copy cached beside it (`backgroundCache`, through `ServerTrust.session`) and downloads
+/// still play. Declared here, beside AVFoundation,
+/// so the models don't have to import it.
+extension ServerTrust.Delegate: AVAssetResourceLoaderDelegate {
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
+                        shouldWaitForResponseTo authenticationChallenge: URLAuthenticationChallenge) -> Bool {
+        let (disposition, credential) = ServerTrust.answer(authenticationChallenge)
+        guard disposition == .useCredential, let credential else { return false }
+        authenticationChallenge.sender?.use(credential, for: authenticationChallenge)
+        return true
     }
 }

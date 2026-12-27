@@ -8,12 +8,14 @@ struct TabOrderView: View {
 
     var body: some View {
         List {
+            SettingsPageTitle("Tab Bar Order")
             Section("Drag to reorder tabs") {
                 ForEach(appSettings.tabOrder) { tab in
                     HStack {
                         Image(systemName: tab.icon).foregroundStyle(accentColor).frame(width: 30)
                         Text(tab.title)
                     }
+                    .scrollEnter()
                 }
                 .onMove { source, destination in
                     appSettings.tabOrder.move(fromOffsets: source, toOffset: destination)
@@ -24,8 +26,7 @@ struct TabOrderView: View {
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
         .auraSettingsRowHeight()
-        .navigationTitle("tab bar order")
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsPageBar("Tab Bar Order")
         .environment(\.editMode, .constant(.active))
     }
 }
@@ -38,12 +39,14 @@ struct HomeSectionOrderView: View {
 
     var body: some View {
         List {
+            SettingsPageTitle("Section Order")
             Section("Drag to reorder home sections") {
                 ForEach(appSettings.homeSectionOrder) { section in
                     HStack {
                         Image(systemName: section.icon).foregroundStyle(accentColor).frame(width: 30)
                         Text(LocalizedStringKey(section.rawValue))
                     }
+                    .scrollEnter()
                 }
                 .onMove { source, destination in
                     appSettings.homeSectionOrder.move(fromOffsets: source, toOffset: destination)
@@ -61,8 +64,7 @@ struct HomeSectionOrderView: View {
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
         .auraSettingsRowHeight()
-        .navigationTitle("section order")
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsPageBar("Section Order")
         .environment(\.editMode, .constant(.active))
     }
 }
@@ -126,6 +128,7 @@ struct PlayerButtonsView: View {
     var body: some View {
         let slots = PlayerButton.layout(raw)
         List {
+            SettingsPageTitle("Player Buttons")
             Section {
                 ForEach(slots, id: \.button) { slot in
                     Toggle(isOn: Binding(
@@ -141,6 +144,7 @@ struct PlayerButtonsView: View {
                         }
                     }
                     .tint(accentColor)
+                    .scrollEnter()
                 }
                 .onMove { source, destination in
                     var moved = slots
@@ -158,8 +162,7 @@ struct PlayerButtonsView: View {
         .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
         .auraSettingsRowHeight()
-        .navigationTitle("player buttons")
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsPageBar("Player Buttons")
         .environment(\.editMode, .constant(.active))
     }
 }

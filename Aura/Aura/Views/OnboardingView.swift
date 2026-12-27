@@ -5,6 +5,7 @@ import Intents
 /// whenever no server is set up (`startAtConnect`), so there is one way in, not two.
 struct OnboardingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(ServerManager.self) private var serverManager
     var startAtConnect = false
     var onComplete: () -> Void = {}
@@ -22,6 +23,10 @@ struct OnboardingView: View {
     @State private var isTesting = false
     @State private var isOpeningDemo = false
     @State private var serverError: String?
+    /// A certificate the system refused, offered to the user to trust (issue 63).
+    @State private var refusedCertificate: RefusedCertificate?
+    /// The certificate the user chose to trust, saved with the server once it signs in.
+    @State private var trustedCertificate: String?
     @State private var demoError: String?
     @State private var showNoServer = false
     @State private var showPassword = false
@@ -91,14 +96,15 @@ struct OnboardingView: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         welcomePage.frame(width: width)
-                        benefitsPage.frame(width: width)
-                        permissionsPage.frame(width: width)
+                        scrollsIfTall(benefitsPage).frame(width: width)
+                        scrollsIfTall(permissionsPage).frame(width: width)
                         serverSetupPage.frame(width: width)
                     }
                     .offset(x: pageX)
                     .frame(width: width, alignment: .leading)
                     // Takes what the buttons leave, so a tall page can never push them off the screen.
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    // Without the zero, the frame is never shorter than its tallest page.
+                    .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                     .clipped()
                     bottomControls
                         .layoutPriority(1)
@@ -111,16 +117,32 @@ struct OnboardingView: View {
         }
     }
 
+    /// A page taller than the screen (the closed iPhone Duo) scrolls instead of stretching the
+    /// row, which would push the other pages' text under the buttons.
+    private func scrollsIfTall(_ page: some View) -> some View {
+        ViewThatFits(in: .vertical) {
+            page
+            ScrollView { page.padding(.bottom, 40) }
+                .scrollIndicators(.hidden)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 48)
+                    }
+                }
+        }
+    }
+
     private func swipe(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 20)
             .updating($dragX) { value, state, _ in
-                let dx = value.translation.width
+                let dx = value.translation.width * layoutDirection.sign
                 guard abs(dx) > abs(value.translation.height) else { return }
                 let atEdge = (dx > 0 && currentPage == 0) || (dx < 0 && currentPage == connectPage)
                 state = atEdge ? dx / 4 : dx
             }
             .onEnded { value in
-                let dx = value.predictedEndTranslation.width
+                let dx = value.predictedEndTranslation.width * layoutDirection.sign
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 if dx < -width / 3, currentPage < connectPage { go(to: currentPage + 1) }
                 else if dx > width / 3, currentPage > 0 { go(to: currentPage - 1) }
@@ -394,6 +416,12 @@ struct OnboardingView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        .trustCertificateAlert($refusedCertificate) { fingerprint in
+            trustedCertificate = fingerprint
+            Task { await connectServer() }
+        }
+        // A certificate trusted for one address is no answer for another.
+        .onChange(of: serverURL) { trustedCertificate = nil }
         .scrollDisabled(focused == nil)
         .onChange(of: focused) { _, field in
             guard let field else { return }
@@ -458,6 +486,11 @@ struct OnboardingView: View {
                               detail: "Free and open source. Runs on a NAS, a Raspberry Pi or your computer.",
                               busy: false)
                 }
+                Button { useWithoutServer() } label: {
+                    optionRow(icon: "folder.fill", title: "Use Without a Server",
+                              detail: "Import songs from the Files app and play them on this iPhone.",
+                              busy: false)
+                }
             }
             .buttonStyle(.plain)
             if let err = demoError {
@@ -468,7 +501,7 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 32)
-        .presentationDetents([.height(340)])
+        .presentationDetents([.height(440)])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color(white: 0.1))
         .presentationCornerRadius(32)
@@ -571,6 +604,16 @@ struct OnboardingView: View {
         dismiss()
     }
 
+    /// Into the app on the songs of this iPhone (issue 67), the Files picker opening on arrival.
+    /// A server can be added later in Settings.
+    private func useWithoutServer() {
+        showNoServer = false
+        DownloadManager.shared.importOnOpen = true
+        serverManager.usesLocalLibrary = true
+        onComplete()
+        dismiss()
+    }
+
     /// The public Navidrome demo, so someone without a server of their own sees what Aura does.
     private func tryDemo() async {
         isOpeningDemo = true
@@ -602,6 +645,9 @@ struct OnboardingView: View {
         let name = typedName.isEmpty ? "Home" : typedName
         var server = ServerConfig(url: url, username: useAPIKey ? "" : username, password: password, friendlyName: name)
         server.useAPIKey = useAPIKey
+        server.trustedCertificate = trustedCertificate
+        ServerTrust.allow(server)
+        let host = URLComponents(string: url)?.host ?? url
 
         do {
             let ok = try await withThrowingTaskGroup(of: Bool.self) { group in
@@ -633,6 +679,8 @@ struct OnboardingView: View {
             await MainActor.run {
                 serverError = friendlyMessage(for: urlError)
                 isTesting = false
+                refusedCertificate = ServerTrust.refusedCertificate(in: urlError)
+                    .map { RefusedCertificate(host: host, fingerprint: $0) }
             }
         } catch {
             await MainActor.run {
@@ -643,6 +691,7 @@ struct OnboardingView: View {
     }
 
     private func friendlyMessage(for error: URLError) -> String {
+        if let message = ClientCertificate.message(for: error) { return message }
         switch error.code {
         case .notConnectedToInternet: return String(localized: "No internet connection")
         case .cannotFindHost: return String(localized: "Server not found — check the address")

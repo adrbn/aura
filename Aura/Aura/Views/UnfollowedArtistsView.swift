@@ -5,7 +5,7 @@ struct UnfollowedArtistsView: View {
     private var radar: RadarService { .shared }
 
     var body: some View {
-        List {
+        List { SettingsPageTitle("Unfollowed Artists"); EnterRows {
             Section {
                 ForEach(radar.unfollowed) { artist in
                     HStack {
@@ -19,10 +19,9 @@ struct UnfollowedArtistsView: View {
             } footer: {
                 Text("Their new releases come back to the radar at its next daily pass.")
             }
-        }
+        } }
         .endsAboveBottomChrome()
         .auraSettingsRowHeight()
-        .navigationTitle("Unfollowed Artists")
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsPageBar("Unfollowed Artists")
     }
 }

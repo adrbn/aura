@@ -73,11 +73,11 @@ struct MacNowPlayingView: View {
                 // The player bar's song menu, sleep timer included.
                 .overlay { MacRightClick { player.currentSong.map(MacCurrentSongMenu.make) } }
             VStack(spacing: 6) {
-                Text(player.currentSong?.title ?? String(localized: "Nothing playing"))
+                Text(player.currentSong?.displayTitle ?? String(localized: "Nothing playing"))
                     .auraDisplay(cover > 460 ? 38 : 30)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                Text(player.currentSong?.artist ?? "")
+                Text(player.currentSong?.displayArtist?.displayCredit ?? "")
                     .font(.system(size: cover > 460 ? 17 : 14))
                     .foregroundStyle(.white.opacity(0.7))
             }
@@ -182,10 +182,13 @@ struct MacNowPlayingView: View {
 /// (OpenSubsonic `songLyrics` v2), and `LyricWordTiming`'s interpolation when it doesn't —
 /// but laid out for a wide pane rather than a phone's column.
 struct MacLyricsSheet: View {
+    @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
     @State private var player = AudioPlayer.shared
     @State private var translator = LyricsTranslator.shared
     @State private var settings = AppSettings.shared
     @State private var currentIndex: Int?
+    /// The current line and those sung over it.
+    @State private var lit = 0...0
     /// Half the pane, so line one can sit in the middle like every other line.
     @State private var paneHeight: CGFloat = 600
     /// Set while the sheet is being scrolled by hand, and for a moment afterwards.
@@ -211,7 +214,7 @@ struct MacLyricsSheet: View {
                         // 120 a second for ProMotion screens, and still while scrolling by hand,
                         // so the scroll gets the frames.
                         TimelineView(.animation(minimumInterval: 1.0 / 120.0,
-                                                paused: index != currentIndex || !player.isPlaying || browsing)) { _ in
+                                                paused: !lit.contains(index) || !player.isPlaying || browsing)) { _ in
                             lineView(line: line, index: index)
                         }
                         .id(index)
@@ -255,7 +258,7 @@ struct MacLyricsSheet: View {
                 if height > 0 { paneHeight = height }
             }
             .onChange(of: player.currentTime) { _, _ in track(proxy: proxy) }
-            .onChange(of: player.currentSong?.id) { _, _ in currentIndex = nil }
+            .onChange(of: player.currentSong?.id) { _, _ in currentIndex = nil; lit = 0...0 }
             // A new song's words: the list keeps its offset, which is the end of the song before.
             .onChange(of: player.lyrics.first?.id) { _, _ in
                 DispatchQueue.main.async {
@@ -288,9 +291,8 @@ struct MacLyricsSheet: View {
         // is the one you are waiting on, so it takes the focus: full size, but unfilled,
         // because none of its words has been sung. Treating it as "not current" made it
         // small and solid white — the opposite of both.
-        let focus = currentIndex ?? 0
-        let distance = abs(index - focus)
-        let isCurrent = index == focus
+        let distance = max(lit.lowerBound - index, index - lit.upperBound, 0)
+        let isCurrent = distance == 0
         return VStack(alignment: .leading, spacing: 8) {
             text(for: line, isCurrent: isCurrent)
                 .font(.system(size: lineSize, weight: .bold))
@@ -301,7 +303,7 @@ struct MacLyricsSheet: View {
             }
         }
             .foregroundStyle(.white.opacity(synced && !browsing ? opacity(distance) : 0.8))
-            .blur(radius: synced && !browsing ? blur(distance) : 0)
+            .blur(radius: synced && !browsing && blurNeighbours ? blur(distance) : 0)
             // Flattened into one GPU layer before the scale, so the line change animates a
             // texture instead of laying out and blurring 80pt text again on every frame.
             .drawingGroup()
@@ -314,9 +316,9 @@ struct MacLyricsSheet: View {
             .animation(Self.lineChange, value: distance)
     }
 
-    /// Sung words go solid, the rest stay dim but legible so the eye can read ahead. The
-    /// 90ms ramp is what stops a word snapping on; it is drawn per frame by the
-    /// `TimelineView` above, so it is smooth rather than sampled at the playback tick.
+    /// Sung words go solid, the rest stay dim but legible so the eye can read ahead. Drawn
+    /// per frame by the `TimelineView` above, so the ramp is smooth rather than sampled at
+    /// the playback tick.
     private func text(for line: LyricsLine, isCurrent: Bool) -> Text {
         guard isCurrent, synced,
               let words = karaokeWords(line: line),
@@ -324,10 +326,8 @@ struct MacLyricsSheet: View {
         else { return Text(line.text) }
         let time = player.liveLyricsTime
         return words.reduce(Text("")) { partial, word in
-            let elapsed = word.elapsed(at: time)
-            let lit = elapsed <= 0 ? 0 : min(1, elapsed / 0.09)
-            return partial + Text(word.text)
-                .foregroundColor(.white.opacity(0.35 + 0.65 * lit))
+            partial + Text(word.text)
+                .foregroundColor(.white.opacity(LyricWordTiming.brightness(of: word, at: time)))
         }
     }
 
@@ -340,7 +340,8 @@ struct MacLyricsSheet: View {
 
     private func opacity(_ distance: Int) -> Double {
         switch distance {
-        case 0: return 1
+        // Waiting for its first word, a line that doesn't light word by word is dimmed whole.
+        case 0: return currentIndex == nil && !settings.betaKaraokeLyrics ? 0.3 : 1
         case 1: return 0.28
         default: return 0
         }
@@ -348,7 +349,8 @@ struct MacLyricsSheet: View {
 
     private func blur(_ distance: Int) -> CGFloat {
         switch distance {
-        case 0: return 0
+        // Before the first word is sung, the first line is out of focus too, as on the phone.
+        case 0: return currentIndex == nil ? 3 : 0
         case 1: return 5
         // Anything further is drawn at zero opacity, and blurring an invisible view still
         // costs a full filter pass — on every line, on every change.
@@ -362,6 +364,8 @@ struct MacLyricsSheet: View {
         guard synced else { return }
         let time = player.lyricsTime
         let index = player.lyrics.lastIndex { ($0.time ?? .infinity) <= time }
+        let together = LyricWordTiming.sungTogether(lines: player.lyrics, focus: index ?? 0, at: time)
+        if together != lit { lit = together }
         guard index != currentIndex else { return }
         currentIndex = index
         guard let index, !browsing else { return }

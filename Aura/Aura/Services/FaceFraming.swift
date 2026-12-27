@@ -155,6 +155,23 @@ enum FaceFraming {
     }
 }
 
+extension FaceFraming {
+    /// Deezer's photo of the artist most people mean by this name. Navidrome keeps the first
+    /// Deezer hit for a name, and with namesakes that can be a stranger's: its "Adele" was a
+    /// vinyl label. Deezer's own API, open to any app. Nil without a picture there.
+    static func deezerPortrait(of name: String) async -> UIImage? {
+        guard case .found(let id) = await RadarCatalog.artistId(for: name) else { return nil }
+        return await deezerPortrait(id: id)
+    }
+
+    static func deezerPortrait(id: String) async -> UIImage? {
+        guard let url = URL(string: "https://api.deezer.com/artist/\(id)/image?size=xl"),
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
+              response.url?.absoluteString.contains(ArtistPhotos.silhouette) == false else { return nil }
+        return UIImage(data: data)
+    }
+}
+
 #if !APPSTORE_BUILD
 // Read off music.apple.com's page, which Apple's site terms don't allow an app to do: the
 // sideload build only. The App Store build keeps the server's photo, zoomed.
@@ -209,5 +226,58 @@ struct FaceFramedPhoto: View {
                 .offset(x: place.minX, y: place.minY)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
+        // A photo is placed from its left edge in every language: right to left, faces left the frame.
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+#if os(iOS)
+extension FaceFraming {
+    /// The part of a photo `FaceFilledPhoto` shows in a square, upright. The page colour
+    /// is read from its foot: the whole picture's foot (hands, a guitar) gave a beige page
+    /// under a photo whose shown bottom is black.
+    static func shownSquare(of image: UIImage, face: CGRect?, faceY: CGFloat = 0.4) -> CGImage? {
+        guard let cg = upright(image) else { return nil }
+        let side: CGFloat = 1000
+        let place = placement(imageSize: image.size, in: CGSize(width: side, height: side),
+                              face: face, target: .init(faceCenterY: side * faceY))
+        guard place.width > 0 else { return cg }
+        let scale = CGFloat(cg.width) / place.width
+        let shown = CGRect(x: -place.minX * scale, y: -place.minY * scale, width: side * scale, height: side * scale)
+            .intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height)).integral
+        return cg.cropping(to: shown) ?? cg
+    }
+}
+#endif
+
+/// A photo filling a square header with its faces whole: moved sideways to the faces and,
+/// when they sit too high, brought down under the clock rather than cut at the top edge.
+struct FaceFilledPhoto: View {
+    let image: UIImage
+    let face: CGRect?
+    let size: CGSize
+    /// Where the faces' centre should land, as a share of the height.
+    var faceY: CGFloat = 0.4
+
+    init(image: UIImage, face: CGRect?, side: CGFloat) {
+        self.init(image: image, face: face, size: CGSize(width: side, height: side))
+    }
+
+    init(image: UIImage, face: CGRect?, size: CGSize, faceY: CGFloat = 0.4) {
+        self.image = image
+        self.face = face
+        self.size = size
+        self.faceY = faceY
+    }
+
+    var body: some View {
+        let place = FaceFraming.placement(imageSize: image.size, in: size,
+                                          face: face, target: .init(faceCenterY: size.height * faceY))
+        Image(uiImage: image).resizable()
+            .frame(width: place.width, height: place.height)
+            .offset(x: place.minX, y: place.minY)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+            .environment(\.layoutDirection, .leftToRight)
     }
 }

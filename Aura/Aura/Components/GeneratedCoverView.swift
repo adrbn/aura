@@ -46,7 +46,7 @@ struct GeneratedCoverView: View {
                             .tracking(1)
                     }
                     Text(label)
-                        .font(.system(size: max(size * 0.13, 14), weight: .bold, design: .rounded))
+                        .font(.system(size: max(size * 0.13, 14), weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(2)
                         .minimumScaleFactor(0.6)
@@ -79,7 +79,7 @@ struct GeneratedCoverView: View {
         }
     }
 
-    private var icon: String {
+    var icon: String {
         switch nature {
         case .genre(let g): return Self.genreIcon(g)
         case .daypart(let d): return Self.daypartIcon(d)
@@ -273,6 +273,9 @@ struct PlaylistCoverView: View {
     var cornerRadius: CGFloat = 12
     /// Seeds the gradient shown when the server has no picture for it.
     var placeholderName: String? = nil
+    /// A page's big cover, the name already under it: a Wrapped playlist shows its photo
+    /// alone there, as a mix's page does, so "Wrapped 2026" isn't said twice.
+    var photoOnly = false
 
     @Environment(\.appAccentColor) private var accentColor
 
@@ -289,8 +292,33 @@ struct PlaylistCoverView: View {
                         .foregroundStyle(.white)
                 }
         } else if let period = WrappedCovers.period(for: playlistId) {
-            GeneratedCoverView(nature: .retrospective(period.coverLabel),
-                               size: size, cornerRadius: cornerRadius)
+            let artists = WrappedCovers.artists(for: playlistId)
+            if artists.isEmpty {
+                // Not opened since it was saved: the songs, and so the photo, come then.
+                #if os(iOS)
+                if photoOnly {
+                    HeroSymbol(symbol: "sparkles", colour: accentColor, side: size).frame(width: size, height: size)
+                } else {
+                    GeneratedCoverView(nature: .retrospective(period.coverLabel),
+                                       size: size, cornerRadius: cornerRadius)
+                }
+                #else
+                GeneratedCoverView(nature: .retrospective(period.coverLabel),
+                                   size: size, cornerRadius: cornerRadius)
+                #endif
+            } else {
+                // The mixes' own cover: the year's most played artist, "Wrapped" over the year.
+                let mix = WrappedCovers.coverMix(playlistId: playlistId, period: period, artists: artists)
+                #if os(iOS)
+                if photoOnly {
+                    WrappedHeroPhoto(spec: MixCoverSpec(mix), side: size)
+                } else {
+                    EditorialMixCover(mix: mix, size: size, cornerRadius: cornerRadius)
+                }
+                #else
+                EditorialMixCover(mix: mix, size: size, cornerRadius: cornerRadius)
+                #endif
+            }
         } else {
             CoverArtImage(coverArt: coverArt, size: size,
                           cornerRadius: cornerRadius, cacheToken: cacheToken,
@@ -307,3 +335,55 @@ extension Playlist {
                  coverArt: nil, owner: nil, created: nil, changed: nil, comment: nil, public: nil)
     }
 }
+
+#if os(iOS)
+/// A page's big cover when there is no picture to show: what the page is, as one white symbol
+/// on its colour, light to deep. The small covers carry their name in words, and that size,
+/// right over the page's own title, they said it twice.
+struct HeroSymbol: View {
+    let symbol: String
+    let colour: Color
+    let side: CGFloat
+
+    @Environment(\.horizontalSizeClass) private var width
+
+    var body: some View {
+        // Full width on a phone: over the title, clear of the iPhone Duo's column of bars.
+        let sides = width == .regular ? nil : PlatformScreen.Window.shared.sides
+        ZStack {
+            LinearGradient(colors: [colour.mix(with: .white, by: 0.15), colour.mix(with: .black, by: 0.4)],
+                           startPoint: .top, endPoint: .bottom)
+            Image(systemName: symbol)
+                .font(.system(size: side * 0.36, weight: .regular))
+                .foregroundStyle(.white)
+                .offset(x: sides.map { ($0.leading - $0.trailing) / 2 } ?? 0, y: -side * 0.02)
+        }
+    }
+}
+
+/// A Wrapped playlist's page cover: the lead artist's photo, without the words the small
+/// cover carries, like a mix's page.
+private struct WrappedHeroPhoto: View {
+    let spec: MixCoverSpec
+    let side: CGFloat
+    @State private var art: MixCoverArt?
+    @State private var missing = false
+
+    var body: some View {
+        Group {
+            if let art = art ?? MixCoverArt.cached(spec) {
+                FaceFilledPhoto(image: art.duotone ?? art.portrait.image, face: art.portrait.face, side: side)
+            } else if missing {
+                HeroSymbol(symbol: "sparkles", colour: Color(uiColor: spec.accent(nil)), side: side)
+                    .frame(width: side, height: side)
+            } else {
+                Color.clear.frame(width: side, height: side)
+            }
+        }
+        .task(id: spec.taskKey) {
+            art = await MixCoverArt.load(spec)
+            missing = art == nil
+        }
+    }
+}
+#endif

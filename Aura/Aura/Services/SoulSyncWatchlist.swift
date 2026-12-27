@@ -128,7 +128,8 @@ enum SoulSyncWatchlist {
         var added: [(deezerId: String, name: String)] = []
         for pick in picks where !listed.contains(key(pick.name)) && !offered.contains(key(pick.name))
             && !unfollowed.contains(key(pick.name)) {
-            guard case .found(let id) = await RadarCatalog.artistId(for: pick.name) else { continue }
+            guard case .found(let id) = await RadarCatalog.artistId(for: pick.name),
+                  !AppleCatalog.isApple(id) else { continue }
             added.append((id, pick.name))
             listed.insert(key(pick.name))
             offered.insert(key(pick.name))

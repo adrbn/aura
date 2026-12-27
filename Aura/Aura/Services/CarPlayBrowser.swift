@@ -65,7 +65,7 @@ final class CarPlayBrowser {
         Task {
             guard let server = ServerManager.shared.currentServer else { return fill(template, with: []) }
             var found: [Playlist]?
-            if !player.isEffectivelyOfflineForCar {
+            if !player.isEffectivelyOffline {
                 do {
                     found = try await SubsonicClient.shared.getPlaylists(server: server)
                 } catch {
@@ -92,10 +92,8 @@ final class CarPlayBrowser {
                 self.row(LibraryCatalog.item(playlist), placeholder: "music.note.list", songs: available?[playlist.id])
             }
             let all = found ?? []
-            pinned += Self.pinnedFirst(all.filter { settings.isPinned($0.id) }).map(playlistRow)
-            let others = all.filter { !settings.isPinned($0.id) }
-                .sorted { ($0.changed ?? "") > ($1.changed ?? "") }
-                .map(playlistRow)
+            pinned += LibraryCatalog.pinned(all).map(playlistRow)
+            let others = LibraryCatalog.playlistOrder.sorted(all.filter { !settings.isPinned($0.id) }).map(playlistRow)
             fill(template, with: [CPListSection(items: pinned), CPListSection(items: others)])
         }
     }
@@ -142,7 +140,7 @@ final class CarPlayBrowser {
     /// listed online are no use offline — nor the saved ones once the server is back.
     func refreshIfShown(_ template: CPTemplate) {
         if let tab = downloadedTab, template === tab { fillDownloaded(tab) }
-        if let tab = playlistsTab, template === tab, playlistsListedOffline != player.isEffectivelyOfflineForCar {
+        if let tab = playlistsTab, template === tab, playlistsListedOffline != player.isEffectivelyOffline {
             fillPlaylists(tab)
         }
     }
@@ -162,9 +160,9 @@ final class CarPlayBrowser {
             await self?.play(songs, of: item, at: 0, shuffled: true)
         }
         let albums = library.recentAlbums.map { album -> CPListItem in
-            let item = WatchItem(kind: .album, id: album.id, title: album.name, subtitle: album.artist,
+            let item = WatchItem(kind: .album, id: album.id, title: album.name, subtitle: album.artist.displayCredit,
                                  coverArt: album.coverArt)
-            let row = CPListItem(text: album.name, detailText: album.artist,
+            let row = CPListItem(text: album.name, detailText: album.artist.displayCredit,
                                  image: CarPlayArtwork.glyph("square.stack"), accessoryImage: nil,
                                  accessoryType: .disclosureIndicator)
             row.handler = { [weak self] _, completion in
@@ -322,14 +320,6 @@ final class CarPlayBrowser {
 
     // MARK: - Made For You
 
-    /// The pinned playlists in the order they were pinned in, as the phone lists them.
-    private static func pinnedFirst(_ playlists: [Playlist]) -> [Playlist] {
-        let order = AppSettings.shared.pinnedPlaylistOrder
-        return playlists.sorted {
-            (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max)
-        }
-    }
-
     /// The Home's shelf: the generated mixes, radar/discover daily first once they have something,
     /// no two covers on the same artist's face.
     private func madeForYou() async -> [Mix] {
@@ -407,7 +397,7 @@ final class CarPlayBrowser {
             let chunk = Array(albums[start..<min(start + perRow, albums.count)])
             let images = chunk.map { _ in placeholder }
             let titles = chunk.map(\.name)
-            let subtitles = chunk.map(\.artist)
+            let subtitles = chunk.map { $0.artist?.displayCredit }
             let row = Self.imageRow(images: images, titles: titles, subtitles: subtitles)
             row.listImageRowHandler = { [weak self] _, index, completion in
                 guard let self, chunk.indices.contains(index) else { return completion() }
@@ -672,7 +662,7 @@ final class CarPlayBrowser {
     }
 
     private func songRow(_ song: Song, showsCover: Bool, play: @escaping () async -> Void) -> CPListItem {
-        let row = CPListItem(text: song.title, detailText: song.artist,
+        let row = CPListItem(text: song.title, detailText: song.artist?.displayCredit,
                              image: showsCover ? CarPlayArtwork.glyph("music.note") : nil)
         row.playingIndicatorLocation = .trailing
         row.isPlaying = song.id == player.currentSong?.id

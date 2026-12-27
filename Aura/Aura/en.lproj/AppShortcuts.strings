@@ -21,9 +21,7 @@
 "Shuffle ${applicationName}" = "Shuffle ${applicationName}";
 "Toggle shuffle in ${applicationName}" = "Toggle shuffle in ${applicationName}";
 
-"Repeat in ${applicationName}" = "Repeat in ${applicationName}";
-"Change repeat in ${applicationName}" = "Change repeat in ${applicationName}";
-
+"Play ${song} in ${applicationName}" = "Play ${song} in ${applicationName}";
 "Play ${playlist} in ${applicationName}" = "Play ${playlist} in ${applicationName}";
 "Play the ${playlist} playlist in ${applicationName}" = "Play the ${playlist} playlist in ${applicationName}";
 

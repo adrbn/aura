@@ -9,8 +9,11 @@ struct AlbumCardView: View {
             VStack(alignment: .leading, spacing: 4) {
                 CoverArtImage(coverArt: album.coverArt, size: size, cornerRadius: 12,
                               placeholderName: album.name, placeholderKind: .album)
-                Text(album.name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
-                Text(album.artist ?? String(localized: "Unknown Artist")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 4) {
+                    if album.isImported { ImportedMark() }
+                    MarqueeText(text: album.name, font: .caption.weight(.medium), alignment: .leading)
+                }
+                MarqueeText(text: album.artist?.displayCredit ?? String(localized: "Unknown Artist"), font: .caption2, color: .secondary, alignment: .leading)
             }
             .frame(width: size)
         }
@@ -31,12 +34,13 @@ struct SongCardView: View {
         VStack(alignment: .leading, spacing: 4) {
             CoverArtImage(coverArt: song.coverArt ?? song.albumId, size: size, cornerRadius: 12,
                           fallbackCoverArt: song.albumId, placeholderName: song.title, placeholderKind: .song)
-            Text(song.title).font(.caption.weight(.medium)).lineLimit(1)
-            Text(song.artist ?? String(localized: "Unknown Artist")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                .overlay { PlayingCover(id: song.id, cornerRadius: 12) }
+            PlayingTitle(song: song, font: .caption.weight(.medium))
+            MarqueeText(text: song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"), font: .caption2, color: .secondary, alignment: .leading)
         }
         .frame(width: size)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(song.title), \(song.artist ?? String(localized: "Unknown Artist"))")
+        .accessibilityLabel("\(song.displayTitle), \(song.displayArtist?.displayCredit ?? String(localized: "Unknown Artist"))")
         .scrollEnter()
     }
 }
@@ -50,7 +54,7 @@ struct ArtistCardView: View {
             VStack(spacing: 8) {
                 CoverArtImage(coverArt: artist.coverArt, size: size, cornerRadius: size / 2,
                               placeholderName: artist.name, placeholderKind: .artist)
-                Text(artist.name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
+                MarqueeText(text: artist.name, font: .caption.weight(.medium))
             }
             .frame(width: size)
         }
@@ -173,5 +177,16 @@ struct PlaylistMenu: View {
             Label(appSettings.isPinned(playlist.id) ? "Unpin" : "Pin",
                   systemImage: appSettings.isPinned(playlist.id) ? "pin.slash" : "pin")
         }
+    }
+}
+
+/// Marks a song, album or artist that is on this iPhone only, imported from its files.
+struct ImportedMark: View {
+    var body: some View {
+        Image(systemName: "iphone")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            // The row or card it sits in says what it is.
+            .accessibilityHidden(true)
     }
 }

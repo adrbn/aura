@@ -11,6 +11,7 @@ struct MacServerEditView: View {
     @State private var localURL = ""
     @State private var headers = ""
     @State private var isTesting = false
+    @State private var importingCertificate = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -36,6 +37,25 @@ struct MacServerEditView: View {
                     Text("Custom Headers")
                 } footer: {
                     Text("Optional. Sent with every request to this server, for a reverse proxy or a sign-in gateway in front of it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
+                    // Applied at once, like the phone's: read live from the list.
+                    if let certificate = serverManager.servers.first(where: { $0.id == server.id })?.clientCertificate {
+                        LabeledContent("Certificate") { Text(certificate.name).textSelection(.enabled) }
+                        Button("Remove Certificate", role: .destructive) {
+                            serverManager.setClientCertificate(nil, for: server.id)
+                        }
+                    } else {
+                        Button("Import Certificate") { importingCertificate = true }
+                            .clientCertificateImporter(isPresented: $importingCertificate) {
+                                serverManager.setClientCertificate($0, for: server.id)
+                            }
+                    }
+                } header: {
+                    Text("Client Certificate")
+                } footer: {
+                    Text("Optional. For a server behind a proxy that asks for a client certificate (mutual TLS). Import it as a .p12 or .pfx file.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Connection") {

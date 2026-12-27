@@ -3,6 +3,7 @@ import SwiftUI
 struct TVFoldersView: View {
     var folder: LibraryFolder?
 
+    @AppStorage(FolderSort.key) private var sort = FolderSort.name
     @State private var response: (request: LoadRequest, result: Result<LibraryFolderContents, Error>)?
     @State private var retryCount = 0
 
@@ -21,7 +22,10 @@ struct TVFoldersView: View {
                     if contents.folders.isEmpty && contents.songs.isEmpty {
                         TVStatus(loading: false, empty: folder == nil ? "No Folders" : "Empty Folder")
                     } else {
-                        TVFolderListing(contents: contents)
+                        VStack(alignment: .trailing, spacing: 24) {
+                            FolderSortMenu()
+                            TVFolderListing(contents: contents.sorted(by: sort))
+                        }
                     }
                 case .failure(let error):
                     VStack(spacing: 24) {

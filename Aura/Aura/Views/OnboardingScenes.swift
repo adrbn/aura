@@ -107,18 +107,31 @@ struct CoverWall: View {
     }
 
     private struct Chart: Decodable {
-        struct Album: Decodable { let cover_medium: String? }
+        struct Album: Decodable {
+            struct Artist: Decodable { let name: String }
+            let cover_medium: String?
+            let artist: Artist?
+        }
         let data: [Album]
     }
 
-    /// Deezer's album chart covers as image data, in chart order, skipping any that fail.
+    /// The wall's tiles, each with its own cover.
+    static let tiles = 35
+
+    /// Deezer's album chart covers as image data, in chart order, skipping any that fail. One
+    /// an artist, so an album and its deluxe edition aren't both up, and a few more than the
+    /// wall holds: short of them, it would start again from the first.
     static func chartCoverData() async -> [Data] {
-        guard let url = URL(string: "https://api.deezer.com/chart/0/albums?limit=35"),
+        guard await !DeezerWatch.shared.isGone(),
+              let url = URL(string: "https://api.deezer.com/chart/0/albums?limit=60"),
               let (data, _) = try? await URLSession.shared.data(from: url),
-              let chart = try? JSONDecoder().decode(Chart.self, from: data)
-        else { return [] }
-        let urls = chart.data.compactMap { $0.cover_medium.flatMap(URL.init(string:)) }
-        return await loadData(urls)
+              let chart = try? JSONDecoder().decode(Chart.self, from: data), !chart.data.isEmpty
+        else { return Array(await loadData(AppleCatalog.chartCovers(tiles + 5)).prefix(tiles)) }
+        var artists = Set<String>()
+        let urls = chart.data
+            .filter { album in album.artist.map { artists.insert($0.name).inserted } ?? true }
+            .compactMap { $0.cover_medium.flatMap(URL.init(string:)) }
+        return Array(await loadData(Array(urls.prefix(tiles + 5))).prefix(tiles))
     }
 
     static func loadImages(_ urls: [URL]) async -> [UIImage] {
@@ -169,12 +182,14 @@ final class CoverWallStore {
     }
 
     private static func readCache() -> [UIImage] {
-        (0..<35).compactMap { i in
+        (0..<CoverWall.tiles).compactMap { i in
             (try? Data(contentsOf: folder.appendingPathComponent("\(i).jpg"))).flatMap(UIImage.init(data:))
         }
     }
 
     private static func writeCache(_ covers: [Data]) {
+        // Emptied first: a shorter chart left the last covers of the one before, often the same albums.
+        try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (i, data) in covers.enumerated() {
             try? data.write(to: folder.appendingPathComponent("\(i).jpg"))

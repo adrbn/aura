@@ -57,6 +57,19 @@ final class SlskdClient {
         return request
     }
 
+    /// Sends an authorized request; a token slskd no longer accepts — it signs new ones
+    /// after every restart — is replaced once and the request sent again, rather than the
+    /// refusal being taken for slskd being down.
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 401 else { return (data, response) }
+        token = nil
+        try await authenticate()
+        var again = request
+        again.setValue("Bearer \(token ?? "")", forHTTPHeaderField: "Authorization")
+        return try await URLSession.shared.data(for: again)
+    }
+
     private var baseURL: String {
         let s = AppSettings.shared
         let host = s.externalServiceURL
@@ -76,7 +89,7 @@ final class SlskdClient {
         let body = ["searchText": query]
         request.httpBody = try JSONEncoder().encode(body)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await send(request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 || http.statusCode == 201 else {
             throw SlskdError.requestFailed
         }
@@ -91,7 +104,7 @@ final class SlskdClient {
         }
 
         let request = try await authorizedRequest(url: url)
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, _) = try await send(request)
         return try JSONDecoder().decode(SlskdSearch.self, from: data)
     }
 
@@ -102,7 +115,7 @@ final class SlskdClient {
         }
 
         let request = try await authorizedRequest(url: url)
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, _) = try await send(request)
         return try JSONDecoder().decode([SlskdSearchResponse].self, from: data)
     }
 
@@ -110,7 +123,26 @@ final class SlskdClient {
     func deleteSearch(id: String) async throws {
         guard let url = URL(string: "\(baseURL)/api/v0/searches/\(id)") else { return }
         let request = try await authorizedRequest(url: url, method: "DELETE")
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await send(request)
+    }
+
+    /// Everything in one of a user's shared folders, with full paths: a search only returns
+    /// the files that matched it, one song of an album found by its title.
+    func browse(username: String, directory: String) async throws -> [SlskdFile] {
+        let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
+        guard let url = URL(string: "\(baseURL)/api/v0/users/\(encoded)/directory") else {
+            throw SlskdError.invalidURL
+        }
+        var request = try await authorizedRequest(url: url, method: "POST")
+        request.timeoutInterval = 20
+        request.httpBody = try JSONEncoder().encode(["directory": directory])
+        let (data, response) = try await send(request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SlskdError.requestFailed }
+        struct Folder: Decodable { let files: [SlskdFile] }
+        return try JSONDecoder().decode([Folder].self, from: data).flatMap(\.files).map {
+            SlskdFile(filename: directory + "\\" + $0.displayName, size: $0.size, bitRate: $0.bitRate,
+                      length: $0.length, code: $0.code, isLocked: false)
+        }
     }
 
     // MARK: - Downloads
@@ -125,7 +157,7 @@ final class SlskdClient {
         var request = try await authorizedRequest(url: url, method: "POST")
         request.httpBody = try JSONEncoder().encode(files)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await send(request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw SlskdError.requestFailed
         }
@@ -140,7 +172,7 @@ final class SlskdClient {
         }
 
         let request = try await authorizedRequest(url: url)
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, _) = try await send(request)
         return try JSONDecoder().decode([SlskdTransferGroup].self, from: data)
     }
 
@@ -149,7 +181,7 @@ final class SlskdClient {
         let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
         guard let url = URL(string: "\(baseURL)/api/v0/transfers/downloads/\(encoded)/\(id)") else { return }
         let request = try await authorizedRequest(url: url, method: "DELETE")
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await send(request)
     }
 }
 
@@ -190,6 +222,10 @@ struct SlskdSearch: Codable {
     var isFinished: Bool {
         isComplete || state.contains("Completed")
     }
+
+    /// slskd gave up on it itself ("Completed, Errored"), so its emptiness says nothing about
+    /// who shares the release: two searches at once can trip its database.
+    var hasErrored: Bool { state.contains("Errored") }
 }
 
 struct SlskdSearchResponse: Codable, Hashable {

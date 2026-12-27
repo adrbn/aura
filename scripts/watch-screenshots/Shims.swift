@@ -77,6 +77,11 @@ final class WatchModel {
         collection.songs.filter { offlineFiles[$0.id] != nil }.count
     }
     func isOnWatch(_ song: WatchItem) -> Bool { offlineFiles[song.id] != nil }
+    /// 7.6 MB a song.
+    func size(of songs: [WatchItem]?) -> String {
+        let count = songs.map { Set($0.map(\.id)).filter { offlineFiles[$0] != nil }.count } ?? offlineFiles.count
+        return Int64(count * 7_600_000).formatted(.byteCount(style: .file))
+    }
     func keep(_ item: WatchItem, songs: [WatchItem]) {}
     func remove(_ item: WatchItem) {}
     func playOffline(_ item: WatchItem, index: Int = 0, shuffled: Bool = false) {}
@@ -87,6 +92,7 @@ final class WatchModel {
     }
 
     func send(_ command: WatchCommand) {}
+    func ask<Answer>(_ request: WatchRequest) async -> Answer? { nil }
     func refresh() {}
 }
 
@@ -114,11 +120,13 @@ extension View {
     func volumeCorner(_ shown: Bool, tint: Color, local: Bool = false) -> some View { self }
 
     /// Also a toolbar item, drawn by the screen frame.
+    func searchCorner(submit: @escaping (String) -> Void) -> some View { self }
+    func edgeBack(hasCorner: Bool) -> some View { self }
     func libraryCorner(_ shown: Bool, open: @escaping () -> Void) -> some View { self }
 
     func primaryAction() -> some View { self }
 
-    func lyricCrown(_ line: Binding<Double>, lines: Int,
+    func lyricCrown(_ line: Binding<Double>, lines: Int, isActive: Bool = true,
                     turned: @escaping (Double) -> Void, idle: @escaping () -> Void) -> some View { self }
 }
 
@@ -141,26 +149,6 @@ struct HarnessGlassButton: ButtonStyle {
             .padding(.vertical, 11)
             .padding(.horizontal, 12)
             .harnessGlass(in: Capsule())
-    }
-}
-
-/// The search field as the watch draws it, empty: its prompt in a glass capsule.
-struct SearchField: View {
-    let submit: (String) -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(compact(14, .semibold))
-                .foregroundStyle(.white.opacity(0.6))
-            Text("Search")
-                .font(compact(15))
-                .foregroundStyle(.white.opacity(0.45))
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        .harnessGlass(in: Capsule())
     }
 }
 
@@ -199,10 +187,23 @@ struct CompanionVolume: View {
 
 /// A scroll view shown at its top, as a page is when it opens.
 struct ScrollView<Content: View>: View {
+    var axis = Axis.vertical
     let content: Content
     init(@ViewBuilder content: () -> Content) { self.content = content() }
+    init(_ axis: Axis, @ViewBuilder content: () -> Content) {
+        self.axis = axis
+        self.content = content()
+    }
 
     var body: some View {
+        if axis == .horizontal {
+            Color.clear.overlay(alignment: .leading) { content.fixedSize() }
+        } else {
+            vertical
+        }
+    }
+
+    private var vertical: some View {
         // Runs on under the display's foot, as a watch's scroll view does.
         Color.clear.overlay(alignment: .top) {
             content.fixedSize(horizontal: false, vertical: true)
@@ -216,4 +217,33 @@ struct ScrollView<Content: View>: View {
 struct WKInterfaceDevice {
     static func current() -> WKInterfaceDevice { WKInterfaceDevice() }
     var screenBounds: CGRect { CGRect(x: 0, y: 0, width: 208, height: 248) }
+    enum Haptic { case click, success, failure }
+    func play(_ haptic: Haptic) {}
+}
+
+/// The two progress views watchOS draws in a widget.
+struct HarnessRing: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.currentValueLabel
+            .padding(5)
+            .overlay {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.25), lineWidth: 3.5)
+                    Circle().trim(from: 0, to: configuration.fractionCompleted ?? 0)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .padding(1.75)
+            }
+    }
+}
+
+struct HarnessBar: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Capsule().fill(.white.opacity(0.25)).frame(height: 4).overlay(alignment: .leading) {
+            GeometryReader { proxy in
+                Capsule().fill(.white).frame(width: proxy.size.width * (configuration.fractionCompleted ?? 0))
+            }
+        }
+    }
 }

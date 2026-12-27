@@ -20,20 +20,30 @@ struct FetchProgressBanner: View {
     let openDownloads: () -> Void
     @State private var fetcher = ReleaseFetcher.shared
     @State private var selected: String?
+    /// The downloads card put away by a swipe; it's back for the next round of downloads.
+    @State private var downloadHidden = false
 
     var body: some View {
         // Songs saving to the iPhone first, then the fetches in the order they were asked
         // for, newest first — not running-first like `visible`, which would reshuffle the
         // row under the finger as fetches finish.
         #if os(iOS)
-        let saving = DownloadManager.shared.isDownloading ? [DeckItem.download] : []
+        let saving = DownloadManager.shared.showsCard && !downloadHidden ? [DeckItem.download] : []
         #else
         let saving: [DeckItem] = []
         #endif
         let items = saving + fetcher.shown.map(DeckItem.fetch)
-        FetchDeck(items: items, selected: $selected, openDownloads: openDownloads)
+        FetchDeck(items: items, selected: $selected, openDownloads: openDownloads,
+                  hideDownload: { withAnimation(.easeOut(duration: 0.25)) { downloadHidden = true } })
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            // A card leaving drops a little: under the mini player, not over it.
+            .clippedBelow(10)
             .padding(.bottom, items.isEmpty ? 0 : bottomGap)
+            #if os(iOS)
+            .onChange(of: DownloadManager.shared.showsCard) { _, now in
+                if !now { downloadHidden = false }
+            }
+            #endif
             .onChange(of: items.map(\.id)) { old, new in
                 withAnimation(FetchDeck.settle) {
                     // One just asked for comes to the front; one that's gone hands the front
@@ -66,6 +76,8 @@ private struct FetchDeck: View {
     let items: [DeckItem]
     @Binding var selected: String?
     let openDownloads: () -> Void
+    let hideDownload: () -> Void
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var drag: CGFloat = 0
     @State private var width: CGFloat = 1
 
@@ -84,7 +96,9 @@ private struct FetchDeck: View {
                     switch item {
                     case .download:
                         #if os(iOS)
-                        DownloadIndicatorView().onTapGesture(perform: openDownloads)
+                        DownloadIndicatorView()
+                            .onTapGesture(perform: openDownloads)
+                            .modifier(DropToHide(hide: hideDownload))
                         #endif
                     case .fetch(let fetch):
                         FetchCard(fetch: fetch,
@@ -92,8 +106,6 @@ private struct FetchDeck: View {
                     }
                 }
                     .offset(x: place * width)
-                    // Only a neighbour ever slides into view; the rest keep out of the way.
-                    .opacity(abs(place) < 1.5 ? 1 : 0)
                     .allowsHitTesting(onScreen)
                     .accessibilityHidden(!onScreen)
                     .accessibilityAdjustableAction { direction in
@@ -111,13 +123,14 @@ private struct FetchDeck: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 1) }
-        .gesture(swipe, including: items.count > 1 ? .all : .subviews)
+        // Alongside the card's own downward drag, which took every swipe for itself.
+        .simultaneousGesture(swipe, including: items.count > 1 ? .all : .subviews)
     }
 
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { value in
-                let x = value.translation.width
+                let x = value.translation.width * layoutDirection.sign
                 // Sideways only: a mostly vertical drag is left alone.
                 guard drag != 0 || abs(x) > abs(value.translation.height) else { return }
                 // Past either end the row gives a little, then springs back.
@@ -126,7 +139,7 @@ private struct FetchDeck: View {
             }
             .onEnded { value in
                 guard drag != 0 else { return }
-                let reach = value.predictedEndTranslation.width
+                let reach = value.predictedEndTranslation.width * layoutDirection.sign
                 let threshold = width * 0.3
                 settle(on: reach < -threshold ? index + 1 : reach > threshold ? index - 1 : index)
             }
@@ -151,7 +164,6 @@ private struct FetchCard: View {
     @Environment(\.appAccentColor) private var accentColor
     @Environment(\.openURL) private var openURL
     @State private var isOpening = false
-    @State private var dragY: CGFloat = 0
     @State private var showsList = false
 
     private var fetcher: ReleaseFetcher { .shared }
@@ -161,22 +173,6 @@ private struct FetchCard: View {
         withAnimation(.easeOut(duration: 0.25)) {
             fetch.isActive ? fetcher.hide(fetch.id) : fetcher.dismiss(fetch.id)
         }
-    }
-
-    /// A swipe down puts the card away; it follows the finger and fades on the way.
-    private var swipeDown: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                guard value.translation.height > abs(value.translation.width) else { return }
-                dragY = value.translation.height
-            }
-            .onEnded { value in
-                if dragY > 40 || value.predictedEndTranslation.height > 90 {
-                    hideCard()
-                } else {
-                    withAnimation(.spring(duration: 0.3, bounce: 0)) { dragY = 0 }
-                }
-            }
     }
 
     var body: some View {
@@ -191,9 +187,7 @@ private struct FetchCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(fetch.title)
-                        .font(.footnote.weight(.semibold))
-                        .lineLimit(1)
+                    MarqueeText(text: fetch.title, font: .footnote.weight(.semibold), alignment: .leading)
                     if let position {
                         Text(position)
                             .font(.caption2.weight(.semibold))
@@ -202,17 +196,18 @@ private struct FetchCard: View {
                 }
                 // The import's countdown moves with the clock, not with any update.
                 TimelineView(.periodic(from: .now, by: 20)) { _ in
-                    Text(fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline) · \(fetch.detail)")
-                        .font(.caption2)
-                        .foregroundStyle(fetch.stage == .failed ? .orange : .secondary)
-                        .lineLimit(1)
+                    MarqueeText(text: fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline) · \(fetch.detail)",
+                                font: .caption2, color: fetch.stage == .failed ? .orange : .secondary,
+                                alignment: .leading)
                 }
             }
 
             Spacer(minLength: 0)
             trailing
         }
-        .padding(.leading, 8)
+        // The cover stands off the pill's round end, as the mini player's does: hugging it,
+        // its tighter corner clashed with the curve beside it.
+        .padding(.leading, 12)
         .padding(.trailing, 10)
         .padding(.vertical, 8)
         .contentShape(Rectangle())
@@ -221,27 +216,30 @@ private struct FetchCard: View {
             if fetch.stage == .ready { Task { await play() } } else { showsList = true }
         }
         #if os(iOS)
-        .sheet(isPresented: $showsList) { FetchListSheet() }
+        .sheet(isPresented: $showsList) {
+            NavigationStack { DownloadManagerView(tab: .activity) }
+                .presentationDetents([.medium, .large])
+                .presentationBackground(Color.themeBg)
+        }
         #endif
         .contextMenu {
             if let link = fetch.release.link.flatMap(URL.init(string:)) {
-                Button { openURL(link) } label: { Label("Open in Deezer", systemImage: "arrow.up.right") }
+                Button { openURL(link) } label: { Label(String(localized: fetch.release.linkTitle), systemImage: "arrow.up.right") }
             }
             Button { hideCard() } label: {
                 Label(fetch.isActive ? "Hide" : "Dismiss", systemImage: fetch.isActive ? "eye.slash" : "xmark")
             }
         }
         .foregroundStyle(.primary)
+        // Plain glass, as the toasts and the mini player: a coat of the page's colour under it
+        // and a clip over it made it read as a flat coloured pill, not glass.
         .auraGlass(in: Capsule())
-        .clipShape(Capsule())
         #if os(iOS)
-        .padding(.horizontal, BottomChrome.shared.pillSide)
+        .pillFrame()
         #else
         .padding(.horizontal, 16)
         #endif
-        .offset(y: max(dragY, 0))
-        .opacity(1 - min(max(dragY, 0) / 80, 0.7))
-        .simultaneousGesture(swipeDown)
+        .modifier(DropToHide(hide: hideCard))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(fetch.title), \(fetch.headline). \(fetch.detail)")
     }
@@ -252,10 +250,10 @@ private struct FetchCard: View {
         case .ready:
             Button { Task { await play() } } label: {
                 Group {
-                    if isOpening { ProgressView().tint(.white) } else { Image(systemName: "play.fill") }
+                    if isOpening { ProgressView().tint(accentColor.onFill) } else { Image(systemName: "play.fill") }
                 }
                 .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(accentColor.onFill)
                 .frame(width: 30, height: 30)
                 .background(accentColor, in: Circle())
             }
@@ -280,7 +278,7 @@ private struct FetchCard: View {
             .buttonStyle(.plain)
         default:
             HStack(spacing: 4) {
-                FetchStepsRing(fetch: fetch, tint: accentColor)
+                FetchStepsRing(fetch: fetch)
                     .frame(width: 30, height: 30)
                 // Past the server's usual pace, the wait may be for nothing — a release filed
                 // under another name, say: it can be let go without a long press.
@@ -313,7 +311,6 @@ private struct FetchCard: View {
 /// full, the current one filling, and the step's own sign in the middle.
 struct FetchStepsRing: View {
     let fetch: ReleaseFetch
-    let tint: Color
 
     private static let lineWidth: CGFloat = 2.5
     /// The gap between two arcs, as a share of the circle.
@@ -341,7 +338,7 @@ struct FetchStepsRing: View {
                 let end = Double(index + 1) / Double(steps) - Self.gap / 2
                 arc(from: start, to: end).stroke(Color.primary.opacity(0.14), style: stroke)
                 arc(from: start, to: start + (end - start) * Double(FetchSteps.fill(index, of: fetch)))
-                    .stroke(tint, style: stroke)
+                    .stroke(Color.primary, style: stroke)
             }
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
@@ -394,51 +391,7 @@ enum FetchSteps {
 }
 
 #if os(iOS)
-/// Every Get It at once, hidden cards included: each release with its step, and what can be
-/// done about it. The iPhone's side of the Mac's fetch panel.
-struct FetchListSheet: View {
-    @State private var fetcher = ReleaseFetcher.shared
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.appAccentColor) private var accentColor
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if fetcher.visible.isEmpty {
-                    ContentUnavailableView("Nothing on its way", systemImage: "arrow.down.circle")
-                } else {
-                    List(fetcher.visible) { fetch in
-                        FetchListRow(fetch: fetch, tint: accentColor)
-                            .swipeActions {
-                                Button(fetch.isActive ? "Hide" : "Dismiss", role: fetch.isActive ? nil : .destructive) {
-                                    fetch.isActive ? fetcher.hide(fetch.id) : fetcher.dismiss(fetch.id)
-                                }
-                            }
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .navigationTitle("Get It")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if fetcher.visible.contains(where: { !$0.isActive }) {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Clear Finished") {
-                            for fetch in fetcher.visible where !fetch.isActive { fetcher.dismiss(fetch.id) }
-                        }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .animation(.smooth(duration: 0.3), value: fetcher.visible.map(\.id))
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-private struct FetchListRow: View {
+struct FetchListRow: View {
     let fetch: ReleaseFetch
     let tint: Color
     private var fetcher: ReleaseFetcher { .shared }
@@ -458,19 +411,19 @@ private struct FetchListRow: View {
             .frame(width: 44, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(fetch.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                MarqueeText(text: fetch.title, font: .subheadline.weight(.semibold), alignment: .leading)
                 // What it is — a song, a whole release, or an album's missing songs — so
                 // a single and its album don't read as the same line.
                 (Text(kind).foregroundStyle(tint).fontWeight(.semibold)
-                    + Text(" · \(fetch.missing != nil ? (fetch.album ?? fetch.release.title) : fetch.release.byline)"))
+                    + Text(", \(fetch.release.byline)"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 TimelineView(.periodic(from: .now, by: 20)) { _ in
-                    Text(fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline) · \(fetch.detail)")
-                        .font(.caption)
-                        .foregroundStyle(fetch.stage == .failed ? .orange : .secondary)
-                        .lineLimit(1)
+                    let detail = fetch.stage == .ready ? fetch.landedIn ?? "" : fetch.detail
+                    MarqueeText(text: detail.isEmpty ? fetch.headline : "\(fetch.headline) · \(detail)",
+                                font: .caption, color: fetch.stage == .failed ? .orange : .secondary,
+                                alignment: .leading)
                 }
             }
             Spacer(minLength: 8)
@@ -484,7 +437,7 @@ private struct FetchListRow: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Retry")
             default:
-                FetchStepsRing(fetch: fetch, tint: tint).frame(width: 30, height: 30)
+                FetchStepsRing(fetch: fetch).frame(width: 30, height: 30)
             }
         }
         .accessibilityElement(children: .combine)
@@ -493,3 +446,52 @@ private struct FetchListRow: View {
 #endif
 
 #endif
+
+extension View {
+    /// Cut off `below` points under the view's frame, and nowhere else. A clip, not a mask:
+    /// under a mask the glass card left a black rectangle behind as it went. No room at the
+    /// sides: the next card's clip reached over this one and lit its end up as a grey block.
+    func clippedBelow(_ below: CGFloat) -> some View {
+        let room: CGFloat = 60
+        return padding(EdgeInsets(top: room, leading: 0, bottom: below, trailing: 0))
+            .clipped()
+            .padding(EdgeInsets(top: -room, leading: 0, bottom: -below, trailing: 0))
+    }
+}
+
+/// A card of the bottom stack, put away by a swipe down. It sinks toward the mini player
+/// and is fully faded by the time it reaches it, so it goes under the player rather than
+/// sliding on behind the tab bar.
+struct DropToHide: ViewModifier {
+    let hide: () -> Void
+    @State private var dropY: CGFloat = 0
+    @State private var height: CGFloat = 48
+
+    /// Down to the mini player: the card's own height and the gap between the two.
+    private var reach: CGFloat { height + 10 }
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = max($0, 1) }
+            .offset(y: dropY)
+            .opacity(1 - min(dropY / reach, 1))
+            // Cut off where the mini player starts, 10 points below: through its glass the
+            // sinking card showed on top of it instead of going under.
+            .clippedBelow(10)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        guard dropY > 0 || value.translation.height > abs(value.translation.width) else { return }
+                        dropY = min(max(value.translation.height, 0), reach)
+                    }
+                    .onEnded { value in
+                        guard dropY > 0 else { return }
+                        if dropY > reach * 0.45 || value.predictedEndTranslation.height > reach * 1.5 {
+                            withAnimation(.easeOut(duration: 0.18)) { dropY = reach } completion: { hide() }
+                        } else {
+                            withAnimation(.spring(duration: 0.3, bounce: 0)) { dropY = 0 }
+                        }
+                    }
+            )
+    }
+}

@@ -1,5 +1,7 @@
 import Foundation
 import SwiftUI
+import CryptoKit
+import Security
 
 // MARK: - Server Config
 
@@ -33,6 +35,13 @@ struct ServerConfig: Codable, Identifiable, Hashable {
     /// Signs in with an OpenSubsonic API key (Navidrome 0.65+) instead of a password: the
     /// key is kept where the password would be, and `username` comes from `tokenInfo`.
     var useAPIKey = false
+    /// SHA-256 of a certificate the system refused (self-signed, or for another name) that
+    /// the user chose to trust when signing in. Only that exact certificate is accepted on
+    /// this server's addresses; see `ServerTrust`.
+    var trustedCertificate: String?
+    /// A client certificate (mutual TLS) sent when this server's addresses ask for one; the
+    /// identity itself stays in the Keychain. See `ClientCertificate`.
+    var clientCertificate: ClientCertificate?
 
     var baseURL: String {
         let chosen = localURL.flatMap { !$0.isEmpty && ServerAddress.isLocal(id) ? $0 : nil } ?? url
@@ -40,7 +49,7 @@ struct ServerConfig: Codable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, url, username, friendlyName, localURL, useAPIKey
+        case id, url, username, friendlyName, localURL, useAPIKey, trustedCertificate, clientCertificate
     }
 
     private enum LegacyCodingKeys: String, CodingKey {
@@ -63,6 +72,8 @@ struct ServerConfig: Codable, Identifiable, Hashable {
         friendlyName = try c.decode(String.self, forKey: .friendlyName)
         localURL = try c.decodeIfPresent(String.self, forKey: .localURL)
         useAPIKey = try c.decodeIfPresent(Bool.self, forKey: .useAPIKey) ?? false
+        trustedCertificate = try c.decodeIfPresent(String.self, forKey: .trustedCertificate)
+        clientCertificate = try? c.decodeIfPresent(ClientCertificate.self, forKey: .clientCertificate)
         // Load from Keychain; fall back to legacy JSON field for migration
         let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
         if let keychainPw = KeychainHelper.loadPassword(for: id.uuidString), !keychainPw.isEmpty {
@@ -86,6 +97,8 @@ struct ServerConfig: Codable, Identifiable, Hashable {
         try c.encode(friendlyName, forKey: .friendlyName)
         try c.encodeIfPresent(localURL, forKey: .localURL)
         if useAPIKey { try c.encode(true, forKey: .useAPIKey) }
+        try c.encodeIfPresent(trustedCertificate, forKey: .trustedCertificate)
+        try c.encodeIfPresent(clientCertificate, forKey: .clientCertificate)
         // Don't encode password to JSON — it's in Keychain
         KeychainHelper.save(password: password, for: id.uuidString)
         if let data = try? JSONEncoder().encode(headers), !headers.isEmpty {
@@ -153,12 +166,112 @@ enum ServerHeaders {
         headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n")
     }
 
-    private static func origin(of address: String) -> String? {
+    static func origin(of address: String) -> String? {
         guard let components = URLComponents(string: address), let host = components.host?.lowercased(),
               !host.isEmpty else { return nil }
         let scheme = components.scheme?.lowercased() ?? "http"
         return "\(host):\(components.port ?? (scheme == "https" ? 443 : 80))"
     }
+}
+
+/// Certificates the user chose to trust, one per server (issue 63: a free dynamic-DNS name
+/// with a self-signed certificate). Trust on first use rather than an off switch: the exact
+/// certificate seen at sign-in is pinned by its SHA-256, so any other certificate on that
+/// address, or this one on another address, still gets the system's usual check.
+/// Rebuilt with `ServerHeaders` whenever the servers change; read from any thread.
+enum ServerTrust {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var byOrigin: [String: String] = [:]
+    /// Client certificates (mutual TLS) by address, the same way.
+    nonisolated(unsafe) private static var clientByOrigin: [String: ClientCertificate] = [:]
+
+    static func update(_ servers: [ServerConfig]) {
+        var table: [String: String] = [:]
+        var clients: [String: ClientCertificate] = [:]
+        for server in servers {
+            for origin in origins(of: server) {
+                if let pinned = server.trustedCertificate { table[origin] = pinned }
+                if let client = server.clientCertificate { clients[origin] = client }
+            }
+        }
+        lock.withLock { byOrigin = table; clientByOrigin = clients }
+    }
+
+    /// A server still being added isn't saved yet, so its certificates are let in by hand for
+    /// the sign-in that follows; saving it then rebuilds the tables from the saved servers.
+    static func allow(_ server: ServerConfig) {
+        lock.withLock {
+            for origin in origins(of: server) {
+                if let pinned = server.trustedCertificate { byOrigin[origin] = pinned }
+                if let client = server.clientCertificate { clientByOrigin[origin] = client }
+            }
+        }
+    }
+
+    /// The certificate a sign-in was refused for, when the refusal was about trusting it
+    /// rather than about the connection itself: what the user is then asked to trust.
+    static func refusedCertificate(in error: Error) -> String? {
+        guard let error = error as? URLError,
+              [.serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+               .serverCertificateHasBadDate, .serverCertificateNotYetValid].contains(error.code),
+              let value = error.userInfo[NSURLErrorFailingURLPeerTrustErrorKey],
+              CFGetTypeID(value as CFTypeRef) == SecTrustGetTypeID()
+        else { return nil }
+        return fingerprint(of: value as! SecTrust)
+    }
+
+    /// The SHA-256 of the server's own (leaf) certificate, as "AB:CD:…".
+    static func fingerprint(of trust: SecTrust) -> String? {
+        guard let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else { return nil }
+        return SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
+            .map { String(format: "%02X", $0) }.joined(separator: ":")
+    }
+
+    /// Accepts the pinned certificate on its own address; everything else, including every
+    /// server with nothing pinned, goes through the system's check untouched.
+    /// A server asking for a client certificate gets the one saved for its address, if any.
+    static func answer(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        let origin = "\(space.host.lowercased()):\(space.port > 0 ? space.port : 443)"
+        if space.authenticationMethod == NSURLAuthenticationMethodClientCertificate {
+            guard let identity = lock.withLock({ clientByOrigin[origin] })?.identity
+            else { return (.performDefaultHandling, nil) }
+            return (.useCredential, URLCredential(identity: identity, certificates: nil, persistence: .forSession))
+        }
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = space.serverTrust,
+              let pinned = lock.withLock({ byOrigin[origin] }),
+              fingerprint(of: trust) == pinned
+        else { return (.performDefaultHandling, nil) }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+
+    /// Whether `url` points at an address with a pinned certificate or a client certificate:
+    /// the player then needs `Delegate` to answer for it.
+    static func pins(_ url: URL) -> Bool {
+        guard let origin = ServerHeaders.origin(of: url.absoluteString) else { return false }
+        return lock.withLock { byOrigin[origin] != nil || clientByOrigin[origin] != nil }
+    }
+
+    private static func origins(of server: ServerConfig) -> [String] {
+        [server.url, server.localURL].compactMap { $0 }.compactMap(ServerHeaders.origin(of:))
+    }
+
+    /// Given to every session that talks to the servers. URLSession keeps its delegate, so
+    /// one shared instance lives as long as the app.
+    final class Delegate: NSObject, URLSessionDelegate {
+        static let shared = Delegate()
+
+        func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            let (disposition, credential) = ServerTrust.answer(challenge)
+            completionHandler(disposition, credential)
+        }
+    }
+
+    /// Stands in for `URLSession.shared` on requests to a server: the same defaults, plus
+    /// the pinned certificates.
+    static let session = URLSession(configuration: .default, delegate: Delegate.shared, delegateQueue: nil)
 }
 
 // MARK: - App Settings
@@ -184,7 +297,17 @@ final class AppSettings {
     /// Seconds the end of a song overlaps the start of the next; 0 plays them gapless.
     var crossfadeSeconds: Double = 0
     var downloadQuality: DownloadQuality = .high
-    var offlineMode: Bool = false
+    /// What songs kept on the Apple Watch are converted to: small, for its storage.
+    var watchQuality: DownloadQuality = .low
+    /// Offline mode as switched on, by hand or by the app, and saved with the settings.
+    var offlineChosen: Bool = false
+    /// THE answer to "only what's on this iPhone?", read by everything that asks: offline
+    /// mode, or no server at all (issue 67), which is the offline app on the imported songs.
+    /// Setting it sets the switch; with no server it reads true whatever the switch says.
+    var offlineMode: Bool {
+        get { offlineChosen || !ServerManager.shared.hasServer }
+        set { offlineChosen = newValue }
+    }
     var betaFeaturesEnabled: Bool = false
     var externalServiceURL: String = "127.0.0.1"
     var externalServicePort: Int = 5030
@@ -200,18 +323,27 @@ final class AppSettings {
     var showUpNext: Bool = true
     var appAccentColor: AppAccentColor = .pink
     var activeTheme: AppTheme = .standard
-    /// Dark by default. Aura is a dark-first app — the artwork canvas, Now Playing and
-    /// the landscape clock are always dark — so following a light system appearance made
+    /// Dark by default. Aura is a dark-first app — the artwork canvas and Now Playing are
+    /// always dark — so following a light system appearance made
     /// the app disagree with itself. Users who prefer Light or System still get their
     /// stored choice back; this only changes what a fresh install starts on.
     var appearanceMode: AppearanceMode = .dark
     var eqPreset: EQPreset = .flat
-    var eqCustomBands: [Float] = [0, 0, 0, 0, 0]
+    /// The curve behind Custom: ten parametric bands.
+    var eqCustom: EQCurve = .flat
+    /// Saved curves, AutoEq headphone profiles mostly.
+    var eqProfiles: [EQProfile] = []
+    /// The profile playing, over the preset; nil plays the preset.
+    var eqProfileID: UUID?
+    /// The profile each audio output gets, by `AudioOutput.id`.
+    var eqOutputProfiles: [String: UUID] = [:]
     /// Folders the app is limited to; empty means every folder. Navidrome takes the
     /// `musicFolderId` parameter several times, so any subset can be shown at once.
     var selectedMusicFolderIds: [Int] = []
     var enabledLibraryCategories: [LibraryCategory] = LibraryCategory.defaultEnabled
     var showPlayCounts: Bool = false
+    /// A small heart on the favorites, in every list of songs.
+    var showSongHearts: Bool = true
     var homeSectionOrder: [HomeSection] = HomeSection.defaultOrder
     /// Display typeface for the wordmark and big titles. Vavin Condensed is the app's
     /// face; `resolved` falls back to it when a stored choice isn't bundled in this build —
@@ -235,19 +367,21 @@ final class AppSettings {
     /// screen stays on the artwork. Tapping the handle reveals the bar for a few seconds.
     var alphaAutoHideToolbar: Bool = false
 
-    /// Opt-in: when off, rotating the device while Now Playing is open does nothing.
-    /// When on, landscape reveals the full-screen clock/lyrics view.
-    var landscapeClockEnabled: Bool = false
+    /// Turning the phone in Now Playing opens the landscape view (car or desk); on by default.
+    var landscapeClockEnabled: Bool = true
     /// The Lock Screen's side buttons go back and forward 15 seconds instead of changing song.
     var lockScreenSkip: Bool = false
-    /// Beta: the mini player rides in the tab bar (iOS 26.1+), folding in between the
-    /// first tab and Search as a list scrolls down, instead of floating above it.
-    var compactMiniPlayer: Bool = false
-    /// Compact Player variant: the classic mini player floats over the open bar and gives
-    /// way to the compact one once the bar folds.
-    var compactUntilScroll: Bool = false
-    /// Compact Player variant: larger cover, title and buttons above the bar.
-    var compactLarge: Bool = false
+    /// How many of the next songs are fetched whole while one plays, 0 to 2: fewer on a small
+    /// data plan, more where the network comes and goes.
+    var songsLoadedAhead: Int = 2
+    /// The mini player rides in the tab bar (iOS 26.1+), folding in between the first tab
+    /// and Search as a list scrolls down, on every iPhone that has it: no longer an option.
+    var compactMiniPlayer: Bool {
+        #if os(iOS)
+        if #available(iOS 26.1, *) { return UIDevice.current.userInterfaceIdiom != .pad }
+        #endif
+        return false
+    }
 
     /// Last.fm — powers the "Wrapped" retrospective from real long-term scrobble
     /// history. Username is public; the API key lives in the Keychain.
@@ -272,6 +406,8 @@ final class AppSettings {
     var radarEnabled: Bool = true
     /// Whether the Library has been given its Radar row once. Remove it, and it stays gone.
     var radarInLibraryOffered: Bool = false
+    /// On This iPhone joined the Library's tiles after they were set up: offered once.
+    var importTileOffered: Bool = false
     /// Lyrics in another language show a translation under each line, made on the device.
     var translateLyrics: Bool = false
     /// The reader's own accent, as sRGB components, used when `appAccentColor` is `.custom`.
@@ -296,7 +432,7 @@ final class AppSettings {
             scrobbleThreshold = decoded.scrobbleThreshold
             replayGain = decoded.replayGain
             downloadQuality = decoded.downloadQuality ?? .high
-            offlineMode = decoded.offlineMode ?? false
+            offlineChosen = decoded.offlineMode ?? false
             betaFeaturesEnabled = decoded.betaFeaturesEnabled ?? false
             externalServiceURL = decoded.externalServiceURL ?? "127.0.0.1"
             externalServicePort = decoded.externalServicePort ?? 5030
@@ -324,13 +460,18 @@ final class AppSettings {
             activeTheme = decoded.activeTheme ?? .standard
             appearanceMode = decoded.appearanceMode ?? .dark
             eqPreset = decoded.eqPreset ?? .flat
-            eqCustomBands = decoded.eqCustomBands ?? [0, 0, 0, 0, 0]
+            // A five-band Custom from before the parametric equalizer is fitted onto the ten bands.
+            eqCustom = decoded.eqCustomCurve ?? decoded.eqCustomBands.map(EQCurve.init(legacyGains:)) ?? .flat
+            eqProfiles = decoded.eqProfiles ?? []
+            eqProfileID = decoded.eqProfileID
+            eqOutputProfiles = decoded.eqOutputProfiles ?? [:]
             // -1 once meant "all folders". Sent as-is it would be a real `musicFolderId`
             // matching nothing, so it is read back as no filter at all.
             selectedMusicFolderIds = decoded.selectedMusicFolderIds
                 ?? decoded.selectedMusicFolderId.flatMap { $0 == -1 ? nil : [$0] } ?? []
             enabledLibraryCategories = decoded.enabledLibraryCategories ?? LibraryCategory.defaultEnabled
             showPlayCounts = decoded.showPlayCounts ?? false
+            showSongHearts = decoded.showSongHearts ?? true
             let loadedOrder = decoded.homeSectionOrder ?? HomeSection.defaultOrder
             // Migrate: if user has the old CaseIterable default order, switch to new preferred default
             let oldCaseIterableOrder: [HomeSection] = [.upNext, .recentlyPlayed, .recentlyAdded, .frequentlyPlayed, .randomAlbums, .favoriteSongs, .favoriteArtists]
@@ -341,13 +482,12 @@ final class AppSettings {
             } else {
                 homeSectionOrder = loadedOrder
             }
-            landscapeClockEnabled = decoded.landscapeClockEnabled ?? false
+            landscapeClockEnabled = decoded.landscapeClockEnabled ?? true
             lockScreenSkip = decoded.lockScreenSkip ?? false
-            compactMiniPlayer = decoded.compactMiniPlayer ?? false
-            compactUntilScroll = decoded.compactUntilScroll ?? false
-            compactLarge = decoded.compactLarge ?? false
+            songsLoadedAhead = decoded.songsLoadedAhead ?? 2
             cellularQuality = decoded.cellularQuality
             transcodeFormat = decoded.transcodeFormat ?? .mp3
+            watchQuality = decoded.watchQuality ?? .low
             displayFont = decoded.displayFont ?? .vavinCondensed
             betaKaraokeLyrics = decoded.betaKaraokeLyrics ?? true
             lyricsOffset = decoded.lyricsOffset ?? 0
@@ -358,6 +498,7 @@ final class AppSettings {
             wrappedShowOnHome = decoded.wrappedShowOnHome ?? false
             radarEnabled = decoded.radarEnabled ?? true
             radarInLibraryOffered = decoded.radarInLibraryOffered ?? false
+            importTileOffered = decoded.importTileOffered ?? false
             translateLyrics = decoded.translateLyrics ?? false
             crossfadeSeconds = decoded.crossfadeSeconds ?? 0
             customAccentRGB = decoded.customAccentRGB.flatMap { $0.count == 3 ? $0 : nil }
@@ -368,6 +509,15 @@ final class AppSettings {
             if !enabledLibraryCategories.contains(.radar) { enabledLibraryCategories.insert(.radar, at: 0) }
             radarInLibraryOffered = true
         }
+        #if os(iOS)
+        if !importTileOffered {
+            if !enabledLibraryCategories.contains(.onThisIPhone) {
+                let after = enabledLibraryCategories.firstIndex(of: .downloaded).map { $0 + 1 }
+                enabledLibraryCategories.insert(.onThisIPhone, at: after ?? enabledLibraryCategories.count)
+            }
+            importTileOffered = true
+        }
+        #endif
     }
 
     func save() {
@@ -377,7 +527,7 @@ final class AppSettings {
             cacheEnabled: cacheEnabled, cacheMaxSize: cacheMaxSize,
             scrobbleEnabled: scrobbleEnabled,
             scrobbleThreshold: scrobbleThreshold, replayGain: replayGain,
-            downloadQuality: downloadQuality, offlineMode: offlineMode,
+            downloadQuality: downloadQuality, offlineMode: offlineChosen,
             betaFeaturesEnabled: betaFeaturesEnabled,
             externalServiceURL: externalServiceURL,
             externalServicePort: externalServicePort,
@@ -394,17 +544,20 @@ final class AppSettings {
             activeTheme: activeTheme,
             appearanceMode: appearanceMode,
             eqPreset: eqPreset,
-            eqCustomBands: eqCustomBands,
+            eqCustomBands: nil,
+            eqCustomCurve: eqCustom,
+            eqProfiles: eqProfiles,
+            eqProfileID: eqProfileID,
+            eqOutputProfiles: eqOutputProfiles,
             selectedMusicFolderId: selectedMusicFolderIds.first,
             selectedMusicFolderIds: selectedMusicFolderIds,
             enabledLibraryCategories: enabledLibraryCategories,
             showPlayCounts: showPlayCounts,
+            showSongHearts: showSongHearts,
             homeSectionOrder: homeSectionOrder,
             landscapeClockEnabled: landscapeClockEnabled,
             lockScreenSkip: lockScreenSkip,
-            compactMiniPlayer: compactMiniPlayer,
-            compactUntilScroll: compactUntilScroll,
-            compactLarge: compactLarge,
+            songsLoadedAhead: songsLoadedAhead,
             cellularQuality: cellularQuality,
             displayFont: displayFont,
             betaKaraokeLyrics: betaKaraokeLyrics,
@@ -414,11 +567,13 @@ final class AppSettings {
             wrappedShowOnHome: wrappedShowOnHome,
             radarEnabled: radarEnabled,
             radarInLibraryOffered: radarInLibraryOffered,
+            importTileOffered: importTileOffered,
             translateLyrics: translateLyrics,
             customAccentRGB: customAccentRGB,
             crossfadeSeconds: crossfadeSeconds,
             listenbrainzUsername: listenbrainzUsername,
-            transcodeFormat: transcodeFormat
+            transcodeFormat: transcodeFormat,
+            watchQuality: watchQuality
         )
         if let encoded = try? JSONEncoder().encode(data) {
             UserDefaults.standard.set(encoded, forKey: settingsKey)
@@ -492,17 +647,21 @@ struct SettingsData: Codable {
     var activeTheme: AppTheme?
     var appearanceMode: AppearanceMode?
     var eqPreset: EQPreset?
+    /// The five-band Custom, read once to migrate it and no longer written.
     var eqCustomBands: [Float]?
+    var eqCustomCurve: EQCurve?
+    var eqProfiles: [EQProfile]?
+    var eqProfileID: UUID?
+    var eqOutputProfiles: [String: UUID]?
     var selectedMusicFolderId: Int?
     var selectedMusicFolderIds: [Int]?
     var enabledLibraryCategories: [LibraryCategory]?
     var showPlayCounts: Bool?
+    var showSongHearts: Bool?
     var homeSectionOrder: [HomeSection]?
     var landscapeClockEnabled: Bool?
     var lockScreenSkip: Bool?
-    var compactMiniPlayer: Bool?
-    var compactUntilScroll: Bool?
-    var compactLarge: Bool?
+    var songsLoadedAhead: Int?
     var cellularQuality: StreamingQuality?
     var displayFont: DisplayFont?
     var betaKaraokeLyrics: Bool?
@@ -512,11 +671,13 @@ struct SettingsData: Codable {
     var wrappedShowOnHome: Bool?
     var radarEnabled: Bool?
     var radarInLibraryOffered: Bool?
+    var importTileOffered: Bool?
     var translateLyrics: Bool?
     var customAccentRGB: [Double]?
     var crossfadeSeconds: Double?
     var listenbrainzUsername: String?
     var transcodeFormat: TranscodeFormat?
+    var watchQuality: DownloadQuality?
 }
 
 enum AppAccentColor: String, Codable, CaseIterable {
@@ -531,6 +692,8 @@ enum AppAccentColor: String, Codable, CaseIterable {
     case purple = "Purple"
     /// The system grey: neutral, like Apple's own graphite.
     case graphite = "Graphite"
+    /// No colour at all: white on Aura's dark pages, black on light ones.
+    case mono = "Mono"
     /// Any colour, picked with the system colour picker.
     case custom = "Custom"
 
@@ -555,6 +718,14 @@ enum AppAccentColor: String, Codable, CaseIterable {
         case .indigo: return .indigo
         case .purple: return .purple
         case .graphite: return .gray
+        case .mono:
+            #if canImport(UIKit)
+            return Color(UIColor { $0.userInterfaceStyle == .dark ? .white : .black })
+            #else
+            return Color(nsColor: NSColor(name: nil) {
+                $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .black
+            })
+            #endif
         }
     }
 }
@@ -612,6 +783,42 @@ extension EnvironmentValues {
 
 extension Color {
     static var appAccent: Color { AppSettings.shared.activeTheme.accentColor }
+
+    /// The title of the song playing: a page tinted by a grey cover marks things in white, as
+    /// its other titles are, so there it takes the app's own colour.
+    var playing: Color { self == .white ? .appAccent : self }
+
+    /// What reads on a fill of this colour: white, or black when the fill is near white
+    /// (the Mono accent on a dark page, a pale custom one), where white content vanished.
+    var onFill: Color {
+        #if canImport(UIKit)
+        Color(UIColor { traits in
+            Color.isPale(UIColor(self).resolvedColor(with: traits)) ? .black : .white
+        })
+        #else
+        Color(nsColor: NSColor(name: nil) { _ in
+            Color.isPale(NSColor(self).usingColorSpace(.sRGB) ?? .black) ? .black : .white
+        })
+        #endif
+    }
+
+    /// Above this relative luminance, white on the colour stops reading.
+    #if canImport(UIKit)
+    static func isPale(_ colour: UIColor) -> Bool {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        colour.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return luminance(red, green, blue) > 0.75
+    }
+    #else
+    static func isPale(_ colour: NSColor) -> Bool {
+        luminance(colour.redComponent, colour.greenComponent, colour.blueComponent) > 0.75
+    }
+    #endif
+
+    private static func luminance(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> CGFloat {
+        let linear = [red, green, blue].map { c in c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
     /// Default page background: WHITE in light, black in dark. Content tabs (Home,
     /// Library, Search, Playlists) use this — they are not grouped lists.
     static var themeBg: Color {
@@ -734,10 +941,20 @@ enum EQPreset: String, Codable, CaseIterable {
     case smallSpeakers = "Small Speakers"
     case custom = "Custom"
 
-    var bands: [Float] {
-        // [60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz]
+    /// The preset on the ten parametric bands; Custom is the user's own curve.
+    var curve: EQCurve {
+        self == .custom ? AppSettings.shared.eqCustom : Self.fittedCurves[self] ?? .flat
+    }
+
+    /// Each preset was voiced on the old five bands: fitted once to the ten, so it sounds as before.
+    private static let fittedCurves: [EQPreset: EQCurve] = Dictionary(
+        uniqueKeysWithValues: allCases.filter { $0 != .custom }.map { ($0, EQCurve(legacyGains: $0.legacyGains)) }
+    )
+
+    /// [60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz], peaks of Q 1: the five-band equalizer's presets.
+    private var legacyGains: [Float] {
         switch self {
-        case .flat:          return [0, 0, 0, 0, 0]
+        case .flat, .custom: return [0, 0, 0, 0, 0]
         case .bass:          return [10, 7, 0, -1, -2]
         case .treble:        return [-2, -1, 0, 7, 10]
         case .vocal:         return [-4, 0, 8, 6, 2]
@@ -752,12 +969,179 @@ enum EQPreset: String, Codable, CaseIterable {
         case .lateNight:     return [6, 4, 2, 0, -2]
         case .loudness:      return [8, 4, -4, 4, 2]
         case .smallSpeakers: return [10, 8, 4, 2, 4]
-        case .custom:        return AppSettings.shared.eqCustomBands
+        }
+    }
+}
+
+/// One parametric filter: a bell, or a shelf below or above its frequency.
+struct EQBand: Codable, Hashable {
+    enum Kind: String, Codable, CaseIterable {
+        case peak, lowShelf, highShelf
+    }
+
+    var kind: Kind
+    var frequency: Float
+    var gain: Float
+    var q: Float
+
+    /// "60", "910", "3.6k", "16k".
+    var frequencyLabel: String {
+        guard frequency >= 1000 else { return String(format: "%.0f", frequency) }
+        return String(format: "%.1fk", frequency / 1000).replacingOccurrences(of: ".0k", with: "k")
+    }
+
+    /// The biquad's [b0, b1, b2, a1, a2], normalised by a0, as `vDSP_biquad` takes them
+    /// (RBJ Audio EQ Cookbook). A flat band, or one past Nyquist, passes the sound unchanged.
+    func coefficients(sampleRate: Double) -> [Double] {
+        guard gain != 0, Double(frequency) < sampleRate * 0.49, frequency > 0 else { return [1, 0, 0, 0, 0] }
+        let A = pow(10.0, Double(gain) / 40.0)
+        let w0 = 2.0 * Double.pi * Double(frequency) / sampleRate
+        let alpha = sin(w0) / (2.0 * Double(max(q, 0.05)))
+        let cosW0 = cos(w0)
+        let b0, b1, b2, a0, a1, a2: Double
+        switch kind {
+        case .peak:
+            b0 = 1 + alpha * A; b1 = -2 * cosW0; b2 = 1 - alpha * A
+            a0 = 1 + alpha / A; a1 = -2 * cosW0; a2 = 1 - alpha / A
+        case .lowShelf:
+            let s = 2 * sqrt(A) * alpha
+            b0 = A * ((A + 1) - (A - 1) * cosW0 + s)
+            b1 = 2 * A * ((A - 1) - (A + 1) * cosW0)
+            b2 = A * ((A + 1) - (A - 1) * cosW0 - s)
+            a0 = (A + 1) + (A - 1) * cosW0 + s
+            a1 = -2 * ((A - 1) + (A + 1) * cosW0)
+            a2 = (A + 1) + (A - 1) * cosW0 - s
+        case .highShelf:
+            let s = 2 * sqrt(A) * alpha
+            b0 = A * ((A + 1) + (A - 1) * cosW0 + s)
+            b1 = -2 * A * ((A - 1) + (A + 1) * cosW0)
+            b2 = A * ((A + 1) + (A - 1) * cosW0 - s)
+            a0 = (A + 1) - (A - 1) * cosW0 + s
+            a1 = 2 * ((A - 1) - (A + 1) * cosW0)
+            a2 = (A + 1) - (A - 1) * cosW0 - s
+        }
+        return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0]
+    }
+
+    /// What this band does to `freq`, in dB.
+    func responseDB(at freq: Double, sampleRate: Double = 48000) -> Double {
+        let c = coefficients(sampleRate: sampleRate)
+        let w = 2.0 * Double.pi * freq / sampleRate
+        let nRe = c[0] + c[1] * cos(w) + c[2] * cos(2 * w), nIm = -(c[1] * sin(w) + c[2] * sin(2 * w))
+        let dRe = 1 + c[3] * cos(w) + c[4] * cos(2 * w), dIm = -(c[3] * sin(w) + c[4] * sin(2 * w))
+        return 10 * log10((nRe * nRe + nIm * nIm) / max(dRe * dRe + dIm * dIm, 1e-12))
+    }
+}
+
+/// A whole equalizer setting: a preamp and its bands, in series.
+struct EQCurve: Codable, Hashable {
+    var preamp: Float = 0
+    var bands: [EQBand]
+
+    /// Ten octave bands at 0 dB: a low shelf, eight bells, a high shelf.
+    static let flat = EQCurve(bands: ([32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as [Float])
+        .enumerated().map { pair -> EQBand in
+            let kind: EQBand.Kind = pair.offset == 0 ? .lowShelf : (pair.offset == 9 ? .highShelf : .peak)
+            return EQBand(kind: kind, frequency: pair.element, gain: 0, q: kind == .peak ? 1.41 : 0.71)
+        })
+
+    var isActive: Bool { preamp != 0 || bands.contains { $0.gain != 0 } }
+
+    /// The bands' summed response at `freq`, in dB, preamp left out.
+    func responseDB(at freq: Double) -> Double {
+        bands.reduce(0) { $0 + $1.responseDB(at: freq) }
+    }
+
+    /// The ten bands set to sound like a curve of the old five-band equalizer, which a
+    /// saved Custom or a preset still is: each band nudged in turn until the two curves
+    /// meet at its frequency (a shelf is matched further out, where it alone holds).
+    init(legacyGains gains: [Float]) {
+        self = .flat
+        guard gains.count == 5, gains.contains(where: { $0 != 0 }) else { return }
+        let old = EQCurve(bands: zip([Float(60), 230, 910, 3600, 14000], gains).map {
+            EQBand(kind: .peak, frequency: $0, gain: $1, q: 1)
+        })
+        let targets: [Double] = bands.map { band in
+            switch band.kind {
+            case .peak: return Double(band.frequency)
+            case .lowShelf: return Double(band.frequency) * 0.625
+            case .highShelf: return min(Double(band.frequency) * 1.25, 20000)
+            }
+        }
+        for _ in 0..<40 {
+            for i in bands.indices {
+                let miss = old.responseDB(at: targets[i]) - responseDB(at: targets[i])
+                bands[i].gain += Float(miss) * 0.8
+            }
+        }
+        for i in bands.indices { bands[i].gain = (bands[i].gain * 10).rounded() / 10 }
+    }
+
+    init(preamp: Float = 0, bands: [EQBand]) {
+        self.preamp = preamp
+        self.bands = bands
+    }
+}
+
+/// A saved curve under a name: an imported AutoEq headphone profile, mostly.
+struct EQProfile: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var name: String
+    var curve: EQCurve
+}
+
+/// An audio output as the equalizer remembers it: `id` is stable (the port's UID on
+/// iPhone, the device name on a Mac), `name` is what the user sees.
+struct AudioOutput: Equatable {
+    let id: String
+    let name: String
+}
+
+extension AppSettings {
+    var eqActiveProfile: EQProfile? { eqProfiles.first { $0.id == eqProfileID } }
+
+    /// What the equalizer plays: the profile in use, else the preset.
+    var eqCurve: EQCurve { eqActiveProfile?.curve ?? eqPreset.curve }
+
+    /// A hand edit lands on what is playing: the profile, else Custom, which a preset becomes.
+    func setEQCurve(_ curve: EQCurve) {
+        if let i = eqProfiles.firstIndex(where: { $0.id == eqProfileID }) {
+            eqProfiles[i].curve = curve
+        } else {
+            eqCustom = curve
+            eqPreset = .custom
         }
     }
 
-    static let bandFrequencies: [Float] = [60, 230, 910, 3600, 14000]
-    static let bandLabels = ["60", "230", "910", "3.6k", "14k"]
+    /// Saves an imported curve as a profile and puts it on.
+    func addEQProfile(name: String, curve: EQCurve) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profile = EQProfile(name: trimmed.isEmpty ? String(localized: "Headphone profile") : trimmed, curve: curve)
+        eqProfiles.append(profile)
+        eqProfileID = profile.id
+        save()
+    }
+
+    func deleteEQProfile(_ id: UUID) {
+        eqProfiles.removeAll { $0.id == id }
+        eqOutputProfiles = eqOutputProfiles.filter { $0.value != id }
+        if eqProfileID == id { eqProfileID = nil }
+    }
+
+    /// Picks the profile kept for `outputID`. Leaving for an output with none drops a
+    /// profile that belongs to another output, and keeps one chosen by hand. True on a change.
+    func eqFollowOutput(_ outputID: String?) -> Bool {
+        let kept = outputID.flatMap { eqOutputProfiles[$0] }
+        if let kept, kept != eqProfileID, eqProfiles.contains(where: { $0.id == kept }) {
+            eqProfileID = kept
+            return true
+        }
+        if kept == nil, let current = eqProfileID, eqOutputProfiles.values.contains(current) {
+            eqProfileID = nil
+            return true
+        }
+        return false
+    }
 }
 
 enum HomeTitleStyle: String, Codable, CaseIterable {
@@ -857,6 +1241,16 @@ struct SubsonicError: Decodable {
 // MARK: - Music Models
 
 /// One credited artist, with the id needed to actually go there.
+struct GenreRef: Codable, Hashable {
+    let name: String
+
+    /// Every genre when the server lists them, else the one it gives.
+    static func names(_ all: [GenreRef]?, or one: String?) -> [String] {
+        if let all, !all.isEmpty { return all.map(\.name).filter { !$0.isEmpty } }
+        return [one].compactMap { $0 }.filter { !$0.isEmpty }
+    }
+}
+
 struct ArtistRef: Codable, Hashable, Identifiable {
     let id: String
     let name: String
@@ -866,6 +1260,21 @@ struct ArtistRef: Codable, Hashable, Identifiable {
 
     /// Marks the id of an artist the radar follows who isn't in the library yet.
     static let deezerPrefix = "dz:"
+
+    /// The credits the library can open, each once, in the server's order.
+    static func openable(_ refs: [ArtistRef]?) -> [ArtistRef] {
+        var seen = Set<String>()
+        return (refs ?? []).filter { $0.libraryId != nil && seen.insert($0.id).inserted }
+    }
+}
+
+/// OpenSubsonic: someone credited on a song in a role from the tags ("composer",
+/// "lyricist", "performer" with the instrument as `subRole`…). Every field optional so a
+/// server that shapes it differently costs the credit, never the song.
+struct SongContributor: Codable, Hashable {
+    let role: String?
+    let subRole: String?
+    let artist: ArtistRef?
 }
 
 /// A song's ReplayGain values from the server, in dB (gains) and linear full scale
@@ -893,6 +1302,65 @@ struct ReplayGainInfo: Codable, Hashable {
     }
 }
 
+extension String {
+    /// A server credit as shown: Navidrome joins artists with " • " ("A • B"), the app
+    /// shows "A, B". Display only; the stored credit keeps its dots for parsing.
+    var displayCredit: String {
+        replacingOccurrences(of: " • ", with: ", ")
+    }
+}
+
+/// "(feat. X)" read out of a title, for display only: the title without it, and the
+/// guests the artist line doesn't name yet. Tags, search and scrobbles keep the real title.
+extension Song {
+    private static let featPatterns: [NSRegularExpression] = [
+        "\\s*[(\\[](?:feat\\.?|ft\\.?|featuring)\\s+([^)\\]]+)[)\\]]",
+        // Without brackets, the guests stop at the next ones: "Pray ft. Kameron (Blanke Remix)"
+        // is still a remix. And not in "Artist feat. Guest - Song", which would lose its name.
+        "\\s+(?:feat\\.?|ft\\.?|featuring)\\s+((?:(?!- )[^()\\[\\]])+?)(?=\\s*[(\\[]|$)",
+    ].compactMap { try? NSRegularExpression(pattern: $0, options: .caseInsensitive) }
+
+    private var featSplit: (title: String, guests: [String]) {
+        guard !isStation, !isPodcast else { return (title, []) }
+        for regex in Self.featPatterns {
+            let ns = NSRange(title.startIndex..., in: title)
+            guard let match = regex.firstMatch(in: title, range: ns),
+                  let whole = Range(match.range, in: title), let names = Range(match.range(at: 1), in: title)
+            else { continue }
+            let cleaned = title.replacingCharacters(in: whole, with: "").trimmingCharacters(in: .whitespaces)
+            guard !cleaned.isEmpty else { return (title, []) }
+            let artistLine = artist ?? ""
+            // Not before "the": "King Gizzard & the Lizard Wizard" and "Tyler, the Creator"
+            // are one guest each.
+            let guests = String(title[names])
+                .replacingOccurrences(of: "\\s*(?:,|\\s(?:&|and|x)\\s)(?!\\s*the\\s)", with: "\n",
+                                      options: [.regularExpression, .caseInsensitive])
+                .components(separatedBy: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { guest in
+                    // Whole names: "Ye" isn't named by "Kanye West".
+                    let name = "(?<!\\w)\(NSRegularExpression.escapedPattern(for: guest))(?!\\w)"
+                    return !guest.isEmpty && artistLine.range(of: name, options: [.regularExpression, .caseInsensitive]) == nil
+                }
+            return (cleaned, guests)
+        }
+        return (title, [])
+    }
+
+    /// The title without its "(feat. X)": the guests go to the artist line.
+    var displayTitle: String { featSplit.title }
+
+    /// The guests the title names and the artist line doesn't.
+    var titleGuests: [String] { featSplit.guests }
+
+    /// The artist line with the title's guests added, joined as the server joins credits.
+    var displayArtist: String? {
+        let guests = featSplit.guests
+        guard !guests.isEmpty else { return artist }
+        return ([artist].compactMap { $0 } + guests).joined(separator: " • ")
+    }
+}
+
 struct Song: Identifiable, Codable, Hashable {
     let id: String
     let title: String
@@ -913,6 +1381,9 @@ struct Song: Identifiable, Codable, Hashable {
     let coverArt: String?
     let duration: Int?
     let bitRate: Int?
+    /// The file's own sample rate (OpenSubsonic), asked of the output so a USB DAC plays it
+    /// at that rate instead of everything going through 48 kHz.
+    var samplingRate: Int? = nil
     let suffix: String?
     let contentType: String?
     let isDir: Bool?
@@ -939,11 +1410,31 @@ struct Song: Identifiable, Codable, Hashable {
     var sortName: String? = nil
     /// OpenSubsonic: beats per minute, from the files' BPM tag; 0 or absent when untagged.
     var bpm: Int? = nil
+    /// OpenSubsonic: the album's own artists, each with an id.
+    var albumArtists: [ArtistRef]? = nil
+    /// OpenSubsonic: everyone credited in a role (composer, lyricist, producer…).
+    var contributors: [SongContributor]? = nil
+    /// OpenSubsonic: every genre of the file; `genre` is only the first of them.
+    var genres: [GenreRef]? = nil
+
+    var genreNames: [String] { GenreRef.names(genres, or: genre) }
+
+    /// Whether the files credit this person in any role: composer, producer, performer…
+    func involves(_ artistId: String) -> Bool {
+        contributors?.contains { $0.artist?.id == artistId } == true
+    }
 
     var isExplicit: Bool { explicit == true }
     /// What alphabetical lists sort on: the sort tag when the files carry one.
     var sortKey: String { sortName.flatMap { $0.isEmpty ? nil : $0 } ?? title }
     var isPreview: Bool { preview != nil }
+
+    /// A song imported from the Files app (issue 67) lives only on this iPhone. Its id, and
+    /// its cover's, carry this prefix so the server is never asked about something it
+    /// has never seen: no stream, no star, no scrobble, no lyrics or cover by id.
+    static let localPrefix = "local:"
+    static func isLocalId(_ id: String) -> Bool { id.hasPrefix(localPrefix) }
+    var isLocal: Bool { Self.isLocalId(id) }
 
     /// Cover art to display for this song. Songs without embedded art get
     /// `coverArt: nil` from the server — fall back to the album's art
@@ -954,7 +1445,8 @@ struct Song: Identifiable, Codable, Hashable {
         guard let d = duration else { return "--:--" }
         let minutes = d / 60
         let seconds = d % 60
-        return String(format: "%d:%02d", minutes, seconds)
+        // Not String(format:): it showed among the costs of drawing a long list.
+        return "\(minutes):" + (seconds < 10 ? "0" : "") + "\(seconds)"
     }
 
     var isStarred: Bool { starred != nil }
@@ -983,6 +1475,20 @@ struct Album: Identifiable, Codable, Hashable {
     var releaseTypes: [String]? = nil
     /// OpenSubsonic: when it was last played.
     var played: String? = nil
+    /// OpenSubsonic: the name to sort by, from the files' albumsort tag, or without its "The".
+    var sortName: String? = nil
+    /// OpenSubsonic: the album's artists, each with an id. `artist` runs them together and
+    /// `artistId` points at one of them only.
+    var artists: [ArtistRef]? = nil
+    /// OpenSubsonic: every genre of the album; `genre` is only the first of them.
+    var genres: [GenreRef]? = nil
+
+    var genreNames: [String] { GenreRef.names(genres, or: genre) }
+
+    /// What alphabetical lists sort on: the server's sort name when it gives one.
+    var sortKey: String { sortName.flatMap { $0.isEmpty ? nil : $0 } ?? name }
+    /// The same for its artist, whose sort name the server only gives with the artists.
+    func artistSortKey(_ keys: [String: String]) -> String { keys[artistId ?? ""] ?? artist ?? "" }
 
     /// Played in the last `days` days. False when the server doesn't say.
     func playedWithin(days: Double) -> Bool {
@@ -1062,6 +1568,21 @@ struct PlaylistWithSongs: Codable {
     var changed: String? = nil
 }
 
+extension Song {
+    /// An imported song's album and artist, as the iPhone's own pages know them.
+    var importedAlbumId: String? { isLocal ? "local:album:" + (albumId ?? album ?? "unknown") : nil }
+    var importedArtistId: String? { isLocal ? "local:artist:" + (artistId ?? artist ?? "unknown") : nil }
+}
+
+extension Album {
+    /// Imported onto this iPhone, not on the server: `ImportedLibrary` makes these.
+    var isImported: Bool { id.hasPrefix("local:album:") }
+}
+
+extension Artist {
+    var isImported: Bool { id.hasPrefix("local:artist:") }
+}
+
 enum PlaybackSource: Equatable, Codable {
     case album(id: String, name: String)
     case playlist(id: String, name: String)
@@ -1090,7 +1611,7 @@ enum PlaybackSource: Equatable, Codable {
             // A release page names its own songs; the radar's list keeps its name.
             if id == "radar", name.isEmpty || name == String(localized: "Radar") { return String(localized: "Release Radar") }
             return name
-        case .wrapped(let period): return String(localized: "Wrapped • \(period.title)")
+        case .wrapped(let period): return String(localized: "Wrapped \(period.title)")
         case .radio(let name): return name
         case .artist(_, let name): return name
         case .genre(let name): return name
@@ -1135,8 +1656,8 @@ enum PlaybackSource: Equatable, Codable {
 
     var isNavigable: Bool {
         switch self {
-        case .album, .playlist, .mix, .wrapped, .artist, .radio, .favorites, .genre, .recentlyPlayed, .frequentlyPlayed, .queue, .autoplay: return true
-        case .search, .songs, .unknown: return false
+        case .album, .playlist, .mix, .wrapped, .artist, .radio, .favorites, .genre, .recentlyPlayed, .frequentlyPlayed, .songs, .queue, .autoplay: return true
+        case .search, .unknown: return false
         }
     }
 }
@@ -1151,7 +1672,9 @@ struct AlbumList2: Decodable { let album: [Album]? }
 struct AlbumWithSongs: Codable {
     let id: String; let name: String; let artist: String?; let artistId: String?
     let coverArt: String?; let songCount: Int?; let duration: Int?
-    let year: Int?; let genre: String?; let song: [Song]?
+    let year: Int?; let genre: String?; var song: [Song]?
+    /// OpenSubsonic: the album's artists, each with an id.
+    var artists: [ArtistRef]? = nil
 }
 struct ArtistsContainer: Decodable { let index: [ArtistIndex]? }
 struct ArtistWithAlbums: Codable {
@@ -1202,6 +1725,10 @@ extension Song {
     /// A live internet radio station rather than a song: a preview to the player, but with no
     /// release behind it to fetch and no thirty seconds to count down.
     var isStation: Bool { isPreview && id.hasPrefix("radio-") }
+
+    /// A podcast episode (`PodcastStore`): played from its feed's address or its download,
+    /// with no release to fetch, no preview to count down and no lyrics to look for.
+    var isPodcast: Bool { isPreview && id.hasPrefix("podcast-") }
 
     /// The station with what it's playing now in the artist's place — the stream's own
     /// "Artist - Title" line, as the station sends it, or just "Radio" while it says nothing.
@@ -1297,14 +1824,17 @@ struct StructuredLyricsLine: Decodable {
 
 // MARK: - Lyrics
 
-struct LyricsLine: Identifiable {
-    let id = UUID()
-    let time: TimeInterval?
-    let text: String
-    /// Real per-word timings from the server when it publishes them (OpenSubsonic
-    /// `songLyrics` v2). `nil` means only the line's start time is known, and the karaoke
-    /// display falls back to interpolating — see `LyricWordTiming`.
-    var words: [LyricWord]? = nil
+extension LyricsLine {
+    /// Whether two sheets say something else, or at other times. To the hundredth: the copy
+    /// kept as `.lrc` holds no more.
+    static func differ(_ a: [LyricsLine], _ b: [LyricsLine]) -> Bool {
+        func sheet(_ lines: [LyricsLine]) -> [String] {
+            lines.map { line in
+                (line.time.map(LyricsOverrides.stamp) ?? "") + line.text.trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return sheet(a) != sheet(b)
+    }
 }
 
 enum LyricsSource: String, CaseIterable {
@@ -1372,14 +1902,6 @@ enum ArtistSortOrder: String, CaseIterable {
     case name = "Name"
     case mostPlayed = "Most Played"
     case albumCount = "Album Count"
-
-    var icon: String {
-        switch self {
-        case .name: return "textformat.abc"
-        case .mostPlayed: return "chart.bar.fill"
-        case .albumCount: return "square.stack.fill"
-        }
-    }
 }
 
 enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
@@ -1394,16 +1916,28 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
     case artists = "Artists"
     case albumArtists = "Album Artists"
     case downloaded = "Downloaded"
+    /// Songs imported from the Files app, and the way in for more.
+    case onThisIPhone = "On This iPhone"
     case radar = "Radar"
     case radio = "Radio Stations"
+    case podcasts = "Podcasts"
     case stats = "Listening Stats"
+    /// The last year's Wrapped, for the rest of the year once its banner has gone.
+    case wrapped = "Wrapped"
 
     var id: String { rawValue }
+
+    /// The name shown, as its page is titled. The raw value stays the saved key: renaming
+    /// it would lose the order people gave their categories.
+    var title: String {
+        self == .recentlyPlayed ? "Listening History" : rawValue
+    }
 
     var icon: String {
         switch self {
         case .songs: return "music.note"
         case .recentlyPlayed: return "clock.fill"
+        case .wrapped: return "gift.fill"
         case .albums: return "square.stack.fill"
         case .folders: return "folder.fill"
         case .favourites: return "heart.fill"
@@ -1413,8 +1947,10 @@ enum LibraryCategory: String, Codable, CaseIterable, Identifiable {
         case .artists: return "music.mic"
         case .albumArtists: return "person.2.fill"
         case .downloaded: return "arrow.down.circle.fill"
+        case .onThisIPhone: return "iphone"
         case .radar: return "dot.radiowaves.left.and.right"
         case .radio: return "radio.fill"
+        case .podcasts: return "mic.fill"
         case .stats: return "chart.bar.fill"
         }
     }
@@ -1466,6 +2002,15 @@ enum PlaylistSortOrder: String, CaseIterable {
         case .created: return "calendar"
         }
     }
+
+    func sorted(_ list: [Playlist]) -> [Playlist] {
+        switch self {
+        case .name: list.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+        case .songCount: list.sorted { ($0.songCount ?? 0) > ($1.songCount ?? 0) }
+        case .recentlyChanged: list.sorted { ($0.changed ?? "") > ($1.changed ?? "") }
+        case .created: list.sorted { ($0.created ?? "") > ($1.created ?? "") }
+        }
+    }
 }
 
 enum RepeatMode: String, Codable {
@@ -1485,6 +2030,21 @@ enum RepeatMode: String, Codable {
         case .all: return "repeat"
         case .one: return "repeat.1"
         }
+    }
+}
+
+extension Song {
+    /// An artist's songs for "Top Songs": first the ones the server ranks by worldwide
+    /// popularity (getTopSongs, from Last.fm or ListenBrainz), in that order; then the rest
+    /// of the artist's songs, most played by you first. Ranking everything by your own plays
+    /// buried the songs the artist is known for under whatever you happened to play.
+    static func rankedTopSongs(_ songs: [Song], popularCount: Int) -> [Song] {
+        let cut = min(max(popularCount, 0), songs.count)
+        let rest = songs[cut...].enumerated().sorted { a, b in
+            let pa = a.element.playCount ?? 0, pb = b.element.playCount ?? 0
+            return pa == pb ? a.offset < b.offset : pa > pb
+        }.map(\.element)
+        return Array(songs[..<cut]) + rest
     }
 }
 

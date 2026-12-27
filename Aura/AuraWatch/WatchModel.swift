@@ -14,8 +14,8 @@ private let log = Logger(subsystem: "com.adrbn.aura.watchkitapp", category: "lin
 @Observable
 final class WatchModel: NSObject {
     // Set here from the phone's snapshots, and in WatchOffline from the watch's own player.
-    var state: WatchNowPlaying?
-    var artwork: UIImage?
+    var state: WatchNowPlaying? { didSet { keepFace(state, artwork) } }
+    var artwork: UIImage? { didSet { keepFace(state, artwork) } }
     private(set) var isReachable = false
     private(set) var tone = WatchTone()
     /// Which way the last song change went: 1 forward, -1 back. A new song slides in from
@@ -43,8 +43,11 @@ final class WatchModel: NSObject {
     @ObservationIgnored var localPlayer: AVPlayer?
     @ObservationIgnored var localObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var localQueue: [WatchItem] = []
+    @ObservationIgnored var localSource: WatchItem?
     @ObservationIgnored var localIndex = 0
     @ObservationIgnored var localDuration: TimeInterval = 0
+    @ObservationIgnored var localStarted: Date?
+    @ObservationIgnored private var keptRefreshed = false
 
     var accent: Color {
         let rgb = state?.accent ?? [1, 1, 1]
@@ -53,10 +56,39 @@ final class WatchModel: NSObject {
     }
 
     func start() {
+        guard WCSession.isSupported(), WCSession.default.delegate == nil else { return }
         loadOffline()
-        guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
+    }
+
+    /// Woken in the background with something from the phone: stays up until it's read.
+    func receive() async {
+        start()
+        for _ in 0..<50 where WCSession.default.activationState != .activated || WCSession.default.hasContentPending {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    /// The watch face follows what plays here, redrawn only when it would look different.
+    fileprivate func keepFace(_ state: WatchNowPlaying?, _ artwork: UIImage?) {
+        let shown = WatchFace.current
+        guard let state, let songId = state.songId else {
+            if shown != nil { WatchFace.save(nil) }
+            return
+        }
+        // Sent by two roads, an older word can come in last.
+        if let shown, state.positionDate < shown.at { return }
+        let rate = max(state.rate ?? 1, 0.1)
+        let start = state.positionDate.addingTimeInterval(-state.position / rate)
+        var face = WatchFace(songId: songId, title: state.title, artist: state.artist, isPlaying: state.isPlaying,
+                             start: start, end: start.addingTimeInterval(state.duration / rate), at: state.positionDate)
+        // The cover comes a moment after its song.
+        if artwork == nil, let shown, shown.songId == songId { face.cover = shown.cover }
+        if let artwork { face.cover = shown?.songId == songId && shown?.cover != nil ? shown?.cover : artwork.faceCover }
+        if let shown, shown.looksLike(face) { return }
+        WatchFace.save(face)
     }
 
     func send(_ command: WatchCommand) {
@@ -84,6 +116,10 @@ final class WatchModel: NSObject {
     func loadShelf() async -> Bool {
         guard let shelf: WatchShelf = await ask(.shelf) else { return false }
         self.shelf = shelf
+        if !keptRefreshed {
+            keptRefreshed = true
+            Task { await refreshKept() }
+        }
         return true
     }
 
@@ -111,8 +147,11 @@ final class WatchModel: NSObject {
             try? await Task.sleep(for: .milliseconds(60))
             isCoverBatchScheduled = false
             while !coverBatch.isEmpty {
-                let ids = Array(coverBatch.prefix(Self.coversPerMessage))
-                coverBatch.removeFirst(ids.count)
+                // A mix's cover comes twice as large, so half as many fill a message.
+                let mixes = coverBatch[0].hasPrefix("mix-")
+                let ids = Array(coverBatch.filter { $0.hasPrefix("mix-") == mixes }
+                    .prefix(mixes ? Self.coversPerMessage / 2 : Self.coversPerMessage))
+                coverBatch.removeAll { ids.contains($0) }
                 await fetchCovers(ids)
             }
         }
@@ -139,7 +178,7 @@ final class WatchModel: NSObject {
         coversAsked.subtract(ids.filter { found[$0] == nil })
     }
 
-    private func ask<Answer: Decodable & Sendable>(_ request: WatchRequest) async -> Answer? {
+    func ask<Answer: Decodable & Sendable>(_ request: WatchRequest) async -> Answer? {
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable,
               let data = try? JSONEncoder().encode(request) else { return nil }
         return await withCheckedContinuation { continuation in
@@ -173,10 +212,18 @@ final class WatchModel: NSObject {
             state.positionDate = Date()
             state.isPlaying.toggle()
         case .favorite:
-            state.isSavingFavorite = true
+            state.isFavorite.toggle()
         case .seek(let time):
             state.position = time
             state.positionDate = Date()
+        case .shuffle:
+            state.shuffled?.toggle()
+        case .nextRepeat:
+            state.repeats = switch state.repeats { case "off": "all"; case "all": "one"; default: "off" }
+        case .sleep(let sleep):
+            state.sleepEnds = nil
+            state.sleepAtSongEnd = sleep == .endOfSong
+            if case .minutes(let minutes) = sleep { state.sleepEnds = Date().addingTimeInterval(Double(minutes) * 60) }
         default:
             return
         }
@@ -238,9 +285,30 @@ extension WatchModel: WCSessionDelegate {
         Task { @MainActor in self.apply(box.content) }
     }
 
+    /// The song for the watch face, sent by the phone while this app sleeps.
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard let data = userInfo[WatchLinkKey.state] as? Data,
+              let state = try? JSONDecoder().decode(WatchNowPlaying.self, from: data) else { return }
+        let artwork = (userInfo[WatchLinkKey.artwork] as? Data).flatMap { UIImage(data: $0) }
+        Task { @MainActor in
+            if !self.isLocal { self.keepFace(state, artwork) }
+        }
+    }
+
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
         guard let kept = WatchModel.store(file) else { return }
         Task { @MainActor in self.arrived(songId: kept.songId, name: kept.name) }
+    }
+}
+
+private extension UIImage {
+    /// Small enough for a widget, which has little memory to draw with.
+    var faceCover: Data? {
+        let side: CGFloat = 112
+        UIGraphicsBeginImageContextWithOptions(CGSize(width: side, height: side), true, 1)
+        defer { UIGraphicsEndImageContext() }
+        draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        return UIGraphicsGetImageFromCurrentImageContext()?.jpegData(compressionQuality: 0.7)
     }
 }
 

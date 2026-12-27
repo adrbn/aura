@@ -1,7 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// The downloads screen: storage first, then what's downloading, the albums and the songs.
+/// The downloads centre, one sheet for both: Activity (Get It and the songs downloading) and
+/// Downloaded (storage, then the albums and the songs kept for offline).
 struct DownloadManagerView: View {
+    enum Tab: Hashable { case activity, downloaded }
+
     #if DEBUG
     private static let inScreenshot = Shot.name != nil
     #else
@@ -12,12 +16,32 @@ struct DownloadManagerView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(\.appAccentColor) private var accentColor
     @State private var searchText = ""
+    @State private var searchOpen = false
     @State private var addingToPlaylist: Song?
     @State private var freeBytes: Int64 = 0
     @State private var capacityBytes: Int64 = 0
     /// Select mode (issue 31): tap rows to pick them, then delete them in one go.
     @State private var selecting = false
     @State private var selected: Set<String> = []
+    @State private var tab: Tab
+
+    /// The pile opens it on Activity; Settings, Library and offline mode on Downloaded.
+    init(tab: Tab = .downloaded) { _tab = State(initialValue: tab) }
+
+    #if !APPSTORE_BUILD
+    @State private var fetcher = ReleaseFetcher.shared
+    private var fetches: [ReleaseFetch] { fetcher.all }
+    #endif
+
+    private var activityEmpty: Bool {
+        #if !APPSTORE_BUILD
+        if !fetches.isEmpty { return false }
+        #endif
+        return pendingItems.isEmpty
+    }
+
+    /// The Files picker (issue 67): songs from the iPhone itself join the downloads.
+    @State private var importing = false
 
     // MARK: - Shared state
 
@@ -69,7 +93,6 @@ struct DownloadManagerView: View {
 
     private var pendingItems: [DownloadQueueItem] { activeItems + pausedItems + failedItems }
 
-    private var isEmpty: Bool { dm.downloadedSongs.isEmpty && pendingItems.isEmpty }
 
     /// Under 2 GB free, the room left shows in orange.
     private var lowSpace: Bool { freeBytes > 0 && freeBytes < 2_000_000_000 }
@@ -140,15 +163,36 @@ struct DownloadManagerView: View {
 
     var body: some View {
         Group {
-            if isEmpty {
-                emptyState
-            } else {
+            if tab == .activity && !activityEmpty {
+                activityLayout
+            } else if tab == .downloaded && !dm.downloadedSongs.isEmpty {
                 storageLayout
+            } else {
+                // Empty, the page keeps its head, so the other tab stays one tap away.
+                List {
+                    pageHead
+                    Group {
+                        if tab == .activity {
+                            ContentUnavailableView("Nothing on its way", systemImage: "arrow.down.circle")
+                        } else {
+                            emptyState
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40)
+                    .plainRow(EdgeInsets())
+                }
+                .listChrome()
             }
         }
-        .background(Color.themeBg)
-        .searchable(text: $searchText, prompt: "Search downloads")
-        .navigationTitle("downloaded")
+        // Half-way up, the system's blur at the list's foot read as a pale band across the sheet.
+        .modifier(NoBottomEdgeBlur())
+        #if !APPSTORE_BUILD
+        .task { ReleaseFetcher.shared.recheckArrived() }
+        #endif
+        .tabRootCanvas()
+        .listPageBar(Text("Downloads"))
         .task(id: dm.downloadedSongs.count) { refreshStorage() }
         .sheet(item: $addingToPlaylist) { AddToPlaylistView(song: $0) }
         .toolbar {
@@ -161,10 +205,24 @@ struct DownloadManagerView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { withAnimation(.snappy) { selecting = false; selected = [] } }.fontWeight(.semibold)
                 }
-            } else if !dm.downloadedSongs.isEmpty || !dm.queueItems.isEmpty || dm.hasPaused {
-                ToolbarItem(placement: .topBarTrailing) { overflowMenu }
+            } else {
+                if tab == .downloaded && !dm.downloadedSongs.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        BarSearchField(text: $searchText, open: $searchOpen, prompt: "Search downloads")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { importing = true } label: {
+                        Label("Import from Files", systemImage: "square.and.arrow.down")
+                    }
+                    .tint(.primary)
+                }
+                if !dm.downloadedSongs.isEmpty || !dm.queueItems.isEmpty || dm.hasPaused {
+                    ToolbarItem(placement: .topBarTrailing) { overflowMenu.tint(.primary) }
+                }
             }
         }
+        .musicFileImporter(isPresented: $importing)
         .safeAreaInset(edge: .bottom) {
             if selecting && !selected.isEmpty {
                 Button(role: .destructive) {
@@ -362,11 +420,10 @@ struct DownloadManagerView: View {
                 }
                 CoverArtImage(coverArt: downloaded.song.coverArt, size: cover, cornerRadius: cover > 48 ? 8 : 6,
                               fallbackCoverArt: downloaded.song.albumId)
+                    .overlay { PlayingCover(id: downloaded.song.id, cornerRadius: cover > 48 ? 8 : 6) }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(downloaded.song.title)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
-                    Text("\(downloaded.song.artist ?? String(localized: "Unknown")) · \(downloaded.song.durationFormatted)")
+                    PlayingTitle(song: downloaded.song)
+                    Text("\(downloaded.song.displayArtist?.displayCredit ?? String(localized: "Unknown")) · \(downloaded.song.durationFormatted)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -386,9 +443,7 @@ struct DownloadManagerView: View {
             if let albumId = downloaded.song.albumId {
                 Button { player.pendingAlbumId = albumId } label: { Label("Go to Album", systemImage: "square.stack") }
             }
-            if let artistId = downloaded.song.artistId {
-                Button { player.pendingArtistId = artistId } label: { Label("Go to Artist", systemImage: "person") }
-            }
+            GoToArtistItems(credits: downloaded.song.artists, artistId: downloaded.song.artistId)
             Divider()
             Button(role: .destructive) { dm.deleteSong(downloaded.id) } label: {
                 Label("Remove Download", systemImage: "trash")
@@ -439,7 +494,7 @@ struct DownloadManagerView: View {
                           fallbackCoverArt: item.song.albumId)
                 .opacity(item.state == .downloading ? 1 : 0.6)
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.song.title)
+                Text(item.song.displayTitle)
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                 switch item.state {
@@ -451,7 +506,7 @@ struct DownloadManagerView: View {
                 case .waiting:
                     Text("Queued…").font(.caption).foregroundStyle(.tertiary)
                 default:
-                    Text(item.song.artist ?? String(localized: "Unknown"))
+                    Text(item.song.artist?.displayCredit ?? String(localized: "Unknown"))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if item.state == .downloading || item.state == .paused {
@@ -470,27 +525,88 @@ struct DownloadManagerView: View {
 
     // MARK: - Layout
 
+    /// What's on its way: each Get It with its step, then the songs downloading.
+    /// The 2.0 list head: the page's name, then its two halves as chips, as the other
+    /// lists show their sorts. The segmented control in the bar sat under the island.
+    private var pageHead: some View {
+        ListPageHeader(Text("Downloads")) {
+        } chips: {
+            ListChip(label: Text("Activity"), selected: tab == .activity) { withAnimation(.snappy) { tab = .activity } }
+            ListChip(label: Text("Downloaded"), selected: tab == .downloaded) { withAnimation(.snappy) { tab = .downloaded } }
+        }
+        .listHeaderRow()
+    }
+
+    private var activityLayout: some View {
+        List {
+            pageHead
+            #if !APPSTORE_BUILD
+            if !fetches.isEmpty {
+                Section {
+                    HStack {
+                        sectionTitle("Get It")
+                        if fetches.contains(where: { !$0.isActive }) {
+                            Button("Clear Finished") {
+                                for fetch in fetches where !fetch.isActive { fetcher.forget(fetch.id) }
+                            }
+                            .font(.subheadline).buttonStyle(.borderless)
+                        }
+                    }
+                    .scrollEnter().plainRow(Self.headInsets)
+                    ForEach(fetches) { fetch in
+                        Group {
+                            // In the library: a tap shows where.
+                            if let album = fetch.landed {
+                                auraNavigationLink { AlbumDetailView(albumId: album) } label: {
+                                    FetchListRow(fetch: fetch, tint: accentColor)
+                                }
+                            } else {
+                                FetchListRow(fetch: fetch, tint: accentColor)
+                            }
+                        }
+                            .listRowInsets(rowInsets)
+                            .listRowBackground(Color.clear)
+                            .swipeActions {
+                                Button(fetch.isActive ? "Hide" : "Dismiss", role: fetch.isActive ? nil : .destructive) {
+                                    fetch.isActive ? fetcher.hide(fetch.id) : fetcher.forget(fetch.id)
+                                }
+                            }
+                    }
+                }
+            }
+            #endif
+            if !pendingItems.isEmpty {
+                inProgressCard.plainRow(EdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16))
+            }
+            ListEndSpacer()
+        }
+        .listChrome()
+        #if !APPSTORE_BUILD
+        .animation(.smooth(duration: 0.3), value: fetches.map(\.id))
+        #endif
+    }
+
     private var storageLayout: some View {
         List {
+            pageHead
             if searchText.isEmpty {
-                storageHeader.plainRow(EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 20))
-                if !pendingItems.isEmpty {
-                    inProgressCard.plainRow(EdgeInsets(top: 0, leading: 16, bottom: 24, trailing: 16))
-                }
+                storageHeader.plainRow(EdgeInsets(top: 8, leading: 16, bottom: 20, trailing: 16))
                 let albums = albumGroups(includingQueue: false)
                 if !albums.isEmpty {
                     Section {
-                        albumShelf(albums).plainRow(EdgeInsets(top: 4, leading: 0, bottom: 20, trailing: 0))
-                    } header: { sectionTitle("Recently Downloaded") }
+                        sectionTitle("Recently Downloaded").scrollEnter().plainRow(Self.headInsets)
+                        albumShelf(albums).scrollEnter().plainRow(EdgeInsets(top: 4, leading: 0, bottom: 20, trailing: 0))
+                    }
                 }
             }
             if !filteredDownloads.isEmpty {
                 Section {
-                    songRows(filteredDownloads, cover: 44)
-                } header: {
                     sectionTitle("Downloaded Songs", trailing: searchText.isEmpty ? nil : "\(filteredDownloads.count)")
+                        .scrollEnter().plainRow(Self.headInsets)
+                    songRows(filteredDownloads, cover: 44)
                 }
             }
+            ListEndSpacer()
         }
         .listChrome()
     }
@@ -550,9 +666,9 @@ struct DownloadManagerView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             CoverArtImage(coverArt: group.coverArt, size: 136, cornerRadius: 12,
                                           placeholderName: group.title)
-                            Text(group.title).font(.footnote.weight(.semibold)).lineLimit(1)
-                            Text("\(group.artist ?? String(localized: "Unknown")) · \(DownloadManager.formatBytes(group.size))")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                            MarqueeText(text: group.title, font: .footnote.weight(.semibold), alignment: .leading)
+                            MarqueeText(text: "\(group.artist?.displayCredit ?? String(localized: "Unknown")) · \(DownloadManager.formatBytes(group.size))",
+                                        font: .caption.monospacedDigit(), color: .secondary, alignment: .leading)
                         }
                         .frame(width: 136, alignment: .leading)
                     }
@@ -560,14 +676,14 @@ struct DownloadManagerView: View {
                     .contextMenu { albumMenu(group) }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
     }
 
     private func songRows(_ songs: [DownloadedSong], cover: CGFloat) -> some View {
         let queue = songs.map(\.song)
-        return ForEach(songs) { downloadedSongRow($0, cover: cover, queue: queue).listRowBackground(Color.clear) }
+        return ForEach(songs) { downloadedSongRow($0, cover: cover, queue: queue).scrollEnter().listRowInsets(rowInsets).listRowBackground(Color.clear) }
             .onDelete { offsets in offsets.map { songs[$0].id }.forEach { dm.deleteSong($0) } }
     }
 
@@ -580,6 +696,14 @@ struct DownloadManagerView: View {
             }
         }
         .textCase(nil)
+    }
+
+    /// The page's 16 points, said out loud: a List's own margin is 20 on the larger screens.
+    /// A heading is a row, not a `header`: those stay pinned, over the covers scrolling by.
+    private static let headInsets = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+    private var rowInsets: EdgeInsets {
+        let vertical = AppSettings.shared.listDensity.verticalPadding
+        return EdgeInsets(top: vertical, leading: 16, bottom: vertical, trailing: 16)
     }
 }
 
@@ -608,9 +732,35 @@ private extension View {
     }
 
     func listChrome() -> some View {
-        endsAboveBottomChrome()
+        followsFetchCard()
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
+    }
+}
+
+// MARK: - Import from Files (issue 67)
+
+extension View {
+    /// The Files picker for songs, shared by Downloads and the offline Home: the picked files
+    /// join the downloads, with the copying and its result told in toasts.
+    func musicFileImporter(isPresented: Binding<Bool>) -> some View {
+        // Folders too: every audio file inside comes in, at any depth.
+        fileImporter(isPresented: isPresented, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            Task { @MainActor in
+                // The progress card above the mini player tells the copying; the toast, the result.
+                let (imported, failed) = await DownloadManager.shared.importFiles(urls)
+                var text = String(localized: "Imported: \(imported)")
+                if failed > 0 { text += ", " + String(localized: "Not imported: \(failed)") }
+                ToastManager.shared.show(text, icon: imported > 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+            }
+        }
+    }
+}
+
+private struct NoBottomEdgeBlur: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) { content.scrollEdgeEffectHidden(true, for: .bottom) } else { content }
     }
 }

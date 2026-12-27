@@ -16,7 +16,7 @@ struct TVNowPlayingView: View {
     private static let idleDelay: TimeInterval = 5
     private static let queueWidth: CGFloat = 760
 
-    private enum Control: Hashable { case like, shuffle, previous, playPause, next, repeatMode, lyrics, queue
+    private enum Control: Hashable { case like, progress, shuffle, previous, playPause, next, repeatMode, lyrics, queue
         /// The whole screen, focused while the controls are away so a press brings them back.
         case surface }
 
@@ -47,12 +47,18 @@ struct TVNowPlayingView: View {
                     .focusSection()
                     .onExitCommand { showQueue = false }
             }
+
+            if idle {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .focusable()
+                    .focused($focus, equals: .surface)
+                    .focusEffectDisabled()
+                    .onTapGesture { poke() }
+                    .onMoveCommand { _ in poke() }
+            }
         }
-        .focusable(idle)
-        .focused($focus, equals: .surface)
-        .focusEffectDisabled()
-        .onTapGesture { poke() }
-        .onMoveCommand { _ in poke() }
         .onPlayPauseCommand { poke(); player.togglePlayPause() }
         .onAppear {
             if !inTab { focus = .playPause }
@@ -61,12 +67,13 @@ struct TVNowPlayingView: View {
             if CommandLine.arguments.contains("-tvQueue") { showQueue = true }
             #endif
         }
-        .onChange(of: focus) { _, new in if new != .surface { poke() } }
+        .onChange(of: focus) { _, new in if let new, new != .surface { poke() } }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 if !idle, !showQueue, Date().timeIntervalSince(lastInput) > Self.idleDelay {
                     idle = true
+                    try? await Task.sleep(for: .milliseconds(50))
                     focus = .surface
                 }
             }
@@ -80,11 +87,17 @@ struct TVNowPlayingView: View {
     private var lyricsAvailable: Bool { !player.lyrics.isEmpty && !player.lyricsAreInstrumental }
     private var hasLyrics: Bool { showLyrics && lyricsAvailable }
 
+    private func skip(_ seconds: TimeInterval) {
+        poke()
+        guard player.duration > 0 else { return }
+        player.seek(to: min(max(0, player.currentTime + seconds), max(0, player.duration - 1)))
+    }
+
     private func poke() {
         lastInput = Date()
         guard idle else { return }
         idle = false
-        focus = .playPause
+        Task { @MainActor in focus = .playPause }
     }
 
     private var controls: some View {
@@ -96,14 +109,27 @@ struct TVNowPlayingView: View {
                 .transition(.opacity)
 
             VStack(spacing: 6) {
-                Text(player.currentSong?.title ?? "").font(.system(size: 40, weight: .bold))
-                Text(player.currentSong?.artist ?? "").font(.system(size: 30)).foregroundStyle(.white.opacity(0.7))
+                Text(player.currentSong?.displayTitle ?? "").font(.system(size: 40, weight: .bold))
+                Text(player.currentSong?.displayArtist?.displayCredit ?? "").font(.system(size: 30)).foregroundStyle(.white.opacity(0.7))
             }
             .lineLimit(1)
             .frame(width: 560)
 
             if !idle {
-                TVProgress(time: player.currentTime, duration: player.duration).frame(width: 560)
+                // Up from the buttons: left and right then move ten seconds in the song.
+                TVProgress(time: player.currentTime, duration: player.duration, focused: focus == .progress)
+                    .frame(width: 560)
+                    .focusable(player.duration > 0)
+                    .focused($focus, equals: .progress)
+                    .focusEffectDisabled()
+                    .onMoveCommand { direction in
+                        switch direction {
+                        case .left: skip(-10)
+                        case .right: skip(10)
+                        case .down: focus = .playPause
+                        default: break
+                        }
+                    }
                     .transition(.opacity)
 
                 // Three either side of play/pause, so it stands at the centre. The heart is a
@@ -123,6 +149,8 @@ struct TVNowPlayingView: View {
                     transport(player.repeatMode.systemImage, .repeatMode, on: player.repeatMode != .off) { player.cycleRepeat() }
                     transport("list.bullet", .queue) { showQueue = true }
                 }
+                .environment(\.layoutDirection, .leftToRight)
+                .frame(width: 560)
                 .transition(.opacity)
             }
         }
@@ -169,7 +197,7 @@ private struct TVUpNextView: View {
                     LazyVStack(spacing: 8) {
                         ForEach(upcoming, id: \.index) { item in
                             TVSongRow(song: item.song, showsArtwork: true) {
-                                player.playSong(item.song, fromQueue: player.queue, startIndex: item.index, source: .queue)
+                                player.playFromQueue(at: item.index)
                                 close()
                             }
                             .focused($focused, equals: item.index)
@@ -213,6 +241,7 @@ private struct TVQuietButtonStyle: ButtonStyle {
 struct TVProgress: View {
     let time: TimeInterval
     let duration: TimeInterval
+    var focused = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -224,14 +253,17 @@ struct TVProgress: View {
                 }
             }
             .frame(height: 8)
+            .scaleEffect(y: focused ? 2 : 1)
             HStack {
                 Text(Self.format(time))
                 Spacer()
                 Text("-" + Self.format(max(0, duration - time)))
             }
             .font(.system(size: 22, weight: .medium).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.6))
+            .foregroundStyle(.white.opacity(focused ? 1 : 0.6))
         }
+        .animation(.easeOut(duration: 0.2), value: focused)
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private var fraction: CGFloat {
@@ -306,7 +338,8 @@ struct TVLyricsView: View {
 
     private func lineView(_ line: LyricsLine, index: Int) -> some View {
         let focus = currentIndex ?? 0
-        let distance = abs(index - focus)
+        // Before the first word is sung, the first line waits as a neighbour does.
+        let distance = abs(index - focus) + (synced && currentIndex == nil ? 1 : 0)
         return Text(line.text)
             .font(.system(size: 64, weight: .bold))
             // The line sung large and white, two either side of it, the rest gone.

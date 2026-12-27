@@ -8,7 +8,6 @@ import SwiftUI
 /// colour that stays put.
 struct Backdrop: View {
     @Environment(WatchModel.self) private var model
-    @Environment(\.isLuminanceReduced) private var isDimmed
 
     var body: some View {
         ZStack {
@@ -21,8 +20,7 @@ struct Backdrop: View {
                     .transition(.opacity)
             }
         }
-        // Always On: the colour stays, much quieter, as the system asks of large fields.
-        .opacity(isDimmed ? 0.4 : 1)
+        // Always On: the system dims the whole screen by itself. Dimmed here too, it was black.
         .animation(.easeInOut(duration: 0.6), value: model.state?.artworkId)
         .animation(.easeInOut(duration: 0.6), value: model.artwork == nil)
         .ignoresSafeArea()

@@ -49,8 +49,10 @@ extension WatchModel {
         Set(offline.flatMap { [$0.item.coverArt] + $0.songs.map(\.coverArt) }.compactMap { $0 })
     }
 
+    /// By kind and id alone: the subtitle ("24 songs") changes as the playlist does, and a
+    /// playlist kept again was kept twice.
     func collection(_ item: WatchItem) -> WatchOffline.Collection? {
-        offline.first { $0.item == item }
+        offline.first { $0.item.kind == item.kind && $0.item.id == item.id }
     }
 
     /// How many of a kept collection's songs have arrived.
@@ -58,21 +60,52 @@ extension WatchModel {
         collection.songs.filter { offlineFiles[$0.id] != nil }.count
     }
 
+    /// The room these songs take on the watch, or every song kept when nil.
+    func size(of songs: [WatchItem]?) -> String {
+        let names = songs.map { songs in Set(songs.map(\.id)).compactMap { offlineFiles[$0] } }
+            ?? Array(offlineFiles.values)
+        let bytes = names.reduce(0) { total, name in
+            let url = Self.offlineFolder.appendingPathComponent(name)
+            return total + ((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+        return Int64(bytes).formatted(.byteCount(style: .file))
+    }
+
     func isOnWatch(_ song: WatchItem) -> Bool { offlineFiles[song.id] != nil }
 
     /// Keeps a collection as listed, and asks the phone for its songs.
     func keep(_ item: WatchItem, songs: [WatchItem]) {
         let songs = Array(songs.prefix(WatchOffline.songLimit))
-        offline.removeAll { $0.item == item }
-        offline.insert(WatchOffline.Collection(item: item, songs: songs), at: 0)
+        let kept = WatchOffline.Collection(item: item, songs: songs)
+        if let at = offline.firstIndex(where: { $0.item.kind == item.kind && $0.item.id == item.id }) {
+            offline[at] = kept
+        } else {
+            offline.insert(kept, at: 0)
+        }
         saveCovers(for: [item] + songs)
-        saveOffline()
-        sendToPhone(.sendToWatch(item))
+        prune()
+        sendToPhone(.sendToWatch(item, has: songs.map(\.id).filter { offlineFiles[$0] != nil }))
+    }
+
+    /// Each kept collection as the phone lists it now: songs added on the server come, songs
+    /// taken off go. Asked when the library first reaches the phone.
+    func refreshKept() async {
+        for kept in offline where kept.item.kind != .song {
+            guard let listing: WatchListing = await ask(.open(kept.item)), !listing.songs.isEmpty else { continue }
+            let fresh = Array(listing.songs.prefix(WatchOffline.songLimit))
+            let missing = fresh.contains { offlineFiles[$0.id] == nil }
+            if fresh.map(\.id) != kept.songs.map(\.id) || missing { keep(kept.item, songs: fresh) }
+        }
     }
 
     /// Forgets a collection, and deletes the songs no other kept collection holds.
     func remove(_ item: WatchItem) {
-        offline.removeAll { $0.item == item }
+        offline.removeAll { $0.item.kind == item.kind && $0.item.id == item.id }
+        prune()
+    }
+
+    /// Deletes the songs and covers no kept collection holds any more.
+    private func prune() {
         let kept = Set(offline.flatMap { $0.songs.map(\.id) })
         for (id, name) in offlineFiles where !kept.contains(id) {
             try? FileManager.default.removeItem(at: Self.offlineFolder.appendingPathComponent(name))
@@ -153,6 +186,7 @@ extension WatchModel {
             if !isLocal, state?.isPlaying == true { sendToPhone(.playPause) }
             if localPlayer == nil { startLocalPlayer() }
             localQueue = queue
+            localSource = collection.item
             playLocal(at: start)
         }
     }
@@ -192,6 +226,7 @@ extension WatchModel {
     /// Back to the phone's player: something was started from the phone's library.
     func stopLocal() {
         guard let player = localPlayer else { return }
+        notePlayed()
         player.pause()
         localObservers.forEach(NotificationCenter.default.removeObserver)
         localObservers = []
@@ -212,6 +247,8 @@ extension WatchModel {
     private func playLocal(at index: Int) {
         guard let player = localPlayer, localQueue.indices.contains(index),
               let name = offlineFiles[localQueue[index].id] else { return }
+        notePlayed()
+        localStarted = Date()
         let direction = index < localIndex ? -1 : 1
         localIndex = index
         let asset = AVURLAsset(url: Self.offlineFolder.appendingPathComponent(name))
@@ -233,6 +270,7 @@ extension WatchModel {
         if localQueue.indices.contains(next) {
             playLocal(at: next)
         } else {
+            notePlayed()
             localPlayer?.pause()
             localPlayer?.seek(to: .zero)
             publishLocal()
@@ -260,16 +298,31 @@ extension WatchModel {
         case .play(let upcoming):
             playLocal(at: upcoming.slot)
             return true
-        case .favorite, .playSomething:
+        case .favorite, .playSomething, .shuffle, .nextRepeat, .sleep:
             return true
-        case .sendToWatch:
+        case .sendToWatch, .playNext, .addToQueue, .addToPlaylist:
             return false
-        case .playItem:
+        case .playItem, .resume, .playOn:
             stopLocal()
             return false
         }
         publishLocal()
         return true
+    }
+
+    /// The song being left counts as played past half of it, or four minutes, as the phone
+    /// scrobbles; it goes to the phone, queued until they're next in range.
+    private func notePlayed() {
+        guard let started = localStarted, let player = localPlayer,
+              localQueue.indices.contains(localIndex) else { return }
+        localStarted = nil
+        let heard = player.currentTime().seconds
+        let ended = player.currentItem.map { $0.currentTime() >= $0.duration } ?? false
+        let enough = ended || (heard.isFinite && localDuration > 30 && heard >= min(localDuration / 2, 240))
+        guard enough else { return }
+        let play = WatchOffline.Play(songId: localQueue[localIndex].id, at: started)
+        guard let data = try? JSONEncoder().encode([play]) else { return }
+        WCSession.default.transferUserInfo([WatchLinkKey.plays: data])
     }
 
     /// The watch's player, shown the way the phone's is.
@@ -282,6 +335,13 @@ extension WatchModel {
         next.title = song.title
         next.artist = song.subtitle
         next.artworkId = song.coverArt
+        next.albumId = song.albumId
+        next.albumTitle = song.albumTitle
+        next.artistId = song.artistId
+        if let source = localSource, source.kind != .song {
+            next.sourceName = source.title
+            next.source = source
+        }
         next.isPlaying = player.rate != 0
         next.position = position.isFinite ? position : 0
         next.duration = localDuration
@@ -289,8 +349,9 @@ extension WatchModel {
             .init(songId: localQueue[$0].id, title: localQueue[$0].title, artist: localQueue[$0].subtitle,
                   slot: $0, isQueued: false)
         }
-        state = next
+        // The cover first: the watch face takes the one that's there when its song changes.
         artwork = song.coverArt.flatMap { covers[$0] }
+        state = next
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: song.title,
             MPMediaItemPropertyArtist: song.subtitle,

@@ -48,6 +48,9 @@ struct AuraMacApp: App {
                     player.resumeQueueFromServer()
                     LibraryIndex.shared.refreshIfNeeded()
                     RemoteLink.shared.start()
+                    // As Home does on the phone: the radar was only asked when its page opened,
+                    // so a Mac left a month showed the old one while the new one was fetched.
+                    await RadarService.shared.refreshIfNeeded()
                 }
                 // Leaving the Mac hands the queue to the server, for the phone to pick up.
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in

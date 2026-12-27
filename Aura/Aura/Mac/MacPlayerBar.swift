@@ -107,7 +107,7 @@ struct MacPlayerBar: View {
                 // Both lead somewhere, as they do on the phone. The bar sits outside the
                 // navigation stack, so they set the player's pending id and let
                 // MacPendingNavigation resolve and push it.
-                linkedText(song?.title ?? String(localized: "Nothing playing"),
+                linkedText(song?.displayTitle ?? String(localized: "Nothing playing"),
                            size: 13, weight: .semibold, colour: .primary) {
                     guard let albumId = song?.albumId else { return }
                     player.pendingAlbumId = albumId
@@ -187,6 +187,7 @@ struct MacPlayerBar: View {
 
             scrubber
         }
+        .environment(\.layoutDirection, .leftToRight)   // a player runs left to right in every language
         // Capped so the scrubber doesn't stretch across an ultrawide, then handed the rest
         // of the slack so the transport stays centred in the window rather than in whatever
         // the flanks happen to leave.
@@ -414,7 +415,15 @@ enum MacCurrentSongMenu {
         if let albumId = song.albumId {
             menu.add(String(localized: "Go to Album")) { player.pendingAlbumId = albumId }
         }
-        if let artistId = song.artistId {
+        let credited = ArtistRef.openable(song.artists)
+        if credited.count > 1 {
+            // Each credited artist: the song's artistId is only one of them.
+            let artists = NSMenu()
+            for artist in credited {
+                artists.add(artist.name) { player.pendingArtistId = artist.id }
+            }
+            menu.addSubmenu(String(localized: "Go to Artist"), artists)
+        } else if let artistId = song.artistId {
             menu.add(String(localized: "Go to Artist")) { player.pendingArtistId = artistId }
         }
         menu.add(String(localized: "Start Radio")) { MainActor.assumeIsolated { MacRadioStarter.shared.start(song) } }

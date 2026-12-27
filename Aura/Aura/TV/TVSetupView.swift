@@ -102,6 +102,7 @@ struct TVSetupView: View {
 struct TVSettingsView: View {
     @State private var manager = ServerManager.shared
     @State private var adding = false
+    @AppStorage(AudioPlayer.autoplayKey) private var autoplay = true
     @AppStorage(TVHomeView.mixesPlacementKey) private var mixesPlacement = TVHomeView.MixesPlacement.first.rawValue
 
     var body: some View {
@@ -132,6 +133,12 @@ struct TVSettingsView: View {
                     Text("Last").tag(TVHomeView.MixesPlacement.last.rawValue)
                     Text("Off").tag(TVHomeView.MixesPlacement.off.rawValue)
                 }
+            }
+            Section {
+                Toggle("Autoplay", isOn: $autoplay)
+                    .onChange(of: autoplay) { AudioPlayer.shared.applyAutoplaySetting() }
+            } footer: {
+                Text("Autoplay goes on with similar songs once an album or a playlist ends.")
             }
             Section {
                 LabeledContent("Version", value: Bundle.main.shortVersion)

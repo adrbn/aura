@@ -43,11 +43,13 @@ struct MusicLiveActivity: Widget {
                         }
                         .buttonStyle(.plain)
                     }
+                    .environment(\.layoutDirection, .leftToRight)
                     .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     ProgressView(value: progressValue(context.state), total: 1.0)
                         .tint(NowPlayingSnapshot.accent)
+                        .environment(\.layoutDirection, .leftToRight)
                         .padding(.horizontal, 8)
                         .padding(.bottom, 4)
                 }
@@ -82,6 +84,7 @@ struct MusicLiveActivity: Widget {
                     .lineLimit(1)
                 ProgressView(value: progressValue(context.state), total: 1.0)
                     .tint(NowPlayingSnapshot.accent)
+                    .environment(\.layoutDirection, .leftToRight)
             }
 
             Spacer()
@@ -103,6 +106,7 @@ struct MusicLiveActivity: Widget {
                 }
                 .buttonStyle(.plain)
             }
+            .environment(\.layoutDirection, .leftToRight)
         }
         .padding(16)
         .background(.ultraThinMaterial)

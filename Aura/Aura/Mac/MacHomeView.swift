@@ -155,9 +155,9 @@ struct MacHomeView: View {
             CoverArtImage(coverArt: album.coverArt, size: 58, cornerRadius: 0,
                           placeholderName: album.name)
             VStack(alignment: .leading, spacing: 2) {
-                Text(album.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                Text(album.artist ?? "").font(.system(size: 11))
-                    .foregroundStyle(.secondary).lineLimit(1)
+                MarqueeText(text: album.name, font: .system(size: 12, weight: .semibold), alignment: .leading)
+                MarqueeText(text: album.artist?.displayCredit ?? "", font: .system(size: 11),
+                            color: .secondary, alignment: .leading)
             }
             .padding(.horizontal, 12)
             Spacer(minLength: 0)
@@ -215,7 +215,7 @@ struct MacHomeView: View {
                 MacPlayableCard(
                     coverArt: album.coverArt,
                     title: album.name,
-                    subtitle: album.artist,
+                    subtitle: album.artist?.displayCredit,
                     placeholderName: album.name,
                     play: { Task { await playAlbum(album) } }
                 )
@@ -231,9 +231,7 @@ struct MacHomeView: View {
         if settings.showUpNext {
             MacShelf(title: "Up Next", items: Array(player.upNextSongs.prefix(15))) { song in
                 Button {
-                    if let index = player.queue.firstIndex(where: { $0.id == song.id }) {
-                        player.playSong(song, fromQueue: player.queue, startIndex: index, source: .queue)
-                    }
+                    player.playUpNext(song)
                 } label: { songCard(song) }
                 .buttonStyle(MacPressStyle())
                 .contextMenu { MacSongCardMenuItems(song: song) }
@@ -252,7 +250,7 @@ struct MacHomeView: View {
     }
 
     private func songCard(_ song: Song) -> some View {
-        MacPlayableCard(coverArt: song.coverArt, title: song.title, subtitle: song.artist,
+        MacPlayableCard(coverArt: song.coverArt, title: song.displayTitle, subtitle: song.displayArtist?.displayCredit,
                         placeholderName: song.album ?? song.title)
     }
 

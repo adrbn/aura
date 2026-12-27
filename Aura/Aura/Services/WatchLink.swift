@@ -14,8 +14,10 @@ import WatchConnectivity
 final class WatchLink: NSObject {
     static let shared = WatchLink()
 
-    /// How far the watch's count may stray from the player before it's corrected.
-    private static let drift: TimeInterval = 1.5
+    /// How far the watch's count may stray from the player before it's corrected. A song takes
+    /// a moment to be heard after Play, and words that much early show; a player on another
+    /// device reports its place too loosely to be held to that.
+    private var drift: TimeInterval { player.remote == nil ? 0.1 : 0.25 }
     private static let upNextCount = 20
     /// Pixels a side: the cover fills the watch's display, and a message must stay well under
     /// WatchConnectivity's 64 KB with the lyrics and the queue beside it.
@@ -28,6 +30,16 @@ final class WatchLink: NSObject {
     private var artworkId: String?
     private var artwork: Data?
     private var tone: Data?
+    /// What the watch face was last sent. Touched on `road` only.
+    private nonisolated(unsafe) var faceSent: (songId: String, isPlaying: Bool)?
+    /// Where everything sent to the watch leaves from. The system holds whoever sends for as long
+    /// as its own link is busy: thirty seconds of that on the main thread and iOS closed Aura.
+    private nonisolated static let road = DispatchQueue(label: "aura.watch-link")
+    /// The latest state, while the one before is still leaving.
+    private var waiting: [String: Any]?
+    private var isSending = false
+    /// Kept for songs: past it, a pause no longer reaches a sleeping watch.
+    private nonisolated static let faceReserve = 20
 
     func start() {
         guard WCSession.isSupported() else { return }
@@ -51,8 +63,11 @@ final class WatchLink: NSObject {
         guard isObserving else { return }
         withObservationTracking {
             _ = (player.currentSong, player.isPlaying, player.currentTime, player.duration,
-                 player.isTogglingFavorite, player.lyrics.count, player.queue.count,
-                 player.queueIndex, player.userQueue.count)
+                 player.lyrics.count, player.queue.count,
+                 player.queueIndex, player.userQueue.count,
+                 player.playbackSource, player.playbackSpeed,
+                 player.isShuffled, player.repeatMode,
+                 player.sleepTimerActive, player.sleepTimerEndOfSong)
         } onChange: { [weak self] in
             // Called before the change lands: read it on the next turn of the main loop.
             Task { @MainActor in
@@ -75,7 +90,7 @@ final class WatchLink: NSObject {
         guard hasWatchApp else { return }
         let state = snapshot()
         if let lastSent, lastSent.matches(state),
-           abs(lastSent.elapsed(at: Date()) - state.position) < Self.drift { return }
+           abs(lastSent.elapsed(at: Date()) - state.position) < drift { return }
         lastSent = state
         if state.artworkId != artworkId {
             artworkId = state.artworkId
@@ -88,7 +103,12 @@ final class WatchLink: NSObject {
 
     private func snapshot() -> WatchNowPlaying {
         guard let song = player.currentSong else { return WatchNowPlaying(accent: accent) }
-        let offset = AppSettings.shared.lyricsOffset
+        let offset = player.lyricsOffset
+        let source = player.playbackSource.displayName
+        let item = LibraryCatalog.item(player.playbackSource, playing: song)
+        if let item, item.kind != .song {
+            LibraryCatalog.note(WatchResume(item: item, songId: song.id, songTitle: song.title))
+        }
         let queued = player.userQueue.enumerated().map { slot, song in
             upcoming(song, slot: slot, isQueued: true)
         }
@@ -98,32 +118,44 @@ final class WatchLink: NSObject {
         return WatchNowPlaying(
             songId: song.id,
             title: song.title,
-            artist: song.artist ?? String(localized: "Unknown Artist"),
+            artist: song.artist?.displayCredit ?? String(localized: "Unknown Artist"),
             albumId: song.albumId,
             albumTitle: song.album,
             artistId: song.artistId,
+            sourceName: source.isEmpty ? nil : source,
+            source: item,
             artworkId: song.coverArt,
             isPlaying: player.isPlaying,
-            position: player.currentTime,
+            // Asked of the player itself: the reported time is up to a tenth of a second old.
+            position: player.liveTime,
             positionDate: Date(),
+            rate: Double(player.playbackSpeed),
             duration: player.duration,
             isFavorite: song.isStarred,
-            isSavingFavorite: player.isTogglingFavorite,
             canFavorite: !song.isPreview,
-            lyrics: player.lyrics.map { .init(time: $0.time.map { $0 - offset }, text: $0.text) },
+            lyrics: player.lyrics.map { .init($0, offset: offset) },
             upNext: Array((queued + rest).prefix(Self.upNextCount)),
             accent: accent,
-            karaoke: AppSettings.shared.betaKaraokeLyrics)
+            karaoke: AppSettings.shared.betaKaraokeLyrics,
+            blursLines: UserDefaults.standard.object(forKey: "lyricsBlurNeighbours") as? Bool ?? true,
+            shuffled: player.isShuffled,
+            repeats: player.repeatMode.rawValue,
+            sleepEnds: player.sleepTimerActive && !player.sleepTimerEndOfSong
+                ? Date().addingTimeInterval(player.sleepTimerRemaining) : nil,
+            sleepAtSongEnd: player.sleepTimerEndOfSong)
     }
 
     private func upcoming(_ song: Song, slot: Int, isQueued: Bool) -> WatchNowPlaying.Upcoming {
-        .init(songId: song.id, title: song.title, artist: song.artist ?? String(localized: "Unknown Artist"),
-              slot: slot, isQueued: isQueued)
+        .init(songId: song.id, title: song.title, artist: song.artist?.displayCredit ?? String(localized: "Unknown Artist"),
+              slot: slot, isQueued: isQueued, albumId: song.albumId, artistId: song.artistId)
     }
 
     private var accent: [Double] {
         var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 1
-        UIColor(AppSettings.shared.activeTheme.accentColor).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        // The watch is always dark: Mono is its white there, not the phone's light-mode black.
+        UIColor(AppSettings.shared.activeTheme.accentColor)
+            .resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+            .getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return [red, green, blue].map(Double.init)
     }
 
@@ -138,16 +170,55 @@ final class WatchLink: NSObject {
     private func send(_ state: WatchNowPlaying) {
         let message = payload(state)
         guard !message.isEmpty else { return }
-        let session = WCSession.default
-        // The context waits for the watch app to open; a message reaches it at once if it's up.
-        do { try session.updateApplicationContext(message) } catch {
-            AppLogger.shared.log("⌚️ Watch context not sent: \(error.localizedDescription)")
-        }
-        if session.isReachable {
-            session.sendMessage(message, replyHandler: nil) { error in
-                AppLogger.shared.log("⌚️ Watch message not sent: \(error.localizedDescription)")
+        waiting = message
+        sendWaiting()
+        // Without its cover yet, the song waits for it: `loadArtwork` sends it again.
+        if artwork != nil || state.artworkId == nil { sendToFace(state) }
+    }
+
+    private func sendWaiting() {
+        guard !isSending, let message = waiting else { return }
+        waiting = nil
+        isSending = true
+        Self.road.async {
+            let session = WCSession.default
+            // The context waits for the watch app to open; a message reaches it at once if it's up.
+            do { try session.updateApplicationContext(message) } catch {
+                AppLogger.shared.log("⌚️ Watch context not sent: \(error.localizedDescription)")
+            }
+            if session.isReachable {
+                session.sendMessage(message, replyHandler: nil) { error in
+                    AppLogger.shared.log("⌚️ Watch message not sent: \(error.localizedDescription)")
+                }
+            }
+            Task { @MainActor in
+                self.isSending = false
+                self.sendWaiting()
             }
         }
+    }
+
+    /// The song on the watch face, by the one road that wakes a sleeping watch app. It's open
+    /// fifty times a day and only while Aura is on the face: once a song, and for a pause.
+    private func sendToFace(_ state: WatchNowPlaying) {
+        let artwork = artwork
+        Self.road.async { self.sendToFace(state, artwork: artwork) }
+    }
+
+    private nonisolated func sendToFace(_ state: WatchNowPlaying, artwork: Data?) {
+        let session = WCSession.default
+        guard let songId = state.songId, session.isComplicationEnabled else { return }
+        let isNew = songId != faceSent?.songId
+        guard isNew ? state.isPlaying : state.isPlaying != faceSent?.isPlaying,
+              session.remainingComplicationUserInfoTransfers > (isNew ? 0 : Self.faceReserve) else { return }
+        var state = state
+        state.lyrics = []
+        state.upNext = []
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        var info: [String: Any] = [WatchLinkKey.state: data]
+        if let artwork { info[WatchLinkKey.artwork] = artwork }
+        faceSent = (songId, state.isPlaying)
+        session.transferCurrentComplicationUserInfo(info)
     }
 
     /// A small copy of the cover, fetched once per cover and sent with every snapshot after.
@@ -156,8 +227,11 @@ final class WatchLink: NSObject {
               let url = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: Int(Self.artworkSize))
         else { return }
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(for: ServerHeaders.request(url)),
-                  let image = UIImage(data: data) else { return }
+            guard let (data, _) = try? await ServerTrust.session.data(for: ServerHeaders.request(url)),
+                  let image = UIImage(data: data) else {
+                if artworkId == coverArt, let lastSent { sendToFace(lastSent) }
+                return
+            }
             let side = Self.artworkSize
             // At one pixel a point: the renderer would otherwise draw at the phone's scale, three
             // times the pixels the watch is sent for.
@@ -195,7 +269,17 @@ final class WatchLink: NSObject {
         case .play(let upcoming): play(upcoming)
         case .playItem(let item, let index, let shuffled):
             Task { await LibraryCatalog.play(item, index: index, shuffled: shuffled) }
-        case .sendToWatch(let item): Task { await sendToWatch(item) }
+        case .playNext(let item): Task { await LibraryCatalog.queue(item, next: true) }
+        case .addToQueue(let item): Task { await LibraryCatalog.queue(item, next: false) }
+        case .resume(let resume): Task { await LibraryCatalog.play(resume) }
+        case .shuffle: player.toggleShuffle()
+        case .nextRepeat: player.cycleRepeat()
+        case .sleep(.off): player.cancelSleepTimer()
+        case .sleep(.endOfSong): player.startSleepTimerEndOfSong()
+        case .sleep(.minutes(let minutes)): player.startSleepTimer(minutes: minutes)
+        case .playOn(let device): LibraryCatalog.play(on: device)
+        case .addToPlaylist(let item, let playlist): Task { await LibraryCatalog.add(item, to: playlist) }
+        case .sendToWatch(let item, let has): Task { await sendToWatch(item, has: Set(has)) }
         }
     }
 
@@ -206,17 +290,18 @@ final class WatchLink: NSObject {
         .appendingPathComponent("WatchTransfers", isDirectory: true)
     private static let lossy: Set<String> = ["mp3", "m4a", "aac"]
 
-    /// Sends the songs as files, one after another: a downloaded lossy file as it is, any
-    /// other converted to a 128 kbps MP3 — small enough for the watch's storage, and sent by
-    /// the phone because the watch can't reach a server behind a VPN.
-    private func sendToWatch(_ item: WatchItem) async {
+    /// Sends the songs the watch doesn't have yet as files, one after another: a downloaded
+    /// lossy file as it is when it's no bigger than the watch's quality asks, any other
+    /// converted at that quality — sent by the phone because the watch can't reach a server
+    /// behind a VPN.
+    private func sendToWatch(_ item: WatchItem, has: Set<String>) async {
         let songs = await LibraryCatalog.songs(of: item).filter { !$0.isPreview }.prefix(WatchOffline.songLimit)
         let session = WCSession.default
         let sending = Set(session.outstandingFileTransfers.compactMap {
             $0.file.metadata?[WatchOffline.songKey] as? String
         })
         AppLogger.shared.log("⌚️ Sending \(songs.count) songs of \(item.title) to the watch")
-        for song in songs where !sending.contains(song.id) {
+        for song in songs where !sending.contains(song.id) && !has.contains(song.id) {
             guard let file = await watchFile(for: song) else { continue }
             session.transferFile(file, metadata: [WatchOffline.songKey: song.id,
                                                   WatchOffline.extensionKey: file.pathExtension])
@@ -224,17 +309,20 @@ final class WatchLink: NSObject {
     }
 
     private func watchFile(for song: Song) async -> URL? {
+        let settings = AppSettings.shared
+        let bitRate = settings.watchQuality.bitRate ?? 320
+        let format = settings.transcodeFormat
         if let local = DownloadManager.shared.localURL(for: song.id),
-           Self.lossy.contains(local.pathExtension.lowercased()), (song.bitRate ?? 0) <= 320 {
+           Self.lossy.contains(local.pathExtension.lowercased()), (song.bitRate ?? 0) <= bitRate {
             return local
         }
         guard let server = ServerManager.shared.currentServer,
               let url = URL(string: "\(server.baseURL)/rest/stream?\(SubsonicClient.authQuery(for: server))"
-                            + "&id=\(song.id)&format=mp3&maxBitRate=128") else { return nil }
+                            + "&id=\(song.id)&format=\(format.rawValue)&maxBitRate=\(bitRate)") else { return nil }
         do {
-            let (temp, _) = try await URLSession.shared.download(for: ServerHeaders.request(url))
+            let (temp, _) = try await ServerTrust.session.download(for: ServerHeaders.request(url))
             try FileManager.default.createDirectory(at: Self.transfers, withIntermediateDirectories: true)
-            let file = Self.transfers.appendingPathComponent("\(UUID().uuidString).mp3")
+            let file = Self.transfers.appendingPathComponent("\(UUID().uuidString).\(format.fileExtension)")
             try FileManager.default.moveItem(at: temp, to: file)
             return file
         } catch {
@@ -273,6 +361,17 @@ extension WatchLink: WCSessionDelegate {
     /// Another watch was switched to: the session has to be started again for it.
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
+    }
+
+    /// Songs played on the watch away from the phone: scrobbled at the time they were heard.
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard let data = userInfo[WatchLinkKey.plays] as? Data,
+              let plays = try? JSONDecoder().decode([WatchOffline.Play].self, from: data) else { return }
+        Task { @MainActor in
+            guard AppSettings.shared.scrobbleEnabled else { return }
+            for play in plays { ScrobbleQueue.shared.enqueue(songId: play.songId, at: play.at) }
+            ScrobbleQueue.shared.flush()
+        }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {

@@ -1,4 +1,7 @@
 import AppIntents
+#if os(iOS)
+import Intents
+#endif
 import Foundation
 
 #if !WIDGET_EXTENSION
@@ -194,6 +197,101 @@ struct PlayAlbumIntent: AudioStartingIntent {
             } else {
                 AudioPlayer.shared.playSong(songs[0], fromQueue: songs, startIndex: 0, source: source)
             }
+        }
+        return .result()
+    }
+}
+
+// MARK: - Songs
+
+/// "Play Forever by Chris Brown on Aura" was taken for a film three times out of four, and
+/// Aura was never asked. As one of Aura's own phrases, Siri has it before it wonders.
+struct SongEntity: AppEntity {
+    let id: String
+    let title: String
+    let artist: String?
+
+    init(_ song: Song) {
+        id = song.id
+        title = song.title
+        artist = song.artist
+    }
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Song"
+    static var defaultQuery = SongEntityQuery()
+
+    var displayRepresentation: DisplayRepresentation {
+        guard let artist, !artist.isEmpty else { return DisplayRepresentation(title: "\(title)") }
+        var said: LocalizedStringResource = "\(title) by \(artist)"
+#if os(iOS)
+        // Said to Siri, so in Siri's language: an iPhone in English can have a French one.
+        let siri = INPreferences.siriLanguageCode()
+        if !siri.isEmpty { said.locale = Locale(identifier: siri) }
+#endif
+        return DisplayRepresentation(title: said)
+    }
+}
+
+struct SongEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [SongEntity] {
+        _ = await LibraryIndex.shared.loadedSongs()
+        let mine = await LibraryIndex.shared.songs(ids: identifiers)
+        var found: [SongEntity] = []
+        for id in identifiers {
+            if let song = mine[id] {
+                found.append(SongEntity(song))
+            } else if let server = ServerManager.shared.currentServer,
+                      let song = try? await SubsonicClient.shared.getSong(server: server, id: id) {
+                found.append(SongEntity(song))
+            }
+        }
+        return found
+    }
+
+    func entities(matching string: String) async throws -> [SongEntity] {
+        guard let server = ServerManager.shared.currentServer else { throw AuraIntentError.noServer }
+        guard let results = try? await SubsonicClient.shared.search3(
+            server: server, query: string, artistCount: 0, albumCount: 0, songCount: 12
+        ) else { throw AuraIntentError.unreachable }
+        return (results.song ?? []).map(SongEntity.init)
+    }
+
+    func suggestedEntities() async throws -> [SongEntity] {
+        let songs = await LibraryIndex.shared.loadedSongs()
+        return await Task.detached(priority: .utility) { Self.likeliest(songs) }.value.map(SongEntity.init)
+    }
+
+    /// The favourites, then what is played most, then what was just added. Siri keeps a
+    /// thousand phrases for an app, and the playlists and albums need theirs.
+    static func likeliest(_ songs: [Song]) -> [Song] {
+        let favourites = songs.filter { $0.starred != nil }.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
+        let played = songs.filter { ($0.playCount ?? 0) > 0 }.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
+        let added = songs.sorted { ($0.created ?? "") > ($1.created ?? "") }
+        var seen = Set<String>()
+        return (favourites.prefix(250) + played.prefix(150) + added.prefix(200))
+            .filter { seen.insert("\($0.title)|\($0.artist ?? "")".lowercased()).inserted }
+    }
+}
+
+struct PlaySongIntent: AudioStartingIntent {
+    static var title: LocalizedStringResource = "Play Song"
+    static var description = IntentDescription("Plays a song in Aura.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Song")
+    var song: SongEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Play \(\.$song)")
+    }
+
+    func perform() async throws -> some IntentResult {
+        guard let server = ServerManager.shared.currentServer else { throw AuraIntentError.noServer }
+        var found = await LibraryIndex.shared.songs(ids: [song.id])[song.id]
+        if found == nil { found = try? await SubsonicClient.shared.getSong(server: server, id: song.id) }
+        guard let found else { throw AuraIntentError.unreachable }
+        await MainActor.run {
+            AudioPlayer.shared.playSong(found, fromQueue: [found], startIndex: 0, source: .search(query: found.title))
         }
         return .result()
     }

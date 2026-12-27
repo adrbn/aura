@@ -24,7 +24,9 @@ struct WrappedSummaryCard: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.6), Color(white: 0.05)],
+            // A white or pale accent is taken down a few shades: the card's type is white.
+            let top = Color.isPale(UIColor(tint)) ? tint.mix(with: .black, by: 0.55) : tint
+            LinearGradient(colors: [top, tint.mix(with: .black, by: 0.6), Color(white: 0.05)],
                            startPoint: .top, endPoint: .bottom)
             if format == .story { photo(height: 300) }
             VStack(alignment: .leading, spacing: 0) {
@@ -50,7 +52,7 @@ struct WrappedSummaryCard: View {
             title(size: 92)
             HStack(alignment: .top, spacing: gap) {
                 column("Top Artists", stats.topArtists.prefix(5).map { ($0.name, String(localized: "\($0.plays) plays")) })
-                column("Top Songs", stats.topSongs.prefix(5).map { ($0.title, $0.artist) })
+                column("Top Songs", stats.topSongs.prefix(5).map { ($0.title, $0.artist.displayCredit) })
             }
             .padding(.top, gap)
             tiles.padding(.top, gap + 4)
@@ -60,20 +62,22 @@ struct WrappedSummaryCard: View {
 
     private var squareBody: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Sized so the lists keep a full gap above the tiles: the photo set the row's
+            // height, and at 84 the third entries ran into the tiles.
             HStack(alignment: .center, spacing: gap) {
-                title(size: 64)
+                title(size: 54)
                 Spacer(minLength: 0)
-                artistImage.frame(width: 84, height: 84).clipShape(Circle())
+                artistImage.frame(width: 68, height: 68).clipShape(Circle())
                     .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
             }
-            .padding(.top, gap)
+            .padding(.top, 10)
             HStack(alignment: .top, spacing: gap) {
                 column("Top Artists", stats.topArtists.prefix(3).map { ($0.name, String(localized: "\($0.plays) plays")) })
-                column("Top Songs", stats.topSongs.prefix(3).map { ($0.title, $0.artist) })
+                column("Top Songs", stats.topSongs.prefix(3).map { ($0.title, $0.artist.displayCredit) })
             }
             .padding(.top, 12)
-            Spacer(minLength: 0)
-            tiles
+            Spacer(minLength: gap)
+            tiles(value: 26)
         }
         .frame(maxHeight: .infinity)
     }
@@ -100,7 +104,7 @@ struct WrappedSummaryCard: View {
                             Text(verbatim: head.uppercased()).font(WrappedFont.title(d == 0 ? 48 : 40))
                                 .lineLimit(1).minimumScaleFactor(0.4)
                             if days[d].count > 1 {
-                                Text(verbatim: days[d].dropFirst().joined(separator: "  ·  ").uppercased())
+                                Text(verbatim: days[d].dropFirst().joined(separator: ", ").uppercased())
                                     .font(.system(size: 14, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                                     .foregroundStyle(.white.opacity(0.85))
                             }
@@ -109,8 +113,8 @@ struct WrappedSummaryCard: View {
                 }
             }
             .multilineTextAlignment(.center)
-            .padding(.top, gap * 2)
-            Spacer(minLength: 0)
+            // The same room above the first day as under the last.
+            .padding(.vertical, gap * 1.5)
             tiles
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -124,7 +128,7 @@ struct WrappedSummaryCard: View {
             Image("LaunchGlyph").resizable().scaledToFit().frame(width: 20, height: 20)
             Text(verbatim: "AURA").font(.system(size: 15, weight: .heavy)).kerning(2.5)
             Spacer()
-            Text(verbatim: "WRAPPED · \(stats.period.title)")
+            (Text(verbatim: "WRAPPED ") + Text(verbatim: stats.period.title).foregroundStyle(.white.opacity(0.6)))
                 .font(.system(size: 11, weight: .bold)).kerning(1)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(.white.opacity(0.16), in: Capsule())
@@ -145,6 +149,7 @@ struct WrappedSummaryCard: View {
     private func photo(height: CGFloat) -> some View {
         framedPhoto(CGSize(width: format.size.width, height: height))
             .frame(width: format.size.width, height: height, alignment: .topLeading)
+            .environment(\.layoutDirection, .leftToRight)
             .clipped()
             .mask(LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
@@ -186,20 +191,22 @@ struct WrappedSummaryCard: View {
         }
     }
 
-    private var tiles: some View {
+    private var tiles: some View { tiles(value: 30) }
+
+    private func tiles(value size: CGFloat) -> some View {
         HStack(spacing: 10) {
             // Minutes, never hours: it's the number people compare.
-            tile("Minutes", stats.totalMinutes.formatted())
-            tile("Artists", stats.uniqueArtists.formatted())
-            if let genre = stats.topGenres.first { tile("Top Genre", genre.name) }
+            tile("Minutes", stats.totalMinutes.formatted(), size)
+            tile("Artists", stats.uniqueArtists.formatted(), size)
+            if let genre = stats.topGenres.first { tile("Top Genre", genre.name, size) }
         }
     }
 
-    private func tile(_ title: LocalizedStringKey, _ value: String) -> some View {
+    private func tile(_ title: LocalizedStringKey, _ value: String, _ size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
                 .lineLimit(1).minimumScaleFactor(0.7)
-            Text(verbatim: value).font(WrappedFont.title(30)).textCase(.uppercase)
+            Text(verbatim: value).font(WrappedFont.title(size)).textCase(.uppercase)
                 .lineLimit(1).minimumScaleFactor(0.5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

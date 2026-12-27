@@ -14,8 +14,7 @@
 "Go back a track in ${applicationName}" = "Ga een nummer terug in ${applicationName}";
 "Shuffle ${applicationName}" = "Shuffle ${applicationName}";
 "Toggle shuffle in ${applicationName}" = "Zet shuffle om in ${applicationName}";
-"Repeat in ${applicationName}" = "Herhaal in ${applicationName}";
-"Change repeat in ${applicationName}" = "Wijzig herhalen in ${applicationName}";
+"Play ${song} in ${applicationName}" = "Speel ${song} in ${applicationName}";
 "Play ${playlist} in ${applicationName}" = "Speel ${playlist} in ${applicationName}";
 "Play the ${playlist} playlist in ${applicationName}" = "Speel de afspeellijst ${playlist} in ${applicationName}";
 "Play the album ${album} in ${applicationName}" = "Speel het album ${album} in ${applicationName}";

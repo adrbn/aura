@@ -97,6 +97,30 @@ struct LyricWordTimingTests {
         }
     }
 
+    @Test("a line is always held, from before the first to after the last")
+    func alwaysHoldsALine() {
+        #expect(LyricWordTiming.heldIndex(lines: songWithABreak, at: 0) == 0)
+        var held = 0
+        for step in 0..<800 {
+            let now = LyricWordTiming.heldIndex(lines: songWithABreak, at: Double(step) * 0.05)
+            #expect(now == held || now == held + 1)
+            held = now
+        }
+        #expect(held == songWithABreak.count - 1)
+    }
+
+    // MARK: Light
+
+    @Test("a word rises gently, already on its way as it is sung")
+    func wordsMeltIn() {
+        let word = LyricWord(id: 0, text: "hold", start: 5)
+        let ramp = stride(from: 4.8, through: 5.3, by: 0.01).map { LyricWordTiming.brightness(of: word, at: $0) }
+        #expect(ramp.first == 0.35)
+        #expect(ramp.last == 1)
+        #expect(zip(ramp, ramp.dropFirst()).allSatisfy { $0 <= $1 && $1 - $0 < 0.05 })
+        #expect((0.4...0.6).contains(LyricWordTiming.brightness(of: word, at: 5)))
+    }
+
     // MARK: Measured words
 
     @Test("the server's own word timings are used as they are")
@@ -107,5 +131,73 @@ struct LyricWordTimingTests {
         let words = try #require(LyricWordTiming.timedWords(lines: song, index: 3))
         #expect(words.map(\.start) == [9, 10])
         #expect(LyricWordTiming.lineFinish(lines: song, index: 3) == 10.6)
+    }
+
+    @Test("two lines that start together are lit together, word by word until the next one")
+    func duetIsLitWhole() throws {
+        let sheet = lines(at: [10, 14, 14, 18])
+        #expect(LyricWordTiming.sungTogether(lines: sheet, focus: 2, at: 15) == 1...2)
+        #expect(LyricWordTiming.sungTogether(lines: sheet, focus: 1, at: 13) == 1...2)
+        #expect(LyricWordTiming.sungTogether(lines: sheet, focus: 3, at: 18) == 3...3)
+        #expect(LyricWordTiming.lineEnd(lines: sheet, index: 1) == 18)
+    }
+
+    @Test("a line still being sung stays lit under the next, only when its words were timed")
+    func overlapStaysLit() {
+        func timed(_ start: TimeInterval, _ last: TimeInterval) -> LyricsLine {
+            LyricsLine(time: start, text: "one two", words: [LyricWord(id: 0, text: "one ", start: start),
+                                                             LyricWord(id: 1, text: "two", start: last)])
+        }
+        let sheet = [timed(10, 15), timed(13, 16)]
+        #expect(LyricWordTiming.sungTogether(lines: sheet, focus: 1, at: 14) == 0...1)
+        #expect(LyricWordTiming.sungTogether(lines: sheet, focus: 1, at: 15.7) == 1...1)
+        #expect(LyricWordTiming.sungTogether(lines: lines(at: [10, 13]), focus: 1, at: 13.1) == 1...1)
+    }
+
+    @Test("a whole block at one time is not a choir")
+    func headerIsNotSung() {
+        let sheet = lines(at: [0, 0, 0, 0, 0, 9])
+        #expect(LyricWordTiming.sungTogether(lines: sheet, focus: 4, at: 1) == 4...4)
+    }
+
+    // MARK: On the watch
+
+    @Test("on a dimmed watch each line still takes its turn on time")
+    func dimmedWatchKeepsUp() {
+        // Dimmed, the watch only looks when a line is due: each look must find that line, and
+        // nothing may be asked of a song that's paused.
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000.123)
+        let times = songWithABreak.compactMap(\.time)
+        let looks = LyricLooks(starts: times.map { now.addingTimeInterval($0) }, isPlaying: true)
+        let seen = Array(looks.entries(from: now, mode: .lowFrequency)).dropFirst()
+        #expect(seen.count == times.filter { $0 > -0.05 }.count)
+        #expect(zip(seen, times.suffix(seen.count)).allSatisfy { look, time in
+            let elapsed = look.timeIntervalSince(now)
+            return times.last { $0 <= elapsed } == time
+        })
+        let paused = LyricLooks(starts: looks.starts, isPlaying: false)
+        #expect(Array(paused.entries(from: now, mode: .lowFrequency)) == [now])
+    }
+
+    @Test("the watch times every line and word as the phone does")
+    func watchFollowsThePhone() throws {
+        let measured = [LyricWord(id: 0, text: "one ", start: 31), LyricWord(id: 1, text: "two", start: 32.4)]
+        let phone = songWithABreak + [LyricsLine(time: 31, text: "one two", words: measured)]
+        let offset = 0.3
+        let sent = try JSONEncoder().encode(phone.map { WatchNowPlaying.Line($0, offset: offset) })
+        let watch = try JSONDecoder().decode([WatchNowPlaying.Line].self, from: sent).map(\.sheet)
+        for index in phone.indices {
+            let mine = try #require(LyricWordTiming.timedWords(lines: watch, index: index))
+            let theirs = try #require(LyricWordTiming.timedWords(lines: phone, index: index))
+            #expect(mine.map(\.text) == theirs.map(\.text))
+            #expect(zip(mine, theirs).allSatisfy { abs($0.start + offset - $1.start) < 0.02 })
+        }
+        // Half way through the break the coming line takes the stage, on both.
+        for time in [2.0, 10, 21, 23, 32] {
+            func focus(_ lines: [LyricsLine], _ time: TimeInterval) -> Int? {
+                LyricWordTiming.focusIndex(lines: lines, after: lines.lastIndex { ($0.time ?? .infinity) <= time }, at: time)
+            }
+            #expect(focus(watch, time - offset) == focus(phone, time))
+        }
     }
 }

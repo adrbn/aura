@@ -8,6 +8,8 @@ struct ExternalServiceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            SettingsPageTitle("slskd")
+                .padding(.horizontal, 16)
             // Tab picker
             Picker("", selection: $selectedTab) {
                 Text("Search").tag(0)
@@ -26,10 +28,7 @@ struct ExternalServiceView: View {
                     .allowsHitTesting(selectedTab == 1)
             }
         }
-        .navigationTitle("slskd")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .settingsPageBar("slskd")
     }
 }
 
@@ -121,7 +120,7 @@ struct SlskdSearchView: View {
     }
 
     var body: some View {
-        List {
+        List { EnterRows {
             // Search bar
             Section {
                 HStack(spacing: 12) {
@@ -341,7 +340,7 @@ struct SlskdSearchView: View {
             Section { EmptyView() }
                 .listRowBackground(Color.clear)
                 .frame(height: 80)
-        }
+        } }
         #if os(iOS)
         .endsAboveBottomChrome()
         #endif
@@ -547,11 +546,11 @@ struct SlskdFileRow: View {
                 HStack(spacing: 6) {
                     Text(file.displaySize)
                     if let br = file.bitRate, br > 0 {
-                        Text("·")
+                        Text(verbatim: ",").padding(.leading, -6)
                         Text("\(br)kbps")
                     }
                     if let dur = file.displayDuration {
-                        Text("·")
+                        Text(verbatim: ",").padding(.leading, -6)
                         Text(dur)
                     }
                 }
@@ -562,7 +561,7 @@ struct SlskdFileRow: View {
                     Image(systemName: "person")
                     Text(username)
                     if speed > 0 {
-                        Text("·")
+                        Text(verbatim: ",").padding(.leading, -4)
                         Text(formatSpeed(speed))
                     }
                 }
@@ -646,7 +645,7 @@ struct SlskdDownloadsView: View {
     }
 
     var body: some View {
-        List {
+        List { EnterRows {
             if isLoading && transfers.isEmpty {
                 Section {
                     HStack(spacing: 10) {
@@ -734,7 +733,7 @@ struct SlskdDownloadsView: View {
             Section { EmptyView() }
                 .listRowBackground(Color.clear)
                 .frame(height: 80)
-        }
+        } }
         #if os(iOS)
         .endsAboveBottomChrome()
         #endif
@@ -784,10 +783,10 @@ struct SlskdDownloadsView: View {
 
                 HStack(spacing: 6) {
                     Text(item.transfer.displaySize)
-                    Text("·")
+                    Text(verbatim: ",").padding(.leading, -6)
                     Text(item.transfer.username)
                     if state == .inProgress, let pct = item.transfer.percentComplete {
-                        Text("·")
+                        Text(verbatim: ",").padding(.leading, -6)
                         Text("\(Int(pct))%")
                     }
                 }

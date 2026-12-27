@@ -18,6 +18,7 @@ struct MacFoldersView: View {
         case failed(String?)
     }
 
+    @AppStorage(FolderSort.key) private var sort = FolderSort.name
     @State private var state: LoadState = .loading
     @State private var loadAttempt = 0
 
@@ -27,8 +28,15 @@ struct MacFoldersView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            title.auraDisplay(52)
-                .lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                title.auraDisplay(52)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                FolderSortMenu()
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .controlSize(.large)
+            }
                 .padding(.horizontal, 28)
                 .padding(.top, 26 + topRoom)
                 .padding(.bottom, 4)
@@ -40,7 +48,7 @@ struct MacFoldersView: View {
                 if contents.folders.isEmpty && contents.songs.isEmpty {
                     ContentUnavailableView(LocalizedStringKey(folder == nil ? "No Folders" : "Empty Folder"), systemImage: "folder")
                 } else {
-                    MacFolderRows(contents: contents, serverId: server.id)
+                    MacFolderRows(contents: contents.sorted(by: sort), serverId: server.id)
                 }
             case .failed(let message):
                 ContentUnavailableView {

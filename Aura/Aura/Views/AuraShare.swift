@@ -101,6 +101,7 @@ struct AuraMeshView: View {
     let left: [Double]
     let right: [Double]
     var time: Double? = nil
+    var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let loop = 6.0
@@ -109,7 +110,7 @@ struct AuraMeshView: View {
         if let time {
             mesh(time)
         } else {
-            TimelineView(.animation(paused: reduceMotion)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || paused)) { context in
                 mesh(reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate)
             }
         }
@@ -159,7 +160,7 @@ struct AuraShareCard: View {
                 Text(AuraGlow.name(for: print.dominant))
                     .font(AppTypography.display(64, relativeTo: .largeTitle))
                     .lineLimit(1).minimumScaleFactor(0.5)
-                Text(verbatim: print.g.prefix(3).joined(separator: " · "))
+                Text(verbatim: print.g.prefix(3).joined(separator: ", "))
                     .font(.headline).opacity(0.9).lineLimit(2)
                 Spacer(minLength: 0)
                 HStack(alignment: .bottom) {

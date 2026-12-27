@@ -53,6 +53,7 @@ final class DiscoverDailyService {
     }
 
     func refreshIfNeeded(force: Bool = false) async {
+        Task { await Wishlist.shared.settle() }
         if let refreshTask { await refreshTask.value }
         guard refreshTask == nil, !AppSettings.shared.offlineMode, AppSettings.shared.radarEnabled,
               let server = ServerManager.shared.currentServer else { return }
@@ -69,7 +70,7 @@ final class DiscoverDailyService {
     }
 
     private func refresh(server: ServerConfig) async {
-        guard let songs = await Self.build(server: server) else { return }
+        guard let songs = await AppleCatalog.$patient.withValue(true, operation: { await Self.build(server: server) }) else { return }
         let built = DiscoverDaily(serverId: server.id, songs: songs, generated: Date())
         DiscoverDailyStore.save(built)
         AppLogger.shared.log("🎯 Discover Daily: \(songs.count) preview songs")
@@ -99,24 +100,38 @@ final class DiscoverDailyService {
         let known = Set((frequent.compactMap(\.artist) + starred.map(\.name)
                          + (LibraryIndex.shared.songs ?? []).compactMap(\.artist)).map(RadarRules.normalized))
         let history = loadHistory()
+        let wishlist = Wishlist.shared
         let usable = { (hits: [DeezerHit]) in
-            hits.filter { $0.preview?.isEmpty == false && history[String($0.id)] == nil }
+            hits.filter { hit in
+                hit.preview?.isEmpty == false && history[String(hit.id)] == nil
+                    && !wishlist.isDisliked(hit.artist.name) && !wishlist.songs.contains { $0.id == "deezer-\(hit.id)" }
+            }
         }
 
         var fresh: [DeezerHit] = []
         var missing: [DeezerHit] = []
-        var seenArtists = Set<Int>()
+        var seenArtists = Set<String>()
         var answered = 0
-        for artist in Array(picks.prefix(40)).shuffled().prefix(15) {
-            guard case .found(let deezerId) = await RadarCatalog.artistId(for: artist.name) else { continue }
+        // The artists liked from a preview lead: a few of them each day, then the most played.
+        var seeds: [String] = []
+        for name in Array(wishlist.likedArtists.prefix(12)).shuffled().prefix(5) + Array(picks.prefix(40)).shuffled().map(\.name)
+        where !seeds.contains(where: { RadarRules.normalized($0) == RadarRules.normalized(name) }) && !wishlist.isDisliked(name) {
+            seeds.append(name)
+        }
+        for name in seeds.prefix(15) {
+            guard case .found(let deezerId) = await RadarCatalog.artistId(for: name) else { continue }
             if let top = await RadarCatalog.topTracks(artistId: deezerId, limit: 20) {
                 answered += 1
                 missing += usable(top).shuffled().prefix(perArtist * 2)
             }
-            guard let related = await RadarCatalog.related(artistId: deezerId) else { continue }
+            let own = picks.first { RadarRules.normalized($0.name) == RadarRules.normalized(name) }?.id
+            let related = await neighbours(deezerId: deezerId, serverId: own, server: server)
             for other in related.shuffled()
-            where !known.contains(RadarRules.normalized(other.name)) && seenArtists.insert(other.id).inserted {
-                guard let top = await RadarCatalog.topTracks(artistId: String(other.id), limit: 10) else { continue }
+            where !known.contains(RadarRules.normalized(other.name)) && !wishlist.isDisliked(other.name)
+                && seenArtists.insert(RadarRules.normalized(other.name)).inserted {
+                var id = other.id
+                if id == nil, case .found(let theirs) = await RadarCatalog.artistId(for: other.name) { id = theirs }
+                guard let id, let top = await RadarCatalog.topTracks(artistId: id, limit: 10) else { continue }
                 fresh += usable(top).shuffled().prefix(perArtist)
                 break
             }
@@ -142,6 +157,16 @@ final class DiscoverDailyService {
         await take(fresh, upTo: songLimit) // Few songs missing: the new artists fill the day.
         saveHistory(history, adding: picked)
         return picked.shuffled()
+    }
+
+    /// The artists close to one, with their catalogue number when it comes along: Deezer's
+    /// word, or the server's own once Deezer no longer answers.
+    private static func neighbours(deezerId: String, serverId: String?,
+                                   server: ServerConfig) async -> [(name: String, id: String?)] {
+        if let related = await RadarCatalog.related(artistId: deezerId) { return related.map { ($0.name, String($0.id)) } }
+        guard AppleCatalog.isApple(deezerId), let serverId else { return [] }
+        let info = try? await SubsonicClient.shared.getArtistInfo2(server: server, id: serverId, includeNotPresent: true)
+        return (info?.similarArtist ?? []).map { ($0.name, nil) }
     }
 
     /// Deezer track id → when it was suggested, the old ones dropped.
@@ -173,13 +198,13 @@ final class DiscoverDailyService {
         guard let preview = hit.preview, !preview.isEmpty,
               let url = URL(string: preview), url.scheme == "https" else { return nil }
         let cover = hit.album.cover_medium
-        let large = cover?.replacingOccurrences(of: "/250x250-", with: "/1000x1000-")
+        let large = cover.map(RadarCatalog.enlarged)
         let year = Calendar.current.component(.year, from: Date())
         return Song(id: "deezer-\(hit.id)", title: hit.title, album: hit.album.title,
                     artist: hit.artist.name, albumId: nil, artistId: nil,
                     artists: nil, track: nil, year: year, genre: nil,
-                    coverArt: large ?? cover, duration: DeezerTrack.previewLength, bitRate: nil, suffix: "mp3",
-                    contentType: "audio/mpeg", isDir: false, starred: nil, size: nil, path: nil, playCount: nil,
+                    coverArt: large ?? cover, duration: DeezerTrack.previewLength, bitRate: nil, suffix: url.pathExtension,
+                    contentType: RadarCatalog.previewType(url), isDir: false, starred: nil, size: nil, path: nil, playCount: nil,
                     mediaType: "song", explicit: nil, created: nil, replayGain: nil,
                     preview: url.absoluteString)
     }
@@ -196,5 +221,205 @@ enum DiscoverDailyStore {
     static func save(_ daily: DiscoverDaily) {
         guard let data = try? JSONEncoder().encode(daily) else { return }
         UserDefaults.standard.set(data, forKey: key(daily.serverId))
+    }
+}
+
+// MARK: - Wishlist
+
+/// The previews liked where nothing here can fetch them — the App Store build, or no slskd:
+/// kept to get elsewhere, then starred and let go once the server has them, however they
+/// came. The artists liked, and those turned down, steer the next Discover Daily.
+@MainActor
+@Observable
+final class Wishlist {
+    static let shared = Wishlist()
+
+    private(set) var songs: [Song] = []
+    /// Artists liked from a preview, most recent first: seeds of the next days.
+    private(set) var likedArtists: [String] = []
+    /// Artists turned down with Not for me, folded: left out of Discover Daily.
+    private(set) var dislikedArtists: Set<String> = []
+
+    private static let songsKey = "wishlist_songs_v1"
+    private static let likedKey = "wishlist_liked_artists_v1"
+    private static let dislikedKey = "wishlist_disliked_artists_v1"
+    @ObservationIgnored private var lastSettled: Date?
+
+    private init() {
+        let defaults = UserDefaults.standard
+        songs = defaults.data(forKey: Self.songsKey).flatMap { try? JSONDecoder().decode([Song].self, from: $0) } ?? []
+        likedArtists = defaults.stringArray(forKey: Self.likedKey) ?? []
+        dislikedArtists = Set(defaults.stringArray(forKey: Self.dislikedKey) ?? [])
+    }
+
+    func contains(_ song: Song) -> Bool { songs.contains { $0.id == song.id } }
+
+    func isDisliked(_ artist: String) -> Bool { dislikedArtists.contains(RadarRules.normalized(artist)) }
+
+    /// A liked preview. Its artist seeds Discover Daily; with `keep`, the song itself is kept
+    /// to get, and asked of Lidarr when it's set up.
+    func like(_ song: Song, keep: Bool) {
+        if let artist = song.artist, !artist.isEmpty {
+            let folded = RadarRules.normalized(artist)
+            likedArtists = Array(([artist] + likedArtists.filter { RadarRules.normalized($0) != folded }).prefix(50))
+            UserDefaults.standard.set(likedArtists, forKey: Self.likedKey)
+            if dislikedArtists.remove(folded) != nil { saveDisliked() }
+        }
+        guard keep, !contains(song) else { return }
+        songs.insert(song, at: 0)
+        saveSongs()
+        if Lidarr.isConfigured {
+            Task {
+                let sent = await Lidarr.request(song)
+                ToastManager.shared.show(sent ? String(localized: "Sent to Lidarr") : String(localized: "Lidarr didn't take it"),
+                                         icon: sent ? "arrow.down.circle.fill" : "exclamationmark.triangle")
+            }
+            return
+        }
+        ToastManager.shared.show(String(localized: "Added to your wishlist"), icon: "heart.fill")
+    }
+
+    func remove(_ song: Song) {
+        songs.removeAll { $0.id == song.id }
+        saveSongs()
+    }
+
+    /// Not for me: the artist stays out of Discover Daily from now on.
+    func dislike(_ song: Song) {
+        guard let artist = song.artist, !artist.isEmpty else { return }
+        let folded = RadarRules.normalized(artist)
+        dislikedArtists.insert(folded)
+        saveDisliked()
+        likedArtists.removeAll { RadarRules.normalized($0) == folded }
+        UserDefaults.standard.set(likedArtists, forKey: Self.likedKey)
+        remove(song)
+    }
+
+    /// Stars and lets go of the wished songs the server now has. Looked up at most every ten
+    /// minutes: a search per song.
+    func settle() async {
+        guard !songs.isEmpty, !AppSettings.shared.offlineMode,
+              let server = ServerManager.shared.currentServer else { return }
+        if let lastSettled, Date().timeIntervalSince(lastSettled) < 600 { return }
+        lastSettled = Date()
+        for wished in songs {
+            guard let artist = wished.artist,
+                  let hits = try? await SubsonicClient.shared.search3(server: server, query: wished.title,
+                                                                      artistCount: 0, albumCount: 0, songCount: 10),
+                  let found = (hits.song ?? []).first(where: {
+                      RadarRules.sameTitle($0.title, wished.title) && RadarRules.credits($0.artist, artist)
+                  }) else { continue }
+            if found.starred == nil { try? await SubsonicClient.shared.star(server: server, id: found.id) }
+            remove(wished)
+            ToastManager.shared.show(String(localized: "\(wished.title) is in your library"), icon: "heart.fill")
+        }
+    }
+
+    private func saveSongs() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(songs), forKey: Self.songsKey)
+    }
+
+    private func saveDisliked() {
+        UserDefaults.standard.set(Array(dislikedArtists), forKey: Self.dislikedKey)
+    }
+
+    /// Where a wished song can be had: its page on a store or a streaming service.
+    enum Store: CaseIterable { case appleMusic, deezer, spotify }
+
+    static func link(_ song: Song, in store: Store) async -> URL? {
+        let artist = song.artist ?? ""
+        switch store {
+        case .deezer:
+            let id = song.id.replacingOccurrences(of: "deezer-", with: "")
+            guard !AppleCatalog.isApple(id) else {
+                let words = (artist + " " + song.title).addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+                return URL(string: "https://www.deezer.com/search/" + (words ?? ""))
+            }
+            return URL(string: "https://www.deezer.com/track/" + id)
+        case .spotify:
+            return URL(string: SongQuery.spotifySearchUrl(title: song.title, artist: artist))
+        case .appleMusic:
+            if let found = await SongLinkService.shared.fetchLinks(title: song.title, artist: artist)?.appleMusic?.url {
+                return URL(string: found)
+            }
+            var search = URLComponents(string: "https://music.apple.com/search")
+            search?.queryItems = [URLQueryItem(name: "term", value: "\(artist) \(song.title)")]
+            return search?.url
+        }
+    }
+}
+
+// MARK: - Lidarr
+
+/// Lidarr, for those who run it: a liked preview's album is looked up, added monitored and
+/// searched for. Its address lives in the defaults, its API key in the Keychain.
+enum Lidarr {
+    static let addressKey = "lidarr_address"
+    static let keychainAccount = "lidarr_api_key"
+
+    static var address: String { UserDefaults.standard.string(forKey: addressKey) ?? "" }
+    static var apiKey: String { KeychainHelper.loadPassword(for: keychainAccount) ?? "" }
+    static var isConfigured: Bool { !address.isEmpty && !apiKey.isEmpty }
+
+    /// Whether Lidarr took the song's album: already there, it's monitored and searched; new,
+    /// it's added under the first root folder with that folder's profiles.
+    static func request(_ song: Song) async -> Bool {
+        guard isConfigured, let album = song.album, let artist = song.artist,
+              let found = await call("album/lookup?term=" + encoded("\(artist) \(album)")) as? [[String: Any]],
+              var pick = found.first(where: { RadarRules.sameTitle($0["title"] as? String ?? "", album) }) ?? found.first
+        else { return false }
+        if let id = pick["id"] as? Int, id > 0 {
+            _ = await call("album/monitor", method: "PUT", body: ["albumIds": [id], "monitored": true])
+            return await call("command", method: "POST", body: ["name": "AlbumSearch", "albumIds": [id]]) != nil
+        }
+        guard let folder = (await call("rootfolder") as? [[String: Any]])?.first,
+              let path = folder["path"] as? String else { return false }
+        var quality = folder["defaultQualityProfileId"] as? Int ?? 0
+        if quality == 0 { quality = await firstId("qualityprofile") ?? 1 }
+        var metadata = folder["defaultMetadataProfileId"] as? Int ?? 0
+        if metadata == 0 { metadata = await firstId("metadataprofile") ?? 1 }
+        var owner = pick["artist"] as? [String: Any] ?? [:]
+        owner["qualityProfileId"] = quality
+        owner["metadataProfileId"] = metadata
+        owner["rootFolderPath"] = path
+        owner["monitored"] = true
+        owner["monitorNewItems"] = "none"
+        // Named, or a new artist's first scan stops watching every album, this one included.
+        owner["addOptions"] = ["monitor": "none", "albumsToMonitor": [pick["foreignAlbumId"] as? String ?? ""],
+                               "searchForMissingAlbums": false]
+        pick["artist"] = owner
+        pick["monitored"] = true
+        pick["addOptions"] = ["searchForNewAlbum": true]
+        return await call("album", method: "POST", body: pick) != nil
+    }
+
+    /// Lidarr answers at all, with this key: for the settings' check.
+    static func check() async -> Bool { await call("system/status") != nil }
+
+    private static func firstId(_ path: String) async -> Int? {
+        (await call(path) as? [[String: Any]])?.first?["id"] as? Int
+    }
+
+    private static func encoded(_ text: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=?#")
+        return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
+    }
+
+    private static func call(_ path: String, method: String = "GET", body: Any? = nil) async -> Any? {
+        var base = address.trimmingCharacters(in: .whitespaces)
+        if !base.hasPrefix("http") { base = "http://" + base }
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: base + "/api/v1/" + path) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = method
+        request.setValue(apiKey, forHTTPHeaderField: "X-Api-Key")
+        if let body {
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { return nil }
+        return data.isEmpty ? [String: Any]() : try? JSONSerialization.jsonObject(with: data)
     }
 }

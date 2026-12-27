@@ -45,11 +45,15 @@ struct PlaylistsView: View {
     @State private var folderNewName = ""
     @State private var deletingFolder: String?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.layoutDirection) private var layoutDirection
     private var layout: PlaylistLayout {
         get { savedLayout.flatMap(PlaylistLayout.init) ?? (horizontalSizeClass == .regular ? .grid : .list) }
         nonmutating set { savedLayout = newValue.rawValue }
     }
-    let columns = [GridItem(.adaptive(minimum: 160 * Pad.scale), spacing: 16)]
+    /// The albums' columns, so a cover starts on the title's edge and fills its column.
+    private var columns: [GridItem] {
+        AlbumsGridView.phoneGrid?.columns ?? [GridItem(.adaptive(minimum: 160 * Pad.scale), spacing: 16)]
+    }
 
     private var filterContext: PlaylistFilterContext {
         PlaylistFilterContext(username: serverManager.currentServer?.username,
@@ -88,7 +92,7 @@ struct PlaylistsView: View {
             ($0.comment ?? "").localizedCaseInsensitiveContains(searchText)
         }
         let unpinned = filtered.filter { !isOnTop($0) }
-        return sortPlaylists(searchText.isEmpty ? folderLevel(unpinned).loose : unpinned)
+        return sortOrder.sorted(searchText.isEmpty ? folderLevel(unpinned).loose : unpinned)
     }
 
     /// The folders at this level, from playlists named "Folder/Name", as other apps do.
@@ -132,20 +136,7 @@ struct PlaylistsView: View {
             $0.name.localizedCaseInsensitiveContains(searchText) ||
             ($0.comment ?? "").localizedCaseInsensitiveContains(searchText)
         }
-        return sortPlaylists(filtered)
-    }
-
-    private func sortPlaylists(_ list: [Playlist]) -> [Playlist] {
-        switch sortOrder {
-        case .name:
-            return list.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
-        case .songCount:
-            return list.sorted { ($0.songCount ?? 0) > ($1.songCount ?? 0) }
-        case .recentlyChanged:
-            return list.sorted { ($0.changed ?? "") > ($1.changed ?? "") }
-        case .created:
-            return list.sorted { ($0.created ?? "") > ($1.created ?? "") }
-        }
+        return sortOrder.sorted(filtered)
     }
 
     /// Header actions (moved out of the native toolbar since the big title hides the nav bar).
@@ -305,25 +296,28 @@ struct PlaylistsView: View {
                     }
                     ListEndSpacer()
                 }
+                .followsFetchCard()
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.immediately)
-                // Swipe right inside a folder to go back up, as the back gesture does elsewhere.
+                // Swipe back inside a folder to go up, as the back gesture does elsewhere.
                 .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
                     guard !folder.isEmpty, !isSelecting,
-                          value.translation.width > 80,
+                          value.translation.width * layoutDirection.sign > 80,
                           abs(value.translation.width) > abs(value.translation.height) * 2 else { return }
                     leaveFolder()
                 })
                 // No page colour here: `tabRootGlass` paints it, with the glow at its top.
                 .overlay(alignment: .trailing) {
                     if !indexTitles.isEmpty {
-                        AlphabetIndexBar(titles: indexTitles, tint: accentColor) { letter in
+                        AlphabetIndexBar(titles: indexTitles, tint: accentColor) { index in
+                            let letter = indexTitles[index]
                             guard let target = unpinnedPlaylists.first(where: {
                                 AlphabetIndex.key(for: $0.name) == letter
                             }) else { return }
                             proxy.scrollTo(target.id, anchor: .top)
                         }
-                        .padding(.trailing, 2)
+                        // Under the tab's title and search box, down to the mini player.
+                        .padding(.top, 120)
                         .padding(.bottom, 64 + BottomChrome.shared.cardInset)
                     }
                 }
@@ -349,7 +343,9 @@ struct PlaylistsView: View {
                 // Pick up pending values set BEFORE this view mounted (e.g. tab switch)
                 if player.isShowingRadioPlaylist {
                     player.isShowingRadioPlaylist = false
-                    pushRadio()
+                    // Only a request made just now (the tab switch that mounted this view);
+                    // an older one left waiting surfaced the page on a later visit, unasked.
+                    if let at = player.radioOpenRequestedAt, Date.now.timeIntervalSince(at) < 2 { pushRadio() }
                 }
                 if let id = player.pendingPlaylistId {
                     player.pendingPlaylistId = nil
@@ -375,6 +371,9 @@ struct PlaylistsView: View {
                 RadioPlaylistView()
             }
             .opensLinks($navPath, offline: offline)
+            // An album page opened from a playlist links to other albums and artists.
+            .auraSettledNavigationDestination(for: Album.self) { AlbumDetailView(albumId: $0.id) }
+            .auraSettledNavigationDestination(for: Artist.self) { ArtistDetailView(artistId: $0.id, artistName: $0.name, coverArt: $0.coverArt) }
             .onChange(of: player.isShowingRadioPlaylist) { _, newValue in
                 if newValue {
                     player.isShowingRadioPlaylist = false
@@ -458,10 +457,13 @@ struct PlaylistsView: View {
             }
         }
         .task { await loadPlaylists() }
+        .onReceive(NotificationCenter.default.publisher(for: .playlistCoverChanged)) { _ in
+            Task { await loadPlaylists() }
+        }
     }
 
     @ViewBuilder private func detail(for id: String) -> some View {
-        if offline { OfflineRouteView(route: .playlist(id)) } else { PlaylistDetailView(playlistId: id) }
+        if offline { OfflineRouteView(route: .playlist(id)) } else { PlaylistDetailView(playlistId: id, seed: playlists.first { $0.id == id }) }
     }
 
     @ViewBuilder private var loadingPlaceholder: some View {
@@ -524,9 +526,10 @@ struct PlaylistsView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.left").font(.headline)
-                Text(folder.split(separator: "/").last.map(String.init) ?? "")
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
+                Marquee(key: folder.split(separator: "/").last.map(String.init) ?? "", alignment: .leading) {
+                    Text(folder.split(separator: "/").last.map(String.init) ?? "")
+                        .font(.title3.weight(.semibold))
+                }
             }
             .foregroundStyle(.primary)
         }
@@ -547,10 +550,11 @@ struct PlaylistsView: View {
                             .frame(width: 56, height: 56)
                             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.name)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
+                            Marquee(key: entry.name, alignment: .leading) {
+                                Text(entry.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                            }
                             Text("\(entry.count) playlists")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -1017,7 +1021,7 @@ struct PlaylistCardView: View {
         VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .topTrailing) {
                 PlaylistCoverView(playlistId: playlist.id, coverArt: playlist.coverArt,
-                                  cacheToken: playlist.changed, size: 180 * Pad.scale, cornerRadius: 12,
+                                  cacheToken: playlist.changed, size: AlbumsGridView.phoneGrid?.card ?? 180 * Pad.scale, cornerRadius: 12,
                                   placeholderName: playlist.name)
                 if isPinned {
                     // A quiet badge, not a sticker: in the accent, every pinned cover carried a
@@ -1031,7 +1035,7 @@ struct PlaylistCardView: View {
                         .padding(6)
                 }
             }
-            Text(title ?? playlist.name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
+            MarqueeText(text: title ?? playlist.name, font: .caption.weight(.medium), alignment: .leading)
             if showSongCount {
                 Text("\(playlist.songCount ?? 0) songs")
                     .font(.caption2)
@@ -1118,7 +1122,7 @@ struct ReorderPinnedView: View {
             .scrollIndicators(.hidden)
             .environment(\.editMode, .constant(.active))
             .auraSheet()
-            .navigationTitle("reorder pinned")
+            .navigationTitle("Reorder Pinned")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

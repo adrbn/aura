@@ -128,7 +128,13 @@ final class LyricsTranslator {
         task?.cancel()
         task = Task { [weak self] in
             do {
-                let translated = try await GeminiLyricsTranslator.translate(missing, song: song, to: target)
+                let translated = try await GeminiLyricsTranslator.translate(missing, song: song, to: target) { done in
+                    // The first lines under the song as soon as they're written.
+                    guard let self, generation == self.generation, !Task.isCancelled else { return }
+                    for (line, translation) in done where self.lines[line] == nil {
+                        self.lines[line] = Self.same(translation, line) ? "" : translation
+                    }
+                }
                 guard let self, generation == self.generation, !Task.isCancelled else { return }
                 for (line, translation) in translated {
                     self.lines[line] = Self.same(translation, line) ? "" : translation

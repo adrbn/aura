@@ -19,7 +19,7 @@ struct LyricsTranslationSettingsView: View {
     @State private var key = ""
     @State private var hasKey = GeminiLyricsTranslator.isConfigured
     @State private var check: Check = .idle
-    @Environment(\.appAccentColor) private var accentColor
+    @State private var checkedAt: Date?
 
     private static let keyPage = URL(string: "https://aistudio.google.com/apikey")!
 
@@ -32,33 +32,22 @@ struct LyricsTranslationSettingsView: View {
 
     var body: some View {
         Form {
+            SettingsPageTitle("Lyrics Translation")
             Section {
-                header
+                Text("Lyrics translated into \(targetName) by Gemini, with your own key. Songs already in it aren't translated.")
+                    .foregroundStyle(.secondary)
             }
             .listRowBackground(Color.clear)
-
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
             if hasKey {
                 keySection
             } else {
                 setupSection
             }
-
             Section {
-                LabeledContent("Translated Into", value: targetName)
             } footer: {
-                Text(Self.onMac ? LocalizedStringKey("Your Mac's language. Songs already in it aren't translated.") : LocalizedStringKey("Your iPhone's language. Songs already in it aren't translated."))
-            }
-
-            Section {
-                Label("Only the lyrics you translate go to Google, with the song's title and artist.",
-                      systemImage: "text.quote")
-                Label(Self.onMac ? LocalizedStringKey("A song translated once is kept on this Mac, and comes back offline.") : LocalizedStringKey("A song translated once is kept on this iPhone, and comes back offline."),
-                      systemImage: "arrow.down.circle")
-                Label(Self.onMac ? LocalizedStringKey("The key stays in this Mac's Keychain.") : LocalizedStringKey("The key stays in this iPhone's Keychain."), systemImage: "key")
-            } header: {
-                Text("Privacy")
-            } footer: {
-                Text("On Google's free tier, what you send may be used to improve Google's products.")
+                Text(Self.onMac ? LocalizedStringKey("The key stays in this Mac's Keychain. Only the lyrics you translate go to Google, with the song's title and artist.")
+                                : LocalizedStringKey("The key stays in this iPhone's Keychain. Only the lyrics you translate go to Google, with the song's title and artist."))
             }
         }
         #if os(iOS)
@@ -68,123 +57,55 @@ struct LyricsTranslationSettingsView: View {
         #else
         .formStyle(.grouped)
         #endif
-        .navigationTitle("Lyrics Translation")
-    }
-
-    // MARK: What it is
-
-    private var header: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "translate")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(accentColor.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            Text("Every Line, Understood")
-                .font(.title3.weight(.semibold))
-            Text("Gemini reads the whole song before translating it, so the meaning comes through: idioms, double negatives, slang and creoles. Each translation sits under its sung line.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .settingsPageBar("Lyrics Translation")
+        .task { if hasKey, check == .idle { await runCheck() } }
     }
 
     // MARK: No key yet
 
+    @ViewBuilder
     private var setupSection: some View {
         Section {
-            step(1) {
-                Link(destination: Self.keyPage) {
-                    HStack {
-                        Text("Open Google AI Studio")
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.footnote.weight(.semibold))
-                    }
-                }
-            }
-            step(2) {
-                Text(Self.onMac ? LocalizedStringKey("Sign in, click **Create API key**, then copy it.") : LocalizedStringKey("Sign in, tap **Create API key**, then copy it."))
-            }
-            step(3) {
-                HStack(spacing: 10) {
-                    SecureField("Paste the key", text: $key)
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .autocorrectionDisabled()
-                        .onSubmit(save)
-                    // Pastes without the system's "Allow Paste" prompt, and saves at once.
-                    PasteButton(payloadType: String.self) { strings in
-                        guard let pasted = strings.first else { return }
-                        Task { @MainActor in
-                            key = pasted
-                            save()
-                        }
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonBorderShape(.capsule)
-                }
-            }
-            Button("Save the Key", action: save)
-                .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } header: {
-            Text("Set Up — Free, About a Minute")
+            KeyField(prompt: "Gemini API Key", text: $key, onSubmit: save)
+        }
+        Section {
+            KeyPrimaryButton(title: "Save", disabled: key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                             action: save)
+            KeyGetLink(title: "Get a free key from Google AI Studio", url: Self.keyPage)
         } footer: {
             Text("A Google account is all it takes: no card, no subscription.")
         }
     }
 
-    /// A numbered step of the setup.
-    private func step<Content: View>(_ number: Int, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 12) {
-            Text(verbatim: "\(number)")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(accentColor)
-                .frame(width: 22, height: 22)
-                .background(accentColor.opacity(0.15), in: Circle())
-            content()
-        }
-    }
-
     // MARK: With a key
 
+    @ViewBuilder
     private var keySection: some View {
+        if let banner {
+            Section { KeyStatusBanner(state: banner, checkedAt: checkedAt) }
+        }
         Section {
-            checkRow
             Button("Check the Key") { Task { await runCheck() } }
                 .disabled(check == .checking)
+        } footer: {
+            Text(Self.onMac ? LocalizedStringKey("Click the translate button beside the lyrics to show or hide the translation.") : LocalizedStringKey("Tap the translate button above the lyrics to show or hide the translation."))
+        }
+        Section {
             Button("Remove the Key", role: .destructive) {
                 GeminiLyricsTranslator.removeKey()
                 hasKey = false
                 check = .idle
             }
-        } header: {
-            Text("Gemini")
-        } footer: {
-            Text(Self.onMac ? LocalizedStringKey("Click the translate button beside the lyrics to show or hide the translation.") : LocalizedStringKey("Tap the translate button above the lyrics to show or hide the translation."))
+            .frame(maxWidth: .infinity)
         }
     }
 
-    @ViewBuilder
-    private var checkRow: some View {
+    private var banner: KeyStatusBanner.State? {
         switch check {
-        case .idle:
-            Label("Key saved", systemImage: "key.fill")
-        case .checking:
-            HStack {
-                Text("Checking…")
-                Spacer()
-                ProgressView()
-            }
-        case .works:
-            Label("Ready: lyrics will be translated", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        case .failed(let reason):
-            Label(reason, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+        case .idle: return nil
+        case .checking: return .checking
+        case .works: return .valid
+        case .failed(let reason): return .refused(reason)
         }
     }
 
@@ -198,6 +119,7 @@ struct LyricsTranslationSettingsView: View {
     }
 
     private func runCheck() async {
+        defer { checkedAt = Date() }
         check = .checking
         do {
             try await GeminiLyricsTranslator.check()

@@ -109,8 +109,10 @@ enum GeminiLyricsTranslator {
     private static let busyPause: Duration = .seconds(4)
 
     /// Each line with its translation. Lines Gemini leaves out are simply missing.
-    static func translate(_ lines: [String], song: LyricsSong,
-                          to target: Locale.Language) async throws -> [String: String] {
+    /// `partial` gets the lines finished so far while the answer is still being written, so
+    /// the start of the song shows in seconds rather than after the whole of it.
+    static func translate(_ lines: [String], song: LyricsSong, to target: Locale.Language,
+                          partial: ([String: String]) -> Void = { _ in }) async throws -> [String: String] {
         guard let key = apiKey else { throw Failure.refusedKey }
         let numbered = lines.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
         let rules = instructions(to: target, song: song)
@@ -123,7 +125,9 @@ enum GeminiLyricsTranslator {
             var sawBusy = false
             for model in models where (spentUntil[model.id] ?? .distantPast) <= Date() {
                 do {
-                    let text = try await ask(model, rules: rules, lines: numbered, key: key)
+                    let text = try await ask(model, rules: rules, lines: numbered, key: key) { done in
+                        partial(parse(done, lines: lines))
+                    }
                     return parse(text, lines: lines)
                 } catch let failure as Failure {
                     switch failure {
@@ -153,7 +157,8 @@ enum GeminiLyricsTranslator {
     }
 
     /// One request to one model; its answer's text.
-    private static func ask(_ model: Model, rules: String, lines: String, key: String) async throws -> String {
+    private static func ask(_ model: Model, rules: String, lines: String, key: String,
+                            rowsDone: (String) -> Void) async throws -> String {
         var body: [String: Any] = [
             "model": model.id,
             "messages": model.takesInstructions
@@ -161,18 +166,38 @@ enum GeminiLyricsTranslator {
                 : [["role": "user", "content": rules + "\n\nThe lines:\n" + lines]],
         ]
         if model.thinks { body["reasoning_effort"] = "low" }
+        // Streamed: one answer for a whole song took many seconds to arrive in one piece.
+        body["stream"] = true
         var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw failure(status: status, data: data) }
-        guard let answer = try? JSONDecoder().decode(ChatAnswer.self, from: data),
-              let text = answer.choices.first?.message.content, !text.isEmpty
-        else { throw Failure.unreadable }
+        guard status == 200 else {
+            var data = Data()
+            for try await byte in bytes { data.append(byte) }
+            throw failure(status: status, data: data)
+        }
+        var text = ""
+        var rows = 0
+        for try await event in bytes.lines {
+            guard event.hasPrefix("data:") else { continue }
+            let payload = event.dropFirst(5).trimmingCharacters(in: .whitespaces)
+            if payload == "[DONE]" { break }
+            guard let chunk = try? JSONDecoder().decode(ChatChunk.self, from: Data(payload.utf8)),
+                  let piece = chunk.choices.first?.delta.content else { continue }
+            text += piece
+            // Hand on the rows finished so far, once per new row.
+            if let end = text.lastIndex(of: "\n") {
+                let done = String(text[..<end])
+                let count = done.reduce(0) { $1 == "\n" ? $0 + 1 : $0 } + 1
+                if count > rows { rows = count; rowsDone(done) }
+            }
+        }
+        guard !text.isEmpty else { throw Failure.unreadable }
         return text
     }
 
@@ -187,10 +212,11 @@ enum GeminiLyricsTranslator {
         return translated
     }
 
-    private struct ChatAnswer: Decodable {
+    /// One piece of a streamed answer.
+    private struct ChatChunk: Decodable {
         struct Choice: Decodable {
-            struct Message: Decodable { let content: String? }
-            let message: Message
+            struct Delta: Decodable { let content: String? }
+            let delta: Delta
         }
         let choices: [Choice]
     }

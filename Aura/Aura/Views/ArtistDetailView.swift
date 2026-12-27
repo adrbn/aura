@@ -18,6 +18,9 @@ struct ArtistDetailView: View {
     @State private var isStarred = false
     @State private var artistImageURL: URL?
     @State private var bio: String?
+    @State private var bioPage: URL?
+    /// Moves once the right photo took the place of a namesake's: the hero then reads it.
+    @State private var photoVersion = 0
     @State private var showAbout = false
     @State private var selectedAlbumId: String?
     @State private var isDownloadingAll = false
@@ -26,6 +29,9 @@ struct ArtistDetailView: View {
     /// the list is pulled past its top or when the title crosses its threshold, so an
     /// ordinary scroll does not re-render the whole page on every frame.
     @State private var heroScroll = ArtistHeroScroll()
+    @State private var pageTint: UIColor?
+    /// Artists like this one that the server holds, under the About.
+    @State private var similar: [Artist] = []
 
     private var allAlbumsDownloaded: Bool {
         guard !albums.isEmpty else { return false }
@@ -40,213 +46,105 @@ struct ArtistDetailView: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        if let imported = ImportedLibrary.artist(artistId) {
+            OfflineArtistDetailView(artist: imported)
+        } else {
+            serverPage
+        }
+        #else
+        serverPage
+        #endif
+    }
+
+    private var serverPage: some View {
         List {
-            // Artist header — always visible
-            VStack(spacing: 6) {
-                ArtistHero(
-                    coverArt: artist?.coverArt ?? coverArt,
-                    artistImageURL: artistImageURL,
-                    name: displayName,
-                    plays: albums.isEmpty ? nil : albums.compactMap(\.playCount).reduce(0, +),
-                    isLoading: isLoading,
-                    stretch: heroScroll.stretch,
-                    onTap: { showAbout = true }
-                )
-
-                // Instant Mix and Shuffle share the row, the heart keeping its own small size:
-                // at their own widths the pills sat centred, with uneven gaps at either end.
-                HStack(spacing: 10) {
-                    Button {
-                        if let name = artist?.name {
-                            player.startArtistInstantMix(artistId: artistId, artistName: name, topSongs: topSongs)
-                        }
-                    } label: {
-                        Label("Instant Mix", systemImage: "wand.and.stars")
-                            .lineLimit(1).minimumScaleFactor(0.75)
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(accentColor)
-                            .foregroundStyle(.white)
-                            .clipShape(Capsule())
+            // The portrait, its name and a round Play, as Apple Music opens an artist.
+            ArtistHero(
+                coverArt: artist?.coverArt ?? coverArt,
+                artistImageURL: artistImageURL,
+                name: displayName,
+                stretch: heroScroll.stretch,
+                page: pageColor,
+                onTap: { showAbout = true },
+                onPlay: topSongs.isEmpty ? nil : {
+                    // This artist already on: pause or go on, as a Play button does.
+                    if player.currentSong?.artistId == artistId {
+                        player.togglePlayPause()
+                    } else {
+                        player.playSong(topSongs[0], fromQueue: topSongs, startIndex: 0,
+                                        source: .artist(id: artistId, name: displayName))
                     }
-                    .buttonStyle(.borderless)
-                    .disabled(topSongs.isEmpty)
-                    .opacity(topSongs.isEmpty ? 0.5 : 1)
-
-                    Button {
-                        player.playShuffled(topSongs, source: .artist(id: artistId, name: displayName))
-                    } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(Color.primary.opacity(0.08))
-                            .foregroundStyle(accentColor)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(topSongs.isEmpty)
-                    .opacity(topSongs.isEmpty ? 0.5 : 1)
-
-                    // Favourite sits inline with the actions — on its own row it ate a
-                    // full line and pushed Top Songs down the page.
-                    Button {
-                        toggleArtistStar()
-                    } label: {
-                        Image(systemName: isStarred ? "heart.fill" : "heart")
-                            .font(.title3)
-                            .foregroundStyle(accentColor)
-                            .frame(width: 38, height: 36)
-                            .background(Color.primary.opacity(0.08))
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.borderless)
-                    // Live once the page has its artist, from the phone or the server.
-                    .opacity(artist == nil ? 0.4 : 1)
-                    .disabled(artist == nil)
-                }
-                .lineLimit(1)
-                // In the 16-point column the name, Top Songs and the rows share: the row has
-                // no inset of its own, so without it the buttons ran to the screen's edges.
-                .padding(.horizontal, 16)
-            }
+                },
+                isPlaying: player.isPlaying && player.currentSong?.artistId == artistId,
+                onImage: readTint,
+                actions: AnyView(actionRow)
+            )
+            .id(photoVersion)
             .frame(maxWidth: .infinity)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
 
-            // Top songs section
             if isLoading && topSongs.isEmpty {
-                // Skeleton placeholder rows
-                Text("Top Songs")
-                    .font(.title2.bold())
-                    .scrollEnter()
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
-
-                ForEach(0..<5, id: \.self) { _ in
-                    HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color(.systemGray5))
-                            .frame(width: 44, height: 44)
-                        VStack(alignment: .leading, spacing: 4) {
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(Color(.systemGray5))
-                                .frame(width: 140, height: 14)
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(Color(.systemGray6))
-                                .frame(width: 90, height: 12)
-                        }
-                        Spacer()
-                    }
-                    .padding(.vertical, 4)
-                    .redacted(reason: .placeholder)
-                    .shimmering()
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
-                                              leading: 16,
-                                              bottom: AppSettings.shared.listDensity.verticalPadding,
-                                              trailing: 16))
+                sectionTitle("Top Songs")
+                ForEach(0..<4, id: \.self) { _ in
+                    SkeletonSongRow()
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 }
             } else if !topSongs.isEmpty {
-                Text("Top Songs")
-                    .font(.title2.bold())
-                    .scrollEnter()
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
-
+                topSongsTitle
                 ForEach(Array(topSongs.prefix(5).enumerated()), id: \.element.id) { index, song in
-                    SongRowView(song: song, showArtist: false) {
-                        player.playSong(song, fromQueue: topSongs, startIndex: index, source: .artist(id: artistId, name: displayName))
+                    SongRowView(song: song, showArtist: song.artistId != artistId && song.involves(artistId), scrollsTitle: true) {
+                        player.playSong(song, fromQueue: topSongs, startIndex: index,
+                                        source: .artist(id: artistId, name: displayName))
                     }
-                    .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
-                                              leading: 16,
-                                              bottom: AppSettings.shared.listDensity.verticalPadding,
-                                              trailing: 16))
-                }
-
-                if topSongs.count > 5 {
-                    auraNavigationLink {
-                        ArtistAllSongsView(artistName: displayName, songs: topSongs)
-                    } label: {
-                        Text("See All Songs")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(accentColor)
-                    }
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                 }
             }
 
-            // Albums section
-            if isLoading && artist == nil {
-                // Skeleton album grid
-                Text("Albums")
-                    .font(.title2.bold())
-                    .scrollEnter()
+            ConcertsSection(artistName: displayName)
+
+            if let latest = latestRelease {
+                sectionTitle("Latest Release")
+                LatestReleaseCard(album: latest) { selectedAlbumId = latest.id }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 4, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            }
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160 * Pad.scale), spacing: 16)], spacing: 16) {
-                    ForEach(0..<4, id: \.self) { _ in
-                        VStack(alignment: .leading, spacing: 6) {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color(.systemGray5))
-                                .aspectRatio(1, contentMode: .fit)
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(Color(.systemGray5))
-                                .frame(height: 14)
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(Color(.systemGray6))
-                                .frame(width: 60, height: 12)
-                        }
-                        .redacted(reason: .placeholder)
-                        .shimmering()
-                    }
-                }
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-            } else if !albums.isEmpty {
-                // Full albums first, then the singles and EPs under their own heading, as
-                // Apple Music splits them.
+            if !albums.isEmpty {
+                // Full albums first, then the singles and EPs, as Apple Music splits them.
                 let longPlays = albums.filter { !$0.isSingleOrEP }
                 let shortPlays = albums.filter(\.isSingleOrEP)
-                if !longPlays.isEmpty { albumGrid("Albums", longPlays) }
-                if !shortPlays.isEmpty { albumGrid("Singles & EPs", shortPlays) }
+                if !longPlays.isEmpty { albumRow("Albums", longPlays) }
+                if !shortPlays.isEmpty { albumRow("Singles & EPs", shortPlays) }
             }
 
-            if let bio { AboutSection(text: bio) }
+            if let bio { AboutSection(text: bio, page: bioPage) }
+
+            if !similar.isEmpty { SimilarArtistsRow(artists: similar) }
 
             ListEndSpacer()
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         }
-        .artistHeroPage($heroScroll, title: displayName)
+        .followsFetchCard()
+        .artistHeroPage($heroScroll, title: displayName, page: pageColor, tinted: tint != nil)
+        .environment(\.appAccentColor, highlight)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                // Download all albums
-                Button {
-                    if !allAlbumsDownloaded { downloadAllAlbums() }
-                } label: {
-                    if isDownloadingAll {
-                        ProgressView()
-                    } else {
-                        // White to fetch, a green tick once everything is here. Not disabled
-                        // when done: the bar would grey the tick out.
-                        Image(systemName: allAlbumsDownloaded ? "checkmark" : "arrow.down")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(allAlbumsDownloaded ? .green : .white)
-                    }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { toggleArtistStar() } label: {
+                    // Filled in the app's accent, so a liked artist reads at a glance.
+                    Image(systemName: isStarred ? "heart.fill" : "heart")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(isStarred ? AppSettings.shared.activeTheme.accentColor : .white)
                 }
-                .disabled(albums.isEmpty || isDownloadingAll)
+                .disabled(artist == nil)
             }
         }
         .auraSettledNavigationDestination(item: $selectedAlbumId) { albumId in
@@ -254,46 +152,167 @@ struct ArtistDetailView: View {
         }
         .navigationDestination(isPresented: $showAbout) {
             ArtistAboutView(name: displayName, coverArt: artist?.coverArt ?? coverArt,
-                            artistImageURL: artistImageURL, bio: bio,
+                            artistImageURL: artistImageURL, bio: bio, bioPage: bioPage,
                             plays: albums.isEmpty ? nil : albums.compactMap(\.playCount).reduce(0, +),
                             albumCount: albums.count, songCount: topSongs.count)
         }
         .task { await loadArtist() }
     }
 
-    @ViewBuilder
-    private func albumGrid(_ title: LocalizedStringKey, _ albums: [Album]) -> some View {
+    // MARK: Page colour
+
+    /// The photo's colour, darkened for white type, kept per artist so the page reopens in it.
+    @MainActor private static var tints: [String: UIColor] = [:]
+
+    private var tint: UIColor? { pageTint ?? Self.tints[artistId] }
+
+    private var pageColor: Color { tint.map { Color(uiColor: $0) } ?? Color.themeBg }
+
+    /// What the app's accent would mark, in a light shade of the page's own hue.
+    private var highlight: Color { CoverHeroKit.highlight(on: tint) ?? accentColor }
+
+    private func readTint(_ image: UIImage) {
+        guard tint == nil else { return }
+        let id = artistId
+        Task {
+            let color = await Task.detached(priority: .userInitiated) {
+                FaceFraming.upright(image).map { PageTint.underWhite(PageTint.pageColor(in: $0)) }
+            }.value
+            guard let color else { return }
+            Self.tints[id] = color
+            withAnimation(.easeOut(duration: 0.35)) { pageTint = color }
+        }
+    }
+
+    // MARK: Sections
+
+    /// Shuffle and Instant Mix under the photo, the round Play sitting on it.
+    private var actionRow: some View {
+        HStack(spacing: 10) {
+            pill("Shuffle", "shuffle") {
+                player.playShuffled(topSongs, source: .artist(id: artistId, name: displayName))
+            }
+            pill("Instant Mix", "wand.and.stars") {
+                if let name = artist?.name {
+                    player.startArtistInstantMix(artistId: artistId, artistName: name, topSongs: topSongs)
+                }
+            }
+            Button {
+                if !allAlbumsDownloaded { downloadAllAlbums() }
+            } label: {
+                Group {
+                    if isDownloadingAll {
+                        ProgressView().tint(.white)
+                    } else {
+                        // A green tick once every album is here.
+                        Image(systemName: allAlbumsDownloaded ? "checkmark" : "arrow.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(allAlbumsDownloaded ? .green : .white)
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .background(.white.opacity(0.14), in: Circle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(albums.isEmpty || isDownloadingAll)
+            .accessibilityLabel(Text("Download All Songs"))
+        }
+        .disabled(topSongs.isEmpty)
+        .opacity(topSongs.isEmpty ? 0.5 : 1)
+    }
+
+    private func pill(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            // Not a Label: in a list row it keeps a wide column for its icon, and "Mix instantané"
+            // touched the pill's ends.
+            HStack(spacing: 7) {
+                Image(systemName: symbol)
+                Text(title).lineLimit(1).minimumScaleFactor(0.6)
+            }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .background(.white.opacity(0.14), in: Capsule())
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
         Text(title)
             .font(.title2.bold())
+            .lineLimit(1).minimumScaleFactor(0.7)
             .scrollEnter()
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 4, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 22, leading: 16, bottom: 8, trailing: 16))
+    }
 
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170 * Pad.scale), spacing: 16)], spacing: 16) {
-            ForEach(albums) { album in
-                Button {
-                    selectedAlbumId = album.id
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        CoverArtImage(coverArt: album.coverArt, size: 180 * Pad.scale, cornerRadius: 12)
-                        Text(album.name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
-                        Text(album.year != nil ? String(album.year!) : " ").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    .frame(width: 180 * Pad.scale)
-                }
-                .buttonStyle(.plain)
-            }
+    /// "Top Songs ›", the whole list a tap away.
+    private var topSongsTitle: some View {
+        // The link sits behind the title: in a list it would add its own chevron at the far edge.
+        HStack(spacing: 4) {
+            Text("Top Songs").font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
+        }
+        .background {
+            auraNavigationLink {
+                ArtistAllSongsView(artistName: displayName, songs: topSongs)
+            } label: { EmptyView() }
+            .opacity(0)
         }
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 22, leading: 16, bottom: 8, trailing: 16))
+    }
+
+    /// The newest release, given a card of its own once there is more than one.
+    private var latestRelease: Album? {
+        guard albums.count > 1 else { return nil }
+        return albums.first
+    }
+
+    private func albumRow(_ title: LocalizedStringKey, _ albums: [Album]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.title2.bold())
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(albums) { album in
+                        Button { selectedAlbumId = album.id } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                CoverArtImage(coverArt: album.coverArt, size: 150 * Pad.scale, cornerRadius: 10,
+                                              placeholderName: album.name, placeholderKind: .album)
+                                MarqueeText(text: album.name, font: .caption.weight(.medium), alignment: .leading)
+                                Text(album.year.map(String.init) ?? " ")
+                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .frame(width: 150 * Pad.scale)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { AlbumMenu(album: album) }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.top, 22)
+        .scrollEnter()
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
     }
 
     /// What this session last showed of each artist, photo and heart included, so a
     /// reopened page comes back whole at once while the server is asked again.
     private struct Shown {
         var artist: ArtistWithAlbums, topSongs: [Song], albums: [Album], isStarred: Bool, imageURL: URL?, bio: String?
+        var bioPage: URL?
+        var similar: [Artist] = []
     }
     @MainActor private static var shown: [String: Shown] = [:]
 
@@ -306,6 +325,8 @@ struct ArtistDetailView: View {
             isStarred = last.isStarred
             artistImageURL = last.imageURL
             bio = last.bio
+            bioPage = last.bioPage
+            similar = last.similar
             isLoading = false
         }
         // Drawn from the phone at once; the server's answers below replace it.
@@ -336,8 +357,14 @@ struct ArtistDetailView: View {
             // Fetch artist info for the image URL
             var imageURL: URL? = nil
             var biography: String? = nil
-            if let info = try? await SubsonicClient.shared.getArtistInfo2(server: server, id: artistId) {
+            var alike: [Artist] = []
+            if let info = try? await SubsonicClient.shared.getArtistInfo2(server: server, id: artistId, count: 12) {
                 biography = AboutSection.clean(info.biography)
+                // Only those the server holds, round photos at the foot of the page.
+                alike = (info.similarArtist ?? []).map {
+                    Artist(id: $0.id, name: $0.name, coverArt: $0.coverArt ?? "ar-\($0.id)", albumCount: $0.albumCount,
+                           starred: nil, artistImageUrl: nil, playCount: nil)
+                }
                 if let urlStr = info.largeImageUrl ?? info.mediumImageUrl, !urlStr.isEmpty {
                     imageURL = URL(string: urlStr)
                 }
@@ -358,13 +385,16 @@ struct ArtistDetailView: View {
                 server: server, query: result.name, artistCount: 0, albumCount: 100, songCount: 200
             ) {
                 for song in moreResults.song ?? [] {
-                    if !existingIds.contains(song.id) && (song.artistId == artistId || song.artist?.localizedCaseInsensitiveContains(result.name) == true) {
+                    if !existingIds.contains(song.id) && (song.artistId == artistId || credits(song.artist, result.name)) {
                         allArtistSongs.append(song)
                     }
                 }
+                // A composer or producer who sings nothing: the songs they had a hand in,
+                // where the page was empty.
+                if allArtistSongs.isEmpty { allArtistSongs = (moreResults.song ?? []).filter { $0.involves(artistId) } }
                 for album in moreResults.album ?? [] {
                     if !existingAlbumIds.contains(album.id),
-                       album.artist?.localizedCaseInsensitiveContains(result.name) == true {
+                       credits(album.artist, result.name) {
                         allAlbums.append(album)
                         existingAlbumIds.insert(album.id)
                     }
@@ -375,25 +405,33 @@ struct ArtistDetailView: View {
 
             await MainActor.run {
                 isStarred = artistStarred
-                // getTopSongs is Last.fm-backed and often returns only a handful (2 for
-                // some artists), so most of this list is filler appended from search3 in
-                // arbitrary order — under a "Top Songs" heading. Rank by play count so the
-                // heading is honest. Sorting on (playCount, original index) keeps it stable:
-                // Swift's sort isn't, and ties must preserve the server's own ranking,
-                // which getTopSongs already put at the front.
-                topSongs = allArtistSongs.enumerated()
-                    .sorted { a, b in
-                        let pa = a.element.playCount ?? 0, pb = b.element.playCount ?? 0
-                        return pa == pb ? a.offset < b.offset : pa > pb
-                    }
-                    .map(\.element)
+                topSongs = Song.rankedTopSongs(allArtistSongs, popularCount: songs.count)
                 // Newest → oldest (albums without a year sink to the bottom).
                 albums = allAlbums.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
                 artistImageURL = imageURL
-                bio = biography
+                similar = alike
                 isLoading = false
+                // Already known for the artist the server took: its words are theirs.
+                if bio == nil, ArtistIdentity.known(result.name)?.isObvious == true { bio = biography }
                 Self.shown[artistId] = Shown(artist: result, topSongs: topSongs, albums: albums,
-                                             isStarred: artistStarred, imageURL: imageURL, bio: biography)
+                                             isStarred: artistStarred, imageURL: imageURL, bio: bio, bioPage: bioPage,
+                                             similar: alike)
+            }
+
+            // Then who this really is: Wikipedia's words, and the right photo when the server
+            // took a namesake. The server's own words wait for that answer.
+            let match = await ArtistIdentity.match(name: result.name, titles: allAlbums.map(\.name) + allArtistSongs.map(\.title))
+            guard !Task.isCancelled else { return }
+            if let match, await ArtistIdentity.repairPhoto(result.coverArt ?? coverArt, of: result.name, match) { photoVersion += 1 }
+            var wikipedia: ArtistIdentity.Biography?
+            if let match { wikipedia = await ArtistIdentity.biography(deezerId: match.deezerId) }
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                // Without a page, the server's words, unless it took a namesake.
+                bio = wikipedia?.text ?? (match?.isObvious == false ? nil : biography)
+                bioPage = wikipedia?.page
+                Self.shown[artistId]?.bio = bio
+                Self.shown[artistId]?.bioPage = bioPage
             }
         } catch {
             AppLogger.shared.log("❌ Artist load error: \(error.localizedDescription)")
@@ -441,11 +479,30 @@ struct ArtistAllSongsView: View {
     let artistName: String
     let songs: [Song]
     @Environment(AudioPlayer.self) private var player
+    @State private var query = ""
+    /// Most played first, as handed in, or newest release first.
+    @State private var byRelease = false
+
+    /// Newest year first; within a year, the album's own order.
+    private var ordered: [Song] {
+        guard byRelease else { return songs }
+        return songs.enumerated().sorted { a, b in
+            let ya = a.element.year ?? 0, yb = b.element.year ?? 0
+            if ya != yb { return ya > yb }
+            let aa = a.element.album ?? "", ab = b.element.album ?? ""
+            if aa != ab { return aa < ab }
+            let ta = a.element.track ?? 0, tb = b.element.track ?? 0
+            return ta == tb ? a.offset < b.offset : ta < tb
+        }.map(\.element)
+    }
 
     var body: some View {
+        let songs = ordered
+        let matches = FindInSongs.matches(songs, query)
         List {
-            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                SongRowView(song: song, showArtist: false) {
+            ForEach(matches, id: \.song.id) { found in
+                let index = found.index, song = found.song
+                SongRowView(song: song, showArtist: false, scrollsTitle: true) {
                     player.playSong(song, fromQueue: songs, startIndex: index, source: .artist(id: "", name: artistName))
                 }
                 .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
@@ -453,15 +510,33 @@ struct ArtistAllSongsView: View {
                                           bottom: AppSettings.shared.listDensity.verticalPadding,
                                           trailing: 16))
             }
+            if !query.isEmpty, matches.isEmpty {
+                FindInSongsEmpty(query: query)
+            }
             ListEndSpacer()
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .followsFetchCard()
         .scrollContentBackground(.hidden)
         .background(Color.themeBg)
         .scrollIndicators(.hidden)
+        .findInSongs($query, count: songs.count)
         .navigationTitle("Songs by \(artistName)")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Sort By", selection: $byRelease) {
+                        Text("Most Played").tag(false)
+                        Text("Release Date").tag(true)
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .tint(.primary)
+            }
+        }
     }
 }
 
@@ -475,9 +550,78 @@ struct ArtistHeroScroll: Equatable {
     var showsTitle = false
 }
 
+/// An artist page in its photo's colour: dark type rules, the bottom bar in the same colour,
+/// and a band of that colour behind the bar once the name is up there.
+private struct TintedArtistPage: ViewModifier {
+    let page: Color
+    let tinted: Bool
+    let showsTitle: Bool
+
+    func body(content: Content) -> some View {
+        if tinted {
+            content
+                .overlay(alignment: .top) {
+                    LinearGradient(stops: [.init(color: page, location: 0),
+                                           .init(color: page, location: 0.7),
+                                           .init(color: page.opacity(0), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: TabChrome.windowSafeTop + 56)
+                        .ignoresSafeArea(edges: .top)
+                        .opacity(showsTitle ? 1 : 0)
+                        .animation(.easeOut(duration: 0.2), value: showsTitle)
+                        .allowsHitTesting(false)
+                }
+                .tintsBottomChrome(page)
+                .environment(\.colorScheme, .dark)
+                .toolbarColorScheme(.dark, for: .navigationBar)
+                // The back arrow in white, not the app's accent: on a cover's colour the
+                // accent clashed. The page's own buttons already take its colour.
+                .tint(.white)
+        } else {
+            content
+        }
+    }
+}
+
+/// Top songs four to a column, the columns paging sideways with the next one peeking in,
+/// as Apple Music lays them out.
+/// The newest release: its cover, when it came out, its name and what it is.
+struct LatestReleaseCard: View {
+    let album: Album
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 14) {
+                CoverArtImage(coverArt: album.coverArt, size: 104, cornerRadius: 10,
+                              placeholderName: album.name, placeholderKind: .album)
+                VStack(alignment: .leading, spacing: 3) {
+                    if let year = album.year {
+                        Text(verbatim: String(year))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(album.name)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text(album.isSingleOrEP ? "Single" : "Album")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { AlbumMenu(album: album) }
+        .scrollEnter()
+    }
+}
+
 extension View {
     /// An artist page's list under its hero, online or offline alike.
-    func artistHeroPage(_ scroll: Binding<ArtistHeroScroll>, title: String) -> some View {
+    func artistHeroPage(_ scroll: Binding<ArtistHeroScroll>, title: String,
+                        page: Color = Color.themeBg, tinted: Bool = false) -> some View {
         listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
@@ -496,7 +640,8 @@ extension View {
             // Our own fade where the songs meet the bar, not the system's edge effect: that one
             // switched itself off part-way down the page, when the bar took the artist's name.
             .auraScrollEdgeEffectHidden(true)
-            .background(Color.themeBg)
+            .background(page.ignoresSafeArea())
+            .modifier(TintedArtistPage(page: page, tinted: tinted, showsTitle: scroll.wrappedValue.showsTitle))
             // Once the portrait has scrolled away, the bar says whose page this is.
             .navigationTitle(scroll.wrappedValue.showsTitle ? title : "")
             .navigationBarTitleDisplayMode(.inline)
@@ -516,14 +661,22 @@ struct ArtistHero: View {
     let coverArt: String?
     let artistImageURL: URL?
     let name: String
-    /// How many times the reader has played the artist — every album's plays together. Nil
-    /// until the albums are in.
-    let plays: Int?
-    let isLoading: Bool
     /// How far the list is pulled past its top, in points. Zero at rest.
     let stretch: CGFloat
+    /// The colour the photo dissolves into: the page's own once it is read from the photo.
+    var page: Color = Color.themeBg
     /// Opens the artist's About page, from the photo or the name.
     var onTap: (() -> Void)? = nil
+    /// The round Play at the right of the name, playing the top songs. None while they load.
+    var onPlay: (() -> Void)? = nil
+    /// The artist is playing: the round button shows Pause.
+    var isPlaying = false
+    /// Hands out the photo once shown, for the page to take its colour.
+    var onImage: ((UIImage) -> Void)? = nil
+    /// Buttons laid on the bottom of the photo, under the name. Inside the hero rather than
+    /// in a row of their own: between two rows the photo's last line landed on a fraction of
+    /// a pixel while scrolling, and the strip of page under it flickered.
+    var actions: AnyView? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var logo: UIImage?
@@ -544,6 +697,8 @@ struct ArtistHero: View {
 
     /// Band at the bottom where the picture fades into the page.
     private static let dissolve: CGFloat = 56
+    /// The actions' strip: 10 above the 40-point buttons, as when they had a row of their own.
+    private static let actionsBand: CGFloat = 50
 
     /// Every word mark gets about the same surface, so a wide block (Avicii) no longer
     /// outweighs a square script (Martin Garrix); the caps keep the extremes in bounds.
@@ -555,16 +710,19 @@ struct ArtistHero: View {
     }
 
     var body: some View {
-        let height = Self.height
+        let band = actions == nil ? 0 : Self.actionsBand
+        let height = Self.height + band
+        let fade = Self.dissolve + band
         ZStack(alignment: .bottomLeading) {
             // The pull grows the header upward, so the face target moves down with it: the
             // photo zooms in as it is pulled, the face riding down with the page.
             ArtistImageView(coverArt: coverArt, artistImageURL: artistImageURL, fillsFrame: true,
                             faceTarget: .init(faceCenterY: stretch + Self.faceCenterY), artistName: name,
-                            onTap: onTap)
+                            onTap: onTap, onImage: onImage)
                 .frame(maxWidth: .infinity)
                 .frame(height: height + stretch)
                 .clipped()
+                .bleedsUnderSideColumn()
 
             // Darkens the lower half so the name reads over any photograph — a white
             // press shot as much as a dark one. Not optional: without it, white type on a
@@ -573,13 +731,18 @@ struct ArtistHero: View {
                 .init(color: .clear, location: 0.35),
                 .init(color: .black.opacity(0.6), location: 0.8),
             ], startPoint: .top, endPoint: .bottom)
+                .bleedsSideways()
                 .allowsHitTesting(false)
 
             // The dissolve itself: the last band of the picture fades into the page, so
             // there is no bottom edge to see.
-            LinearGradient(colors: [.clear, Color.themeBg],
+            // Solid a little before the edge, so no line of photo is left on it.
+            LinearGradient(stops: [.init(color: .clear, location: 0),
+                                   .init(color: page, location: 0.85),
+                                   .init(color: page, location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.dissolve)
+                .frame(height: fade)
+                .bleedsSideways()
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
 
@@ -605,20 +768,8 @@ struct ArtistHero: View {
                         .minimumScaleFactor(0.6)
                         .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
                 }
-                // What the reader has of the artist, small under the name: their plays. The
-                // album count said what the grid below says anyway.
-                if let plays {
-                    Text(plays == 1 ? "1 play" : "\(plays.formatted()) plays")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.75))
-                } else if isLoading {
-                    // The shape of the line to come, over the photo: white, not the grey
-                    // skeletons use on the page.
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(.white.opacity(0.3))
-                        .frame(width: 64, height: 11)
-                        .shimmering()
-                }
+                // The name alone, as Apple Music has it: a play count under it read "1 play"
+                // for most artists of a library. The count stays on the artist's About page.
             }
             // 16, the same column as Top Songs and the rows below, so the name lines up
             // with everything under it rather than sitting a few points off. On an iPad the
@@ -628,9 +779,34 @@ struct ArtistHero: View {
             // the actions just beneath. Over a dark page the dissolve fades to black and
             // white type stays legible across it. Over a light page it fades to white, so
             // there the name is held clear of the band instead.
-            .padding(.bottom, pageIsDark ? 20 : Self.dissolve)
+            .padding(.bottom, (pageIsDark ? 20 : Self.dissolve) + band)
+            // Clear of the round Play on the right.
+            .padding(.trailing, onPlay == nil ? 0 : 56)
             .contentShape(Rectangle())
             .onTapGesture { onTap?() }
+
+            if let onPlay {
+                Button(action: onPlay) {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(page)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 44, height: 44)
+                        .background(.white, in: Circle())
+                        .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(isPlaying ? Text("Pause") : Text("Play"))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 16 + Pad.side)
+                .padding(.bottom, (pageIsDark ? 20 : Self.dissolve) + band)
+                .transition(.opacity)
+            }
+
+            if let actions {
+                actions
+                    .padding(.horizontal, 16 + Pad.side)
+            }
         }
         .frame(height: height + stretch)
         .task(id: name) {
@@ -672,6 +848,8 @@ struct ArtistImageView: View {
     @State private var imageKey: String?
     @State private var analysis: (key: String, value: FaceFraming.Analysis)?
     @State private var showFullScreen = false
+    /// Neither the server nor the outside photo had a picture: only then the microphone.
+    @State private var missing = false
 
     private var requestSize: Int {
         ArtworkCache.normalizedSize(Int(size * UIScreen.main.scale))
@@ -697,7 +875,11 @@ struct ArtistImageView: View {
     private var currentImage: UIImage? {
         guard let key = cacheKey else { return nil }
         if let image, imageKey == key { return image }
-        return ArtworkCache.shared.image(for: key)
+        if let exact = ArtworkCache.shared.memoryImage(for: key) { return exact }
+        // Another size of the same picture, warmed ahead or shown elsewhere: in at once,
+        // the exact size following, rather than an empty circle while it loads.
+        if let coverArt, !coverArt.isEmpty { return ArtworkCache.shared.cachedImageAnySize(forCoverArt: coverArt) }
+        return nil
     }
 
     /// Keeps showing the previous picture while a changed key loads its own.
@@ -749,15 +931,19 @@ struct ArtistImageView: View {
         Group {
             if let img = resolvedImage {
                 Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
-            } else {
+            } else if missing || cacheKey == nil {
                 Circle().fill(Color(.systemGray5))
                     .overlay {
                         Image(systemName: "music.mic")
                             .foregroundStyle(.secondary)
                             .font(.system(size: size * 0.3))
                     }
+            } else {
+                // On its way: a quiet circle that the photo fades into.
+                Circle().fill(Color.primary.opacity(0.07))
             }
         }
+        .animation(.easeOut(duration: 0.25), value: resolvedImage != nil)
         .frame(width: size, height: size)
         .clipShape(Circle())
         .contentShape(Circle())
@@ -827,7 +1013,8 @@ struct ArtistImageView: View {
         #if !APPSTORE_BUILD
         // Framed, such a face stays under the clock and the buttons: Apple Music's portrait
         // takes its place, under the same key, so the page opened again shows it at once.
-        if FaceFraming.cutsTheHead(result.face), let artistName,
+        // Not for a namesake: that page only has the name to go by.
+        if FaceFraming.cutsTheHead(result.face), let artistName, ArtistIdentity.known(artistName)?.isObvious != false,
            let portrait = await FaceFraming.appleMusicPortrait(of: artistName) {
             let its = await FaceFraming.analyse(portrait, key: "\(key)_apple")
             if its.face != nil, !FaceFraming.cutsTheHead(its.face) {
@@ -838,8 +1025,30 @@ struct ArtistImageView: View {
             }
         }
         #endif
+        // No face at all: the server may have taken a namesake's picture (Navidrome's Adele
+        // was another Adele's vinyl label). Deezer's best-followed artist of that name, if
+        // its photo has one, stands in for it everywhere the artist is shown.
+        if result.face == nil, let artistName, let coverArt, !coverArt.isEmpty,
+           !Self.triedDeezer.contains(key) {
+            Self.triedDeezer.insert(key)
+            if let portrait = await FaceFraming.deezerPortrait(of: artistName) {
+                let its = await FaceFraming.analyse(portrait, key: "\(key)_deezer")
+                if its.face != nil {
+                    for size in [ArtworkCache.thumbSize, ArtworkCache.fullSize, ArtworkCache.heroSize] {
+                        ArtworkCache.shared.store(portrait, for: "\(coverArt)_\(size)")
+                    }
+                    FaceFraming.remember(its, for: key)
+                    await MainActor.run { show(portrait, for: key); analysis = (key, its) }
+                    return
+                }
+            }
+        }
         await MainActor.run { analysis = (key, result) }
     }
+
+    /// Pages already sent to Deezer this launch, so a faceless photo that Deezer can't better
+    /// isn't asked about again on every visit.
+    nonisolated(unsafe) private static var triedDeezer: Set<String> = []
 
     private func loadImage() async {
         guard let key = cacheKey else { return }
@@ -879,6 +1088,7 @@ struct ArtistImageView: View {
             return
         }
 
+        if !Task.isCancelled { await MainActor.run { missing = true } }
         AppLogger.shared.log("❌ Artist image unavailable — coverArt: \(coverArt ?? "nil"), externalURL: \(artistImageURL?.absoluteString ?? "nil")")
     }
 
@@ -890,17 +1100,19 @@ struct ArtistImageView: View {
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 return nil
             }
-            return UIImage(data: data)
+            return UIImage(data: data).flatMap { GenericArtwork.isGeneric($0) ? nil : $0 }
         } catch {
             return nil
         }
     }
 }
 
-/// The server's words about an artist or an album (Last.fm's, through Navidrome): four
-/// lines, the rest a tap away.
+/// Words about an artist or an album, Wikipedia's or the server's (Last.fm's, through
+/// Navidrome): four lines, the rest a tap away.
 struct AboutSection: View {
     let text: String
+    /// Wikipedia's page, when the words are its own.
+    var page: URL? = nil
     @State private var expanded = false
 
     var body: some View {
@@ -913,6 +1125,7 @@ struct AboutSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() } }
+            if let page { WikipediaLink(page: page) }
         }
         .scrollEnter()
         .listRowSeparator(.hidden)
@@ -938,6 +1151,19 @@ struct AboutSection: View {
     }
 }
 
+/// Where the words come from, as Wikipedia's licence asks.
+struct WikipediaLink: View {
+    let page: URL
+
+    var body: some View {
+        Link(destination: page) {
+            Text(verbatim: "Wikipedia · CC BY-SA 4.0").font(.footnote)
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.tertiary)
+    }
+}
+
 /// An artist's own page: their photos to swipe through (the server's, and Deezer's when it
 /// has another), the name, what the reader has of them, and the whole biography.
 struct ArtistAboutView: View {
@@ -945,6 +1171,7 @@ struct ArtistAboutView: View {
     let coverArt: String?
     let artistImageURL: URL?
     let bio: String?
+    var bioPage: URL? = nil
     let plays: Int?
     let albumCount: Int
     let songCount: Int
@@ -955,7 +1182,7 @@ struct ArtistAboutView: View {
     /// `candidates` without the server's picture and without repeats.
     @State private var morePhotos: [UIImage] = []
     @State private var page = 0
-    private static let photoHeight: CGFloat = TabChrome.windowSafeTop + 420
+    private static var photoHeight: CGFloat { TabChrome.windowSafeTop + 420 }
 
     var body: some View {
         ScrollView {
@@ -977,6 +1204,7 @@ struct ArtistAboutView: View {
                     LinearGradient(colors: [.clear, Color.themeBg], startPoint: .top, endPoint: .bottom)
                         .frame(height: 80).allowsHitTesting(false)
                 }
+                .bleedsUnderSideColumn()
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(name).font(.largeTitle.bold()).lineLimit(2).minimumScaleFactor(0.6)
@@ -991,6 +1219,7 @@ struct ArtistAboutView: View {
                         .foregroundStyle(.primary.opacity(0.85))
                         .textSelection(.enabled)
                         .padding(.horizontal, 16 + Pad.side)
+                    if let bioPage { WikipediaLink(page: bioPage).padding(.horizontal, 16 + Pad.side) }
                 }
             }
         }
@@ -1002,7 +1231,8 @@ struct ArtistAboutView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .task {
             async let deezer = ArtistPhotos.image(for: name)
-            async let gallery = ArtistGallery.images(for: name)
+            // TheAudioDB only has the name to go by: nothing from it for a namesake.
+            async let gallery = ArtistIdentity.known(name)?.isObvious == false ? [] : ArtistGallery.images(for: name)
             if let photo = await deezer { candidates.insert(photo, at: 0); refreshGallery() }
             candidates += await gallery
             refreshGallery()
@@ -1066,127 +1296,3 @@ enum ImageHash {
     }
 }
 
-/// Up to five more photos of an artist from TheAudioDB (its public key): the portrait
-/// and the four fan-art shots. Only for an exact name match.
-enum ArtistGallery {
-    private struct Search: Decodable {
-        let artists: [[String: String?]]?
-    }
-
-    /// TheAudioDB's entry for exactly this name, nil when it has none.
-    static func entry(for name: String) async -> [String: String?]? {
-        var parts = URLComponents(string: "https://www.theaudiodb.com/api/v1/json/123/search.php")!
-        parts.queryItems = [URLQueryItem(name: "s", value: name)]
-        guard let url = parts.url,
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let artist = (try? JSONDecoder().decode(Search.self, from: data))?.artists?.first,
-              artist["strArtist"]??.caseInsensitiveCompare(name) == .orderedSame else { return nil }
-        return artist
-    }
-
-    static func images(for name: String) async -> [UIImage] {
-        guard let artist = await entry(for: name) else { return [] }
-        let urls = ["strArtistThumb", "strArtistFanart", "strArtistFanart2", "strArtistFanart3", "strArtistFanart4"]
-            .compactMap { artist[$0] ?? nil }.compactMap(URL.init(string:))
-        return await withTaskGroup(of: (Int, UIImage?).self) { group in
-            for (i, url) in urls.enumerated() {
-                group.addTask {
-                    let key = "adb_" + SHA256.hash(data: Data(url.absoluteString.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
-                    if let hit = ArtworkCache.shared.image(for: key) { return (i, hit) }
-                    guard let (data, _) = try? await URLSession.shared.data(from: url),
-                          let img = UIImage(data: data) else { return (i, nil) }
-                    ArtworkCache.shared.store(img, for: key)
-                    return (i, img)
-                }
-            }
-            var out: [(Int, UIImage)] = []
-            for await (i, img) in group { if let img { out.append((i, img)) } }
-            return out.sorted { $0.0 < $1.0 }.map(\.1)
-        }
-    }
-}
-
-/// An artist's logo — the transparent word mark TheAudioDB keeps for Kodi — shown in place
-/// of the name over their photo. Only for an exact name match, only a logo on a
-/// transparent ground: a logo printed on a box would come out as a white block.
-enum ArtistLogo {
-    /// Names already looked up without a logo this session, so a page opens without asking again.
-    private static let misses = NSCache<NSString, NSNumber>()
-    private static let memory = NSCache<NSString, UIImage>()
-    /// The logo's own PNG on disk: the artwork cache saves JPEG, which drops the
-    /// transparency, and a mark drawn as a template then came back as a white block.
-    private static var folder: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ArtistLogos", isDirectory: true)
-    }
-
-    /// "2": logos kept trimmed of their empty border; the untrimmed ones are fetched again.
-    private static func key(_ name: String) -> String {
-        "adblogo2_" + SHA256.hash(data: Data(name.lowercased().utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// The logo already on this phone, without asking the network.
-    static func cached(for name: String) -> UIImage? {
-        guard !name.isEmpty else { return nil }
-        let key = key(name)
-        if let hit = memory.object(forKey: key as NSString) { return hit }
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".png")),
-              let hit = UIImage(data: data) else { return nil }
-        memory.setObject(hit, forKey: key as NSString)
-        return hit
-    }
-
-    static func image(for name: String) async -> UIImage? {
-        guard !name.isEmpty, misses.object(forKey: name as NSString) == nil else { return nil }
-        if let hit = cached(for: name) { return hit }
-        let key = key(name)
-        let file = folder.appendingPathComponent(key + ".png")
-        guard let link = await ArtistGallery.entry(for: name)?["strArtistLogo"] ?? nil,
-              let url = URL(string: link),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let raw = UIImage(data: data), isClear(raw) else {
-            misses.setObject(1, forKey: name as NSString)
-            return nil
-        }
-        let logo = trimmed(raw)
-        memory.setObject(logo, forKey: key as NSString)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? (logo.pngData() ?? data).write(to: file)
-        return logo
-    }
-
-    /// The mark without the empty border TheAudioDB's 800 × 310 canvas puts around it:
-    /// centred in that canvas it stood off the left edge and came out small.
-    private static func trimmed(_ image: UIImage) -> UIImage {
-        guard let cg = image.cgImage else { return image }
-        let w = cg.width, h = cg.height
-        var alpha = [UInt8](repeating: 0, count: w * h)
-        guard let ctx = CGContext(data: &alpha, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
-                                  space: CGColorSpaceCreateDeviceGray(),
-                                  bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return image }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        var minX = w, minY = h, maxX = -1, maxY = -1
-        for y in 0..<h {
-            for x in 0..<w where alpha[y * w + x] > 16 {
-                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
-            }
-        }
-        guard maxX >= minX, maxY >= minY,
-              let cut = cg.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1))
-        else { return image }
-        return UIImage(cgImage: cut, scale: image.scale, orientation: .up)
-    }
-
-    /// Whether most of the logo is see-through, as a word mark on nothing is.
-    private static func isClear(_ image: UIImage) -> Bool {
-        guard let cg = image.cgImage else { return false }
-        let w = 48, h = 24
-        var px = [UInt8](repeating: 0, count: w * h * 4)
-        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let solid = stride(from: 3, to: px.count, by: 4).filter { px[$0] > 128 }.count
-        return Double(solid) / Double(w * h) < 0.6
-    }
-}

@@ -9,9 +9,14 @@ struct BufferedProgressBar: View {
     let onSeek: (Double) -> Void
     /// While true (track loading, not started), the track pulses like a skeleton.
     var loading: Bool = false
+    /// Told when a finger starts and stops carrying the song, for a screen whose own swipe
+    /// must leave the bar alone.
+    var onScrub: ((Bool) -> Void)? = nil
 
     @State private var isDragging = false
     @State private var dragValue: Double = 0
+    /// Where the song was when the finger came down: the drag moves it from there.
+    @State private var dragStart: Double?
 
     private let barHeight: CGFloat = 7
     private let thumbSize: CGFloat = 22
@@ -59,21 +64,30 @@ struct BufferedProgressBar: View {
             .frame(height: max(barHeight, thumbSizeDragging))
             .contentShape(Rectangle())
             .gesture(
+                // A touch anywhere on the bar, moved, carries the song by as much as the
+                // finger, from where it was: a tap never jumps it, and the playing point
+                // needn't be aimed at (a stray touch used to jump the song there).
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
+                        let start = dragStart ?? progress
+                        dragStart = start
+                        guard isDragging || abs(value.translation.width) > 3 else { return }
                         isDragging = true
-                        dragValue = max(0, min(1, value.location.x / w))
+                        dragValue = max(0, min(1, start + value.translation.width / max(w, 1)))
                     }
-                    .onEnded { value in
-                        let final = max(0, min(1, value.location.x / w))
-                        onSeek(final)
+                    .onEnded { _ in
+                        if isDragging { onSeek(dragValue) }
+                        dragStart = nil
                         isDragging = false
                     }
             )
         }
         .frame(height: thumbSizeDragging)
+        // Time runs left to right in every language, and so does the finger that drags it.
+        .environment(\.layoutDirection, .leftToRight)
         // A light tap on grabbing the bar, then a tick at every tenth of the song.
         .sensoryFeedback(.impact(weight: .light), trigger: isDragging) { _, new in new }
+        .onChange(of: isDragging) { _, dragging in onScrub?(dragging) }
         .sensoryFeedback(.selection, trigger: Int(dragValue * 10)) { _, _ in isDragging }
     }
 

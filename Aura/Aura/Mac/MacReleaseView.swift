@@ -63,17 +63,16 @@ struct MacReleaseView: View {
             VStack(spacing: 0) {
                 MacDetailHeader(coverArt: release.largeCover, title: release.title, subtitle: meta,
                                 placeholderName: release.title) {
-                    Button { play(nil) } label: { Label("Play", systemImage: "play.fill") }
+                    MacCircleButton(systemImage: "shuffle", help: "Shuffle") { player.playShuffled(songs, source: source) }
                         .disabled(songs.isEmpty)
-                    Button { player.playShuffled(songs, source: source) } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                    }
+                    MacPlayPill { play(nil) }
+                        .disabled(songs.isEmpty)
                     .disabled(songs.isEmpty)
                     #if !APPSTORE_BUILD
                     if canFetch && !isWhole { getAll }
                     #endif
                     if let link = release.link.flatMap(URL.init(string:)) {
-                        Link(destination: link) { Label("Open in Deezer", systemImage: "arrow.up.right") }
+                        Link(destination: link) { Label(String(localized: release.linkTitle), systemImage: "arrow.up.right") }
                     }
                 }
                 Divider()
@@ -94,6 +93,8 @@ struct MacReleaseView: View {
             }
         }
         .background { ZStack { ArtworkCanvas(coverArt: release.largeCover, height: 640); MacFadingGrid() } }
+        // The phone's top veil: the page scrolls away under its own colour, not cut at the window's edge.
+        .overlay(alignment: .top) { MacTopVeil(coverArt: release.largeCover) }
         .navigationTitle(release.title)
         .task { await load() }
     }
@@ -203,7 +204,7 @@ struct MacReleaseView: View {
         case .failed?: return String(localized: "Try Again")
         case .ready?: return String(localized: "In Your Library")
         case .downloading? where fetch!.progress > 0:
-            return "\(fetch!.headline) · \(fetch!.progress.formatted(.percent.precision(.fractionLength(0))))"
+            return "\(fetch!.headline), \(fetch!.progress.formatted(.percent.precision(.fractionLength(0))))"
         default: return fetch!.headline
         }
     }

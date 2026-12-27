@@ -10,36 +10,39 @@ struct AboutView: View {
     /// Single source of truth for outbound links — edit here when the repo goes public.
     fileprivate enum Links {
         static let github = URL(string: "https://github.com/adrbn/aura")!
+        static let appID = 6818241470
         static let review = URL(string: "https://apps.apple.com/app/id6818241470?action=write-review")!
         static let kofi = URL(string: "https://ko-fi.com/adrbn")!
         static let site = URL(string: "https://aura.adrbn.dev")!
         static let privacy = URL(string: "https://aura.adrbn.dev/privacy")!
     }
 
-    /// "1.0.0 · build 181" — marketing version + build, read live from the bundle (never hardcoded).
+    /// The App Store's own page for Aura, opened over About from the icon.
+    @State private var showStorePage = false
+
+    /// "1.0.0 (181)" — marketing version + build, read live from the bundle (never hardcoded).
     private var versionString: String { SettingsView.appVersion }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 26) {
+                SettingsPageTitle("About")
                 hero
                 descriptionCard
                 featureCard
+                supportButtons
                 linksCard
                 supportersCard
-                contributorsCard
                 footer
             }
             .padding(.horizontal, 20)
-            // Clear the floating mini-player + tab bar so the footer can scroll fully
-            // into view and be read — otherwise the last line sits under the now-playing bar.
-            .padding(.bottom, 150 + BottomChrome.shared.cardInset)
+            .padding(.bottom, 24)
         }
+        .endsAboveBottomChrome()
         .scrollIndicators(.hidden)
         .scrollContentBackground(.hidden)
-        .background(Color.themeBg)
-        .navigationTitle("about")
-        .navigationBarTitleDisplayMode(.inline)
+        .tabRootCanvas()
+        .settingsPageBar("About")
     }
 
     // MARK: Hero
@@ -70,9 +73,14 @@ struct AboutView: View {
                             .blur(radius: 42)
                     )
                     .padding(.top, 24)
+                    .onTapGesture { showStorePage = true }
+                    .sheet(isPresented: $showStorePage) {
+                        StoreProductSheet(appID: Links.appID).ignoresSafeArea()
+                    }
+                    .accessibilityAddTraits(.isButton)
             }
 
-            Text("aura")
+            Text("Aura")
                 .font(AppTypography.display(44, relativeTo: .largeTitle))
                 .foregroundStyle(.primary)
 
@@ -117,7 +125,7 @@ struct AboutView: View {
         card(padding: 4) {
             VStack(spacing: 0) {
                 featureRow(icon: "swift", title: "Native & fast",
-                           subtitle: "Built entirely in SwiftUI for iOS 26.")
+                           subtitle: "Built entirely in SwiftUI.")
                 rowDivider
                 featureRow(icon: "externaldrive.connected.to.line.below", title: "Your server, your rules",
                            subtitle: "Streams straight from your Navidrome / Subsonic.")
@@ -142,14 +150,8 @@ struct AboutView: View {
     private var linksCard: some View {
         card(padding: 4) {
             VStack(spacing: 0) {
-                linkRow(icon: .symbol("star.fill"),
-                        title: "Rate Aura", detail: "App Store", url: Links.review)
-                rowDivider
                 linkRow(icon: .asset("GitHubMark"),
                         title: "Source & updates", detail: "GitHub", url: Links.github)
-                rowDivider
-                linkRow(icon: .symbol("cup.and.saucer.fill"),
-                        title: "Support Aura", detail: "Ko-fi", url: Links.kofi)
                 rowDivider
                 linkRow(icon: .symbol("globe"),
                         title: "Website", detail: "aura.adrbn.dev", url: Links.site)
@@ -160,10 +162,26 @@ struct AboutView: View {
         }
     }
 
-    // MARK: Supporters
+    // MARK: Support
 
-    /// Ko-fi supporters who gave for Aura, under the name they chose to show there.
-    private static let supporters = ["Greg", "DummyHead"]
+    /// The two asks as real buttons: a review on the App Store, a coffee on Ko-fi.
+    private var supportButtons: some View {
+        HStack(spacing: 10) {
+            Link(destination: Links.review) {
+                Label("Rate Aura", systemImage: "star.fill")
+                    .foregroundStyle(.black)
+                    .modifier(SupportButtonLabel(fill: accent))
+            }
+            Link(destination: Links.kofi) {
+                Label("Support Aura", systemImage: "cup.and.saucer.fill")
+                    .foregroundStyle(accent)
+                    .modifier(SupportButtonLabel(fill: accent.opacity(0.15)))
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Supporters
 
     private var supportersCard: some View {
         card {
@@ -171,34 +189,9 @@ struct AboutView: View {
                 Label("Supporters", systemImage: "heart.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(accent)
-                Text("Their coffees keep Aura going.")
+                Text("Thank you to everyone whose coffees on Ko-fi keep Aura going.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(Self.supporters.joined(separator: " · "))
-                    .font(.subheadline.weight(.medium))
-                    .padding(.top, 4)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    // MARK: Contributors
-
-    /// People whose pull requests are in Aura, under their GitHub name.
-    private static let contributors = ["Wai Han (waihankan)"]
-
-    private var contributorsCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Contributors", systemImage: "chevron.left.forwardslash.chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(accent)
-                Text("Their code is part of Aura.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(Self.contributors.joined(separator: " · "))
-                    .font(.subheadline.weight(.medium))
-                    .padding(.top, 4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -216,7 +209,7 @@ struct AboutView: View {
             Text("Typeset in Vavin — SIL Open Font License 1.1")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
-            Text("© 2026 · Made for people who own their music")
+            Text("© 2026, made for people who own their music")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -303,6 +296,30 @@ struct AboutView: View {
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             )
     }
+}
+
+private struct SupportButtonLabel: ViewModifier {
+    let fill: Color
+    func body(content: Content) -> some View {
+        content
+            .font(.body.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(fill, in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
+/// The App Store's product page, shown inside the app.
+private struct StoreProductSheet: UIViewControllerRepresentable {
+    let appID: Int
+    func makeUIViewController(context: Context) -> SKStoreProductViewController {
+        let store = SKStoreProductViewController()
+        store.loadProduct(withParameters: [SKStoreProductParameterITunesItemIdentifier: appID])
+        return store
+    }
+    func updateUIViewController(_ controller: SKStoreProductViewController, context: Context) {}
 }
 
 // MARK: - Support prompt

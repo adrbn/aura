@@ -42,9 +42,10 @@ struct MacMixesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 28)
                 .padding(.top, 26)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 168, maximum: 230), spacing: 20)],
-                      spacing: 22) {
-                ForEach(generator.mixes) { mix in
+            // Big covers on a big screen: at 168 pt ten mixes sat in one thin strip.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 340), spacing: 24)],
+                      spacing: 28) {
+                ForEach(shelf) { mix in
                     NavigationLink(value: mix) { tile(mix) }.buttonStyle(MacPressStyle())
                         .contextMenu { MacMixMenuItems(mix: mix) }
                 }
@@ -52,6 +53,15 @@ struct MacMixesView: View {
             .padding(.horizontal, 28)
             .padding(.vertical, 20)
         }
+    }
+
+    /// The phone's list: Discover Daily leads once it has something (the radar has its own
+    /// place in the sidebar), no two covers on the same artist's face.
+    private var shelf: [Mix] {
+        var mixes: [Mix] = []
+        if let daily = DiscoverDailyService.shared.current, !daily.songs.isEmpty { mixes.append(daily.mix) }
+        mixes += generator.mixes.filter { $0.id != "discover_daily" }
+        return CoverArtists.distinctLeads(mixes)
     }
 
     private func tile(_ mix: Mix) -> some View {
@@ -63,8 +73,8 @@ struct MacMixesView: View {
             .aspectRatio(1, contentMode: .fit)
             .macHoverLift()
             VStack(alignment: .leading, spacing: 1) {
-                Text(mix.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                Text(mix.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                MarqueeText(text: mix.title, font: .system(size: 13, weight: .medium), alignment: .leading)
+                MarqueeText(text: mix.subtitle, font: .system(size: 12), color: .secondary, alignment: .leading)
             }
         }
     }
@@ -82,12 +92,12 @@ struct MacMixDetailView: View {
             MacDetailHeader(
                 coverArt: mix.coverArt,
                 title: mix.title,
-                subtitle: String(localized: "\(mix.subtitle) · \(mix.songs.count) songs"),
+                subtitle: String(localized: "\(mix.subtitle), \(mix.songs.count) songs"),
                 placeholderName: mix.title,
                 mix: mix
             ) {
-                Button { play(shuffled: false) } label: { Label("Play", systemImage: "play.fill") }
-                Button { play(shuffled: true) } label: { Label("Shuffle", systemImage: "shuffle") }
+                MacCircleButton(systemImage: "shuffle", help: "Shuffle") { play(shuffled: true) }
+                MacPlayPill { play(shuffled: false) }
                 // Offered again once the mix is regenerated with other songs. Not radar/Discover Daily:
                 // previews aren't server songs.
                 if !mix.songs.isEmpty && mix.kind != .radar && mix.kind != .discoverDaily {
@@ -111,7 +121,7 @@ struct MacMixDetailView: View {
         guard !isSaving, let server = ServerManager.shared.currentServer else { return }
         isSaving = true
         defer { isSaving = false }
-        let name = "\(mix.title) • \(Date().formatted(.dateTime.month(.abbreviated).day()))"
+        let name = "\(mix.title), \(Date().formatted(.dateTime.month(.abbreviated).day()))"
         do {
             let existing = try await SubsonicClient.shared.getPlaylists(server: server)
             let existingId = existing.first(where: { $0.name == name })?.id

@@ -8,7 +8,7 @@ enum PlaylistCovers {
         let config = URLSessionConfiguration.default
         config.httpCookieAcceptPolicy = .always
         config.httpShouldSetCookies = true
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: ServerTrust.Delegate.shared, delegateQueue: nil)
     }()
 
     /// Sets the playlist's picture. True once the server took it.

@@ -14,8 +14,7 @@
 "Go back a track in ${applicationName}" = "Gehe einen Titel zurück in ${applicationName}";
 "Shuffle ${applicationName}" = "Zufällige Wiedergabe in ${applicationName}";
 "Toggle shuffle in ${applicationName}" = "Zufällige Wiedergabe umschalten in ${applicationName}";
-"Repeat in ${applicationName}" = "Wiederholung in ${applicationName}";
-"Change repeat in ${applicationName}" = "Wiederholung ändern in ${applicationName}";
+"Play ${song} in ${applicationName}" = "Spiele ${song} in ${applicationName}";
 "Play ${playlist} in ${applicationName}" = "Spiele ${playlist} in ${applicationName}";
 "Play the ${playlist} playlist in ${applicationName}" = "Spiele die Playlist ${playlist} in ${applicationName}";
 "Play the album ${album} in ${applicationName}" = "Spiele das Album ${album} in ${applicationName}";

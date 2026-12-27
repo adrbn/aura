@@ -59,7 +59,7 @@ struct MacPendingNavigation: ViewModifier {
                           artistId: found.artistId, coverArt: found.coverArt,
                           songCount: found.songCount, duration: found.duration,
                           year: found.year, genre: found.genre, starred: nil,
-                          created: nil, playCount: nil))
+                          created: nil, playCount: nil, artists: found.artists))
     }
 
     private func openPlaylist(_ id: String) async {

@@ -41,6 +41,13 @@ struct NowPlayingSnapshot: Codable, Equatable {
             .appendingPathComponent("nowplaying-cover.jpg")
     }
 
+    /// A Get It's cover, for its Lock Screen card: the widget can't fetch it itself.
+    static func fetchCoverURL(_ id: String) -> URL? {
+        let name = id.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?
+            .appendingPathComponent("fetch-cover-\(name).jpg")
+    }
+
     /// The app's accent for the Live Activities, which can't read the app's settings.
     static var accent: Color {
         guard let c = defaults?.array(forKey: "accentRGB") as? [Double], c.count == 3 else { return .pink }

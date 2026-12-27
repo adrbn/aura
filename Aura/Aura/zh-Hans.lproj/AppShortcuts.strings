@@ -20,9 +20,7 @@
 "Shuffle ${applicationName}" = "${applicationName}随机播放";
 "Toggle shuffle in ${applicationName}" = "切换${applicationName}的随机播放";
 
-"Repeat in ${applicationName}" = "${applicationName}重复播放";
-"Change repeat in ${applicationName}" = "更改${applicationName}的重复模式";
-
+"Play ${song} in ${applicationName}" = "用${applicationName}播放${song}";
 "Play ${playlist} in ${applicationName}" = "用${applicationName}播放${playlist}";
 "Play the ${playlist} playlist in ${applicationName}" = "用${applicationName}播放播放列表${playlist}";
 

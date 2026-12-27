@@ -4,6 +4,7 @@ import Foundation
 /// - `entries`: a small, deduplicated "recently played" list for the Home screen.
 /// - `plays`:   an append-only, richer log used to build listening stats / Wrapped.
 final class PlayHistory: @unchecked Sendable {
+    static let didRecord = Notification.Name("PlayHistory.didRecord")
     static let shared = PlayHistory()
 
     private let key = "musika_play_history"
@@ -36,6 +37,9 @@ final class PlayHistory: @unchecked Sendable {
         let playedAt: Date
         /// The server it was played from; nil in logs written before it was kept.
         var serverId: String?
+        /// Where it was played from (an album, a playlist, a radio…), for the history's
+        /// groups; nil in logs written before it was kept.
+        var source: PlaybackSource? = nil
     }
 
     private init() {
@@ -50,7 +54,7 @@ final class PlayHistory: @unchecked Sendable {
     }
 
     /// Record a song play — updates both the recents list and the rich stats log.
-    func record(song: Song, serverId: String?) {
+    func record(song: Song, serverId: String?, source: PlaybackSource? = nil) {
         lock.lock()
         // Recents (deduped, newest first).
         entries.removeAll { $0.songId == song.id }
@@ -68,7 +72,8 @@ final class PlayHistory: @unchecked Sendable {
             coverArt: song.displayCoverArt,
             durationSeconds: max(0, song.duration ?? 0),
             playedAt: Date(),
-            serverId: serverId
+            serverId: serverId,
+            source: source
         ))
         pruneLogLocked()
         let entriesSnapshot = entries
@@ -76,6 +81,8 @@ final class PlayHistory: @unchecked Sendable {
         lock.unlock()
         save(entriesSnapshot)
         saveLog(playsSnapshot)
+        // An open history page shows it straight away.
+        DispatchQueue.main.async { NotificationCenter.default.post(name: PlayHistory.didRecord, object: nil) }
     }
 
     /// Back-compat entry point for callers that only have a song id.

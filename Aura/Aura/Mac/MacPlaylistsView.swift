@@ -143,7 +143,8 @@ struct MacPlaylistsView: View {
                     Button("New Playlist") { startCreating() }
                 }
             } else {
-                MacGrid(items: entries, isLoading: isLoading, emptyMessage: "No playlists") { entry in
+                MacGrid(items: entries, isLoading: isLoading, emptyMessage: "No playlists",
+                        coverArt: { if case .playlist(let p) = $0 { p.coverArt } else { nil } }) { entry in
                     switch entry {
                     case .folder(let path, let name, let count): folderTile(path: path, name: name, count: count)
                     case .playlist(let playlist): playlistTile(playlist)
@@ -391,6 +392,7 @@ struct MacPlaylistDetailView: View {
     @State private var serverManager = ServerManager.shared
     @State private var player = AudioPlayer.shared
     @State private var downloads = DownloadManager.shared
+    @State private var settings = AppSettings.shared
     @State private var songs: [Song] = []
     @State private var name: String?
     @State private var comment: String?
@@ -419,10 +421,13 @@ struct MacPlaylistDetailView: View {
                     .compactMap { $0 }.joined(separator: "\n"),
                 placeholderName: playlist.name
             ) {
-                Button { play(shuffled: false) } label: { Label("Play", systemImage: "play.fill") }
-                Button { play(shuffled: true) } label: { Label("Shuffle", systemImage: "shuffle") }
-                MacPinButton(playlistId: playlist.id, asLabel: true)
-                Menu {
+                MacCircleButton(systemImage: "shuffle", help: "Shuffle") { play(shuffled: true) }
+                MacPlayPill { play(shuffled: false) }
+                MacCircleButton(systemImage: settings.isPinned(playlist.id) ? "pin.fill" : "pin",
+                                help: settings.isPinned(playlist.id) ? "Unpin" : "Pin") {
+                    settings.togglePin(playlistId: playlist.id)
+                }
+                MacMoreMenu {
                     // Shuffled, as the phone adds a playlist to the queue.
                     Button { player.addToQueue(songs.shuffled()) } label: {
                         Label("Add to Queue", systemImage: "text.append")
@@ -450,10 +455,7 @@ struct MacPlaylistDetailView: View {
                     Button(role: .destructive) { deleting = [playlist] } label: {
                         Label("Delete Playlist", systemImage: "trash")
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
                 }
-                .menuIndicator(.hidden)
             }
             .id(coverId)
             Divider()
@@ -528,17 +530,20 @@ struct MacPlaylistDetailView: View {
         }
     }
 
+    /// The whole block, title and padding included, is one scroll view capped in height: it
+    /// adds nothing to the page's minimum height, so arriving a few seconds after the songs it
+    /// shrinks to the room left instead of pushing the player bar out of the window (issue 66).
     private var suggestionsSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Suggestions").font(.title3.bold())
-                Spacer()
-                Button { Task { await refreshSuggestions() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless)
-                    .help("Refresh Suggestions")
-                    .accessibilityLabel("Refresh Suggestions")
-            }
-            ScrollView {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Suggestions").font(.title3.bold())
+                    Spacer()
+                    Button { Task { await refreshSuggestions() } } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless)
+                        .help("Refresh Suggestions")
+                        .accessibilityLabel("Refresh Suggestions")
+                }
                 LazyVStack(spacing: 0) {
                     ForEach(suggestions) { song in
                         HStack(spacing: 4) {
@@ -556,10 +561,16 @@ struct MacPlaylistDetailView: View {
                     }
                 }
             }
-            .frame(height: 220)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 12)
+        .frame(maxHeight: 300)
+        // A panel of its own: a hairline under the songs didn't show in dark mode, and the
+        // rows drew over the songs above while scrolling.
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
     }
 
     /// Like a few of its songs, or what played lately when it is empty, as on the phone.
@@ -666,18 +677,19 @@ private struct MacPlaylistSongTable: View {
             }
             .width(34)
             TableColumn("Title") { row in
-                Text(row.song.title)
+                Text(row.song.displayTitle)
                     .foregroundStyle(row.song.id == player.currentSong?.id ? Color.appAccent : .primary)
                     .lineLimit(1)
                     .padding(.vertical, 5)
             }
             .width(min: 180, ideal: 380)
             TableColumn("Artist") { row in
-                Text(row.song.artist ?? String(localized: "Unknown Artist")).foregroundStyle(.secondary).lineLimit(1)
+                MacArtistLinks(song: row.song, size: nil, truncates: true,
+                               fallback: String(localized: "Unknown Artist"))
             }
             .width(min: 110, ideal: 200, max: 280)
             TableColumn("Album") { row in
-                Text(row.song.album ?? "").foregroundStyle(.secondary).lineLimit(1)
+                MacSongAlbumLink(song: row.song)
             }
             .width(min: 110, ideal: 220, max: 300)
             TableColumn("Rating") { row in MacStars(song: row.song) }

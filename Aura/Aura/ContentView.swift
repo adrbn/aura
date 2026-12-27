@@ -8,6 +8,8 @@ struct ContentView: View {
     @State private var appSettings = AppSettings.shared
     @Environment(\.appAccentColor) private var accentColor
     @State private var showDownloadManager = false
+    /// The App Store build's downloads card, put away by a swipe until the next downloads.
+    @State private var downloadCardHidden = false
     @State private var keyboardVisible = false
     /// The fetch card's height, measured, for the room the pages leave under them.
     @State private var fetchCardHeight: CGFloat = 0
@@ -16,7 +18,8 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if serverManager.hasServer {
+            // No server but the local library chosen: offlineMode is on, so the offline tabs.
+            if serverManager.hasLibrary {
                 if appSettings.offlineMode {
                     offlineContent
                 } else {
@@ -24,6 +27,16 @@ struct ContentView: View {
                 }
             } else {
                 welcomeView
+            }
+        }
+        // Going offline or back rebuilds the tabs: the radio page that was open comes back.
+        .onChange(of: appSettings.offlineMode) {
+            let open = audioPlayer.radioPageOpen
+                || audioPlayer.radioPageClosedAt.map { Date.now.timeIntervalSince($0) < 1 } == true
+            guard open else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                if audioPlayer.isNonstop { audioPlayer.pendingNonstopOpen = true } else { audioPlayer.isShowingRadioPlaylist = true }
             }
         }
         // Online and offline alike, and at launch as well as on coming back to the front.
@@ -58,12 +71,9 @@ struct ContentView: View {
     /// value read once then kept the phone's gap until something else redrew the bars.
     @State private var tabBarBeside = false
 
-    /// Compact Player (beta): the mini player rides in the tab bar instead of floating
-    /// over the tabs, and what floats clears it as well as the bar.
-    private var compactMini: Bool {
-        if #available(iOS 26.1, *) { return appSettings.compactMiniPlayer && !BottomChrome.isPad }
-        return false
-    }
+    /// The compact player: the mini player rides in the tab bar instead of floating over
+    /// the tabs, and what floats clears it as well as the bar.
+    private var compactMini: Bool { appSettings.compactMiniPlayer }
     private var hasMini: Bool { audioPlayer.hasQueue || RemoteLink.shared.connected != nil }
     private var floatingMini: Bool { hasMini && !compactMini }
     /// Something sits at the foot for the rest to stack on: the floating mini player, or
@@ -72,7 +82,7 @@ struct ContentView: View {
     /// From the foot of the safe area to the compact player's top above the bar, so what
     /// floats stays ten points above it.
     private var compactRoom: CGFloat {
-        tabBarGap + (appSettings.compactUntilScroll ? 68 : 48)
+        tabBarGap + 48
     }
 
     /// A tap on the tab already open sets it again: on Search that empties the field, as
@@ -94,11 +104,13 @@ struct ContentView: View {
             TabView(selection: tabSelection) {
                 ForEach(Array(appSettings.tabOrder.enumerated()), id: \.element.id) { index, tab in
                     Tab(tab.title, systemImage: tab.icon, value: index, role: tab.role) {
-                        tabContent(for: tab).readsTabBottomInset().environment(\.isSelectedTab, index == selectedTab)
+                        tabContent(for: tab).readsTabBottomInset().bottomBlur(mini: floatingMini, ground: tab == .settings ? .themeGroupedPageBg : .themeBg).environment(\.isSelectedTab, index == selectedTab)
+                            .tabReselectScrollsFirst()
                     }
                 }
             }
             .tint(appSettings.activeTheme.accentColor)
+            .toggleStyle(AccentSwitchStyle())
             .compactMiniPlayer(hasMini && compactMini)
             .onChange(of: hasMini && compactMini, initial: true) { _, on in BottomChrome.shared.compact = on }
             // Eased, with a little give, so lists ride up and down with the cards instead of jumping.
@@ -121,17 +133,18 @@ struct ContentView: View {
 
                 // Download indicator; the sideload build shows it first in the fetch row.
                 #if APPSTORE_BUILD
-                if DownloadManager.shared.isDownloading {
+                if DownloadManager.shared.showsCard && !downloadCardHidden {
                     DownloadIndicatorView()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { downloadIndicatorHeight = $0 }
-                        .padding(.bottom, stacked ? 10 : tabBarGap - 8)
                         .onTapGesture { showDownloadManager = true }
+                        .modifier(DropToHide { withAnimation(.easeOut(duration: 0.25)) { downloadCardHidden = true } })
+                        .padding(.bottom, stacked ? 10 : tabBarGap - 8)
                         .hidesWhenFolded(hasMini && compactMini)
                 }
                 #else
                 FetchProgressBanner(bottomGap: stacked ? 10 : tabBarGap, height: $fetchCardHeight,
                                     openDownloads: { showDownloadManager = true })
-                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: ReleaseFetcher.shared.fetches.map(\.id))
+                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: ReleaseFetcher.shared.shown.map(\.id))
                     .hidesWhenFolded(hasMini && compactMini)
                 #endif
 
@@ -149,16 +162,16 @@ struct ContentView: View {
                         .zIndex(1)
                 } else if hasMini {
                     Color.clear.frame(height: compactRoom)
-                        // Classic Until Scrolling: the classic one over the open bar. It reads the
-                        // fold on its own, so the bar folding never redraws this view and the tabs.
-                        .overlay(alignment: .bottom) {
-                            if appSettings.compactUntilScroll { ClassicOverOpenBar().padding(.bottom, tabBarGap) }
-                        }
                 }
             }
             // The keyboard doesn't carry them up over what's being typed for: they stay put
             // behind it, faded so they don't show through its glass.
             .ignoresSafeArea(.keyboard)
+            #if APPSTORE_BUILD
+            .onChange(of: DownloadManager.shared.showsCard) { _, now in
+                if !now { downloadCardHidden = false }
+            }
+            #endif
             .opacity(keyboardVisible ? 0 : 1)
             .allowsHitTesting(!keyboardVisible)
 
@@ -179,10 +192,20 @@ struct ContentView: View {
             NowPlayingView()
                 .duoPreview()
         }
+        // The pile opens the centre half-way, on what's on its way; pulled up, it's the
+        // whole centre, the offline library one tab away.
         .sheet(isPresented: $showDownloadManager) {
             NavigationStack {
-                DownloadManagerView()
+                DownloadManagerView(tab: .activity)
             }
+            .presentationDetents([.medium, .large])
+            // Half-way up, the system glass showed Home through a band at the sheet's foot.
+            .presentationBackground(Color.themeBg)
+        }
+        // The downloads' notification leads to their list.
+        .onChange(of: DownloadManager.shared.listAsked, initial: true) { _, asked in
+            guard asked else { return }
+            if audioPlayer.isShowingNowPlaying { audioPlayer.isShowingNowPlaying = false } else { openAskedList() }
         }
         .onChange(of: audioPlayer.pendingArtistId) { _, newId in
             guard newId != nil else { return }
@@ -194,6 +217,9 @@ struct ContentView: View {
         .onChange(of: audioPlayer.pendingAlbumId) { _, newId in
             guard newId != nil else { return }
             openLinkInLibraryIfSettings()
+        }
+        .onChange(of: audioPlayer.pendingRelease) { _, release in
+            if release != nil { openLinkInLibraryIfSettings() }
         }
         .onChange(of: audioPlayer.pendingPlaylistId) { _, newId in
             guard newId != nil else { return }
@@ -221,6 +247,12 @@ struct ContentView: View {
         .onChange(of: audioPlayer.pendingFrequentlyPlayedOpen) { _, newValue in
             if newValue { switchToLibraryTab() }
         }
+        .onChange(of: audioPlayer.pendingLibraryPage) { _, page in
+            if page != nil { switchToLibraryTab() }
+        }
+        #if APPSTORE_BUILD && os(iOS)
+        .onChange(of: SharedFind.shared.query?.id) { _, id in if id != nil { switchToSearchTab() } }
+        #endif
         .onChange(of: audioPlayer.pendingMixId) { _, newId in
             guard newId != nil else { return }
             switchToHomeTab()
@@ -233,6 +265,9 @@ struct ContentView: View {
             await serverManager.testConnection()
             serverManager.startMonitoring()
             // Backfill permanent artwork for existing downloads while we have a connection.
+            // Once the first pages are up: checking every download's files on the main
+            // thread at launch held the app's first seconds.
+            try? await Task.sleep(for: .seconds(15))
             await DownloadManager.shared.ensureOfflineArtwork()
             await DownloadManager.shared.ensureOfflineLyrics()
         }
@@ -251,13 +286,19 @@ struct ContentView: View {
             TabView(selection: tabSelection) {
                 ForEach(Array(appSettings.tabOrder.enumerated()), id: \.element.id) { index, tab in
                     Tab(tab.title, systemImage: tab.icon, value: index, role: tab.role) {
-                        offlineTabContent(for: tab).readsTabBottomInset().environment(\.isSelectedTab, index == selectedTab)
+                        offlineTabContent(for: tab).readsTabBottomInset().bottomBlur(mini: floatingMini, ground: tab == .settings ? .themeGroupedPageBg : .themeBg).environment(\.isSelectedTab, index == selectedTab)
                     }
                 }
             }
             .tint(appSettings.activeTheme.accentColor)
+            .toggleStyle(AccentSwitchStyle())
             .compactMiniPlayer(hasMini && compactMini)
             .onChange(of: hasMini && compactMini, initial: true) { _, on in BottomChrome.shared.compact = on }
+            // As online: the lists end above the selection bar, and drop the room a download
+            // card had when the app went offline.
+            .onChange(of: BottomChrome.shared.selection != nil, initial: true) { _, on in
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { BottomChrome.shared.cardInset = on ? 62 : 0 }
+            }
 
             VStack(spacing: 0) {
                 Spacer()
@@ -273,11 +314,6 @@ struct ContentView: View {
                         .padding(.bottom, tabBarGap)
                 } else if hasMini {
                     Color.clear.frame(height: compactRoom)
-                        // Classic Until Scrolling: the classic one over the open bar. It reads the
-                        // fold on its own, so the bar folding never redraws this view and the tabs.
-                        .overlay(alignment: .bottom) {
-                            if appSettings.compactUntilScroll { ClassicOverOpenBar().padding(.bottom, tabBarGap) }
-                        }
                 }
             }
             .ignoresSafeArea(.keyboard)
@@ -302,6 +338,9 @@ struct ContentView: View {
         }
         .onChange(of: audioPlayer.pendingAlbumId) { _, newId in
             if newId != nil { openLinkInLibraryIfSettings() }
+        }
+        .onChange(of: audioPlayer.pendingRelease) { _, release in
+            if release != nil { openLinkInLibraryIfSettings() }
         }
         .onChange(of: audioPlayer.pendingGenreName) { _, newName in
             if newName != nil { openLinkInLibraryIfSettings() }
@@ -347,9 +386,9 @@ struct ContentView: View {
             + (BottomChrome.shared.selection != nil ? 62 : 0)
         // Songs saving count too, so a page still ends above the download card.
         #if APPSTORE_BUILD
-        return elsewhere + (DownloadManager.shared.isDownloading ? downloadIndicatorHeight + 10 : 0)
+        return elsewhere + (DownloadManager.shared.showsCard ? downloadIndicatorHeight + 10 : 0)
         #else
-        let showsCard = DownloadManager.shared.isDownloading || !ReleaseFetcher.shared.visible.isEmpty
+        let showsCard = DownloadManager.shared.showsCard || !ReleaseFetcher.shared.shown.isEmpty
         return elsewhere + (showsCard ? fetchCardHeight + 10 : 0)
         #endif
     }
@@ -374,6 +413,14 @@ struct ContentView: View {
     /// launches it with `-shot`, `-shotQuery` and `-shotAt`.
     private func shoot() async {
         guard let shot = Shot.name else { return }
+        // A layout check, not a listening session: silent from the first frame.
+        audioPlayer.volume = 0
+        #if os(iOS)
+        // Nobody touches the phone while the captures run: it must not lock itself. Set again
+        // at the end, since the player clears it when a song stops.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = true }
+        #endif
         try? FileManager.default.removeItem(at: Shot.ready)
         guard let server = serverManager.currentServer else { return Shot.note("no server") }
         let query = UserDefaults.standard.string(forKey: "shotQuery") ?? ""
@@ -400,8 +447,6 @@ struct ContentView: View {
         case "nowPlaying", "lyrics":
             guard let songs = try? await SubsonicClient.shared.search3(server: server, query: query).song,
                   let song = songs.first else { return }
-            // A layout check, not a listening session: silent from the first frame.
-            audioPlayer.volume = 0
             audioPlayer.playSong(song, fromQueue: songs, startIndex: 0)
             audioPlayer.isShowingNowPlaying = true
             try? await Task.sleep(for: .seconds(2))
@@ -418,8 +463,21 @@ struct ContentView: View {
         // The script captures the screen only once this says "active": never another app.
         try? await Task.sleep(for: .seconds(3))
         #if os(iOS)
-        Shot.note(UIApplication.shared.applicationState == .active ? "active" : "background")
+        guard UIApplication.shared.applicationState == .active else { return Shot.note("background") }
+        UIApplication.shared.isIdleTimerDisabled = true
+        Shot.note("active")
+        // Someone picks the phone up before the picture is taken: the script reads this again
+        // after its capture and throws the picture away.
+        for await _ in NotificationCenter.default.notifications(named: UIApplication.willResignActiveNotification) {
+            Shot.note("background")
+        }
         #endif
+    }
+    #endif
+
+    #if APPSTORE_BUILD && os(iOS)
+    private func switchToSearchTab() {
+        if let idx = appSettings.tabOrder.firstIndex(of: .search) { selectedTab = idx }
     }
     #endif
 
@@ -448,14 +506,25 @@ struct ContentView: View {
         }
     }
 
+    private func openAskedList() {
+        DownloadManager.shared.listAsked = false
+        showDownloadManager = true
+    }
+
     private func handlePostDismissNavigation() {
+        if DownloadManager.shared.listAsked { openAskedList() }
         if audioPlayer.pendingRadioOpen {
             audioPlayer.pendingRadioOpen = false
-            switchToPlaylistsTab()
-            // At once, under the player as it slides away: a wait here let the slide uncover
-            // the playlists list before the radio was pushed over it. PlaylistsView takes the
-            // flag in onAppear if it mounts now, in onChange if it was already there.
-            audioPlayer.isShowingRadioPlaylist = true
+            if audioPlayer.isNonstop {
+                switchToHomeTab()
+                audioPlayer.pendingNonstopOpen = true
+            } else {
+                switchToPlaylistsTab()
+                // At once, under the player as it slides away: a wait here let the slide uncover
+                // the playlists list before the radio was pushed over it. PlaylistsView takes the
+                // flag in onAppear if it mounts now, in onChange if it was already there.
+                audioPlayer.isShowingRadioPlaylist = true
+            }
         }
         if audioPlayer.pendingFavoritesOpen {
             switchToLibraryTab()
@@ -468,7 +537,7 @@ struct ContentView: View {
         if audioPlayer.pendingRecentlyPlayedOpen {
             switchToLibraryTab()
         }
-        if audioPlayer.pendingFrequentlyPlayedOpen {
+        if audioPlayer.pendingFrequentlyPlayedOpen || audioPlayer.pendingLibraryPage != nil {
             switchToLibraryTab()
         }
     }
@@ -483,70 +552,103 @@ struct ContentView: View {
 // MARK: - Download Indicator
 
 struct DownloadIndicatorView: View {
-    @Environment(\.appAccentColor) private var accentColor
-
     var body: some View {
         let dm = DownloadManager.shared
-        if dm.isDownloading {
+        if let progress = dm.importProgress {
+            importCard(progress)
+        } else if dm.isDownloading {
             let songProgress = dm.currentDownloadId.flatMap { dm.downloadProgress[$0] } ?? 0
             // An album, a playlist or Favorite Songs reads as itself, its ring as the whole set.
             let group = dm.currentGroup
             let ring = group.map { (Double($0.completed) + songProgress) / Double($0.total) } ?? songProgress
 
-            HStack(spacing: 12) {
+            // The fetch card's size and type, so the two read as one stack of cards.
+            HStack(spacing: 10) {
                 ZStack {
                     Circle()
                         .stroke(Color.primary.opacity(0.18), lineWidth: 2.5)
                         .frame(width: 30, height: 30)
                     Circle()
                         .trim(from: 0, to: CGFloat(ring))
-                        .stroke(accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .stroke(Color.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .frame(width: 30, height: 30)
                         .rotationEffect(.degrees(-90))
                         .animation(.easeInOut(duration: 0.2), value: ring)
                     Image(systemName: "arrow.down")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.primary)
                 }
+                .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(group?.name ?? dm.currentDownloadTitle ?? String(localized: "Downloading…"))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                    MarqueeText(text: group?.name ?? dm.currentDownloadTitle ?? String(localized: "Downloading…"),
+                                font: .footnote.weight(.semibold), alignment: .leading)
                     if let group {
-                        Text(verbatim: "\(min(group.completed + 1, group.total)) / \(group.total) · \(dm.currentDownloadTitle ?? "")")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        MarqueeText(text: "\(min(group.completed + 1, group.total)) / \(group.total), \(dm.currentDownloadTitle ?? "")",
+                                    font: .caption2.monospacedDigit(), color: .secondary, alignment: .leading)
                     } else {
                     HStack(spacing: 4) {
                         if let album = dm.currentDownloadAlbum {
-                            Text(album)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            MarqueeText(text: album, font: .caption2, color: .secondary, alignment: .leading)
                         }
                         if dm.totalQueueCount > 1 {
-                            Text("• \(min(dm.completedQueueCount + 1, dm.totalQueueCount))/\(dm.totalQueueCount)")
-                                .font(.caption)
+                            Text("\(min(dm.completedQueueCount + 1, dm.totalQueueCount))/\(dm.totalQueueCount)")
+                                .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
                     }
                     }
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
             .foregroundStyle(.primary)
-            .auraGlass(in: RoundedRectangle(cornerRadius: BottomChrome.shared.pillRadius))
-            .clipShape(RoundedRectangle(cornerRadius: BottomChrome.shared.pillRadius))
-            .padding(.horizontal, BottomChrome.shared.pillSide)
+            // The page's own colour under plain glass: a glass tint saturates it into the cover's
+            // loudest colour, which the page itself never shows.
+            .background(BottomChrome.shared.pageTint ?? .clear, in: Capsule())
+            .auraGlass(in: Capsule())
+            .clipShape(Capsule())
+            .pillFrame()
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(.easeInOut, value: dm.isDownloading)
         }
+    }
+
+    /// Files coming in from the Files app: the download card's look, its ring the share done.
+    private func importCard(_ progress: (done: Int, total: Int, current: String)) -> some View {
+        let ring = Double(progress.done) / Double(max(progress.total, 1))
+        return HStack(spacing: 10) {
+            ZStack {
+                Circle().stroke(Color.primary.opacity(0.18), lineWidth: 2.5).frame(width: 30, height: 30)
+                Circle()
+                    .trim(from: 0, to: CGFloat(ring))
+                    .stroke(Color.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .frame(width: 30, height: 30)
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeInOut(duration: 0.2), value: ring)
+                Image(systemName: "square.and.arrow.down").font(.system(size: 11, weight: .bold))
+            }
+            .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Adding to your library").font(.footnote.weight(.semibold)).lineLimit(1)
+                MarqueeText(text: "\(progress.done + 1) / \(progress.total), \(progress.current)",
+                            font: .caption2.monospacedDigit(), color: .secondary, alignment: .leading)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 10)
+        .padding(.vertical, 8)
+        .foregroundStyle(.primary)
+        .background(BottomChrome.shared.pageTint ?? .clear, in: Capsule())
+        .auraGlass(in: Capsule())
+        .clipShape(Capsule())
+        .pillFrame()
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
@@ -574,14 +676,15 @@ struct ConnectionBanner: View {
 
     var body: some View {
         if isVisible {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: serverManager.hasNetwork ? "exclamationmark.icloud" : "wifi.slash")
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.orange)
 
                 Text(serverManager.hasNetwork ? "Server unreachable" : "No connection")
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
 
                 if serverManager.hasNetwork {
                     Button {
@@ -592,38 +695,52 @@ struct ConnectionBanner: View {
                             isRetrying = false
                         }
                     } label: {
-                        if isRetrying {
-                            ProgressView()
-                                .controlSize(.mini)
-                        } else {
-                            Text("Retry")
-                                .font(.caption.weight(.bold))
+                        Group {
+                            if isRetrying {
+                                ProgressView().controlSize(.mini).tint(.white)
+                            } else {
+                                Text("Retry").font(.footnote.bold())
+                            }
                         }
+                        // The toasts' action button: a soft capsule, not bare words.
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 25)
+                        .background(.white.opacity(0.16), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.secondary.opacity(0.2))
-                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                    .padding(.leading, 2)
                 }
 
                 if !DownloadManager.shared.downloadedSongs.isEmpty {
                     Button {
                         ServerManager.shared.goOfflineManually()
                     } label: {
-                        Text("Go Offline")
-                            .font(.caption.weight(.bold))
+                        Text("Go Offline").font(.footnote.bold())
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 25)
+                            .background(.white.opacity(0.16), in: Capsule())
+                            .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.secondary.opacity(0.2))
-                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                    .padding(.leading, 2)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
-            .padding(.top, 4)
+            // The toasts' glass pill, so the two read as one family: it stayed the old black
+            // pill when the toasts turned to glass.
+            .foregroundStyle(.white)
+            .padding(.leading, 12)
+            // Tight only against a button's own capsule: words alone keep the left's margin.
+            .padding(.trailing, serverManager.hasNetwork || !DownloadManager.shared.downloadedSongs.isEmpty ? 5 : 14)
+            .frame(minHeight: 34)
+            .auraGlass(in: Capsule())
+            .environment(\.colorScheme, .dark)
+            .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+            // The toasts' height: an iPhone Duo reports no top safe area, and the pill sat
+            // against the very edge.
+            .padding(.top, TabChrome.windowSafeTop + 4)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(edges: .top)
             .transition(.move(edge: .top).combined(with: .opacity))
             .animation(.easeInOut(duration: 0.25), value: isVisible)
         }
@@ -651,6 +768,7 @@ struct LoadErrorView: View {
         } actions: {
             Button("Retry", action: retry)
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.appAccent.onFill)
         }
     }
 }
@@ -696,5 +814,76 @@ extension View {
         #else
         self
         #endif
+    }
+}
+
+// MARK: - Blur behind the bottom bar
+
+/// The page blurred and darkened behind the tab bar and the mini player, so their words stay
+/// readable over a white or busy cover. Everything about it is here: without this block and
+/// the two `.bottomBlur` above, nothing is left of it.
+private struct BottomBlur: View {
+    let mini: Bool
+    /// The page's own colour, so that nothing shows where nothing is behind.
+    let ground: Color
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    var body: some View {
+        let chrome = BottomChrome.shared
+        let inset = chrome.tabBottomInset ?? 0
+        // An iPad's bar is at the top, an open iPhone Duo's on the side: then only the
+        // floating mini player is left to back, and nothing at all without it.
+        let bar = !BottomChrome.isPad && inset - (chrome.windowBottomInset ?? 0) > 20
+        let shade = chrome.pageTint ?? ground
+        ZStack {
+            if !solid {
+                PlainBlur()
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.55)],
+                                         startPoint: .top, endPoint: .bottom))
+            }
+            LinearGradient(stops: [.init(color: shade.opacity(0), location: 0),
+                                   .init(color: shade.opacity(0.7), location: 0.5),
+                                   .init(color: shade.opacity(0.9), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .frame(height: bar || mini ? inset + (mini ? (bar ? 70 : 50) : 0) + 36 : 0)
+        // The compact player folded into the bar: a tall blur over so little was in the way.
+        .opacity(chrome.folded ? 0 : 1)
+        .animation(.smooth(duration: 0.3), value: chrome.folded)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A blur that adds no colour. Every system material lightens a dark page, which drew a grey
+/// band at the foot of the screen when nothing was behind it; this one is invisible there.
+private struct PlainBlur: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIVisualEffectView { Untinted(effect: UIBlurEffect(style: .dark)) }
+    func updateUIView(_ view: UIVisualEffectView, context: Context) {}
+
+    private final class Untinted: UIVisualEffectView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // The first subview blurs, the ones over it tint.
+            for tint in subviews.dropFirst() where tint !== contentView { tint.isHidden = true }
+            // It also makes colours more vivid, which showed as a band on a page tinted by its cover.
+            if let blur = subviews.first?.layer, let filters = blur.filters, filters.count > 1 {
+                let plain = filters.filter { "\($0)".localizedCaseInsensitiveContains("blur") }
+                if !plain.isEmpty { blur.filters = plain }
+            }
+        }
+    }
+}
+
+private extension View {
+    func bottomBlur(mini: Bool, ground: Color) -> some View {
+        overlay {
+            // Filling the screen first: ignoring the safe area on the band itself left it
+            // floating above the bottom on an open iPhone Duo.
+            BottomBlur(mini: mini, ground: ground)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
     }
 }

@@ -144,7 +144,7 @@ private struct MacDownloadQueue: View {
         HStack(spacing: 12) {
             CoverArtImage(coverArt: item.song.coverArt, size: 34, cornerRadius: 5)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.song.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(item.song.displayTitle).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 switch item.state {
                 case .downloading:
                     ProgressView(value: item.progress, total: 1.0).tint(Color.appAccent).frame(maxWidth: 240)
@@ -153,7 +153,8 @@ private struct MacDownloadQueue: View {
                 case .failed:
                     Text(item.error ?? String(localized: "Failed")).font(.caption).foregroundStyle(.red).lineLimit(1)
                 default:
-                    Text(item.song.artist ?? String(localized: "Unknown")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    MacArtistLinks(song: item.song, size: nil, truncates: true, fallback: String(localized: "Unknown"))
+                        .font(.caption)
                 }
             }
             Spacer(minLength: 8)

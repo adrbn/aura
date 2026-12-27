@@ -155,6 +155,9 @@ enum SongQuery {
         return [credit] + features + features.flatMap(nameParts)
     }
 
+    /// Everyone a credit lists: "Kygo, Flow Kingz & JMK" is three names.
+    static func names(in credit: String) -> [String] { featureParts(credit).flatMap(nameParts) }
+
     private static func featureParts(_ credit: String) -> [String] {
         split(credit, #"\s*(•|;)\s*|\s+(feat\.?|ft\.?|featuring|with)\s+"#)
     }

@@ -66,8 +66,6 @@ struct MixCoverSpec {
     let seed: String
     /// The lead artist's album cover, for when the catalogue has no photo of anyone.
     let fallbackCoverArt: String?
-    /// Nonstop's infinity in place of the play mark.
-    var symbol: String? { seed == "aura.nonstop" ? "infinity" : nil }
 
     /// Artists tried for the photo before settling for an album cover.
     private static let photoCandidates = 3
@@ -96,7 +94,8 @@ struct MixCoverSpec {
         case .radar:
             template = .mix(kicker: String(localized: "New Releases"), title: String(localized: "Radar"))
         case .retrospective:
-            template = .year(period: mix.templateSeed ?? mix.title)
+            // Like Nonstop and Radar: the lead artist's photo, "Wrapped" over the year.
+            template = .mix(kicker: String(localized: "Wrapped"), title: mix.templateSeed ?? mix.title)
         case .generic:
             // Nonstop isn't a mix: its infinity stands alone where the label would be.
             template = .mix(kicker: mix.id == "aura.nonstop" ? "" : String(localized: "Mix"), title: mix.title)
@@ -145,7 +144,6 @@ struct MixCoverSpec {
 struct MixCoverArt {
     let portrait: CoverPortrait
     let duotone: UIImage?
-    let duotoneTopIsLight: Bool
 
     private final class Box: @unchecked Sendable {
         let art: MixCoverArt
@@ -168,15 +166,19 @@ struct MixCoverArt {
         if found == nil, !Task.isCancelled, let coverArt = spec.fallbackCoverArt {
             found = await CoverPortraits.album(coverArt, subject: spec.needsSubject)
         }
-        guard let portrait = found else { return nil }
-        var art = MixCoverArt(portrait: portrait, duotone: nil, duotoneTopIsLight: false)
+        guard let portrait = found else {
+            if !Task.isCancelled {
+                AppLogger.shared.log("🎨 No photo for \(spec.seed): \(spec.candidates.map(\.name).joined(separator: ", "))",
+                                     level: .warning)
+            }
+            return nil
+        }
+        var art = MixCoverArt(portrait: portrait, duotone: nil)
         if case .genre = spec.template {
             let pair = CoverPalette.duotone(for: spec.seed)
-            art = await Task.detached(priority: .utility) {
-                let tinted = CoverImaging.duotone(portrait.image, dark: pair.dark, light: pair.light)
-                let top = tinted?.cgImage.map { CoverImaging.average(of: $0, from: 0, to: 0.15) }
-                return MixCoverArt(portrait: portrait, duotone: tinted,
-                                   duotoneTopIsLight: top.map { CoverPalette.luminance($0) > 0.5 } ?? false)
+            art = await Task.detached(priority: .userInitiated) {
+                MixCoverArt(portrait: portrait,
+                            duotone: CoverImaging.duotone(portrait.image, dark: pair.dark, light: pair.light))
             }.value
         }
         cache.setObject(Box(art), forKey: spec.taskKey as NSString)
@@ -205,20 +207,21 @@ struct EditorialMixCover: View {
         // Last launch's cover for this mix while today's photo comes; without one, the
         // cover drawn without its photo, as before.
         let nonstop = mix.id == "aura.nonstop"
-        let last = !nonstop && art == nil && tried != spec.taskKey ? MixCoverSnapshots.image(mix.id) : nil
+        let last = art == nil && tried != spec.taskKey ? MixCoverSnapshots.image(mix.id, key: spec.taskKey) : nil
         let waiting = last != nil
         return ZStack {
-            if nonstop {
-                NonstopCover(s: size, photo: art?.portrait.image, radius: cornerRadius)
-            } else if let last {
+            if let last {
                 Image(uiImage: last).resizable()
+            } else if nonstop {
+                NonstopCover(s: size, portrait: art?.portrait, radius: cornerRadius)
             } else {
                 cover(spec, art)
             }
         }
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .animation(.easeOut(duration: 0.35), value: waiting)
+            // No fade from last launch's copy to the same cover drawn live: crossing two
+            // identical pictures dims the whole shelf for a moment.
             .animation(.easeOut(duration: 0.3), value: art?.portrait.artistId)
             .task(id: "\(spec.taskKey)#\(ArtworkRetry.shared.generation)") {
                 guard loaded?.key != spec.taskKey else { return }
@@ -230,8 +233,13 @@ struct EditorialMixCover: View {
                     guard !Task.isCancelled else { return }
                     if let result = await MixCoverArt.load(spec), !Task.isCancelled {
                         loaded = (spec.taskKey, result)
-                        if !nonstop {
-                            MixCoverSnapshots.save(Self.template(spec, result, size: size), size: size, id: mix.id)
+                        // Nonstop's too: without it, each launch showed it bare for a few seconds.
+                        if nonstop {
+                            MixCoverSnapshots.save(NonstopCover(s: size, portrait: result.portrait, radius: 0),
+                                                   size: size, id: mix.id, key: spec.taskKey)
+                        } else {
+                            MixCoverSnapshots.save(Self.template(spec, result, size: size), size: size, id: mix.id,
+                                                   key: spec.taskKey)
                         }
                         return
                     }
@@ -249,15 +257,13 @@ struct EditorialMixCover: View {
     static func template(_ spec: MixCoverSpec, _ art: MixCoverArt?, size: CGFloat) -> some View {
         switch spec.template {
         case .mix(let kicker, let title):
-            MixCoverTemplate(portrait: art?.portrait, kicker: kicker, title: title,
-                             artists: spec.artists.map(\.name).filter { !$0.isEmpty },
-                             band: art?.portrait.band ?? CoverPalette.hashed(spec.seed), s: size,
-                             symbol: spec.symbol)
+            FadeCoverTemplate(portrait: art?.portrait, kicker: kicker, title: title,
+                              field: art?.portrait.band ?? CoverPalette.hashed(spec.seed), s: size)
         case .genre(let words):
             let pair = CoverPalette.duotone(for: spec.seed)
-            GenreCoverTemplate(portrait: art?.portrait, duotone: art?.duotone, words: words,
-                               kicker: String(localized: "Mix"), dark: pair.dark, light: pair.light,
-                               topIsLight: art?.duotoneTopIsLight ?? false, s: size)
+            FadeCoverTemplate(portrait: art?.portrait, image: art?.duotone, kicker: String(localized: "Mix"),
+                              title: words.joined(separator: " "), field: pair.dark,
+                              ink: Color(uiColor: pair.light), s: size)
         case .year(let period):
             YearCoverTemplate(portrait: art?.portrait, period: period,
                               kicker: String(localized: "Wrapped"), s: size)
@@ -274,68 +280,77 @@ struct EditorialMixCover: View {
 }
 
 /// Nonstop's cover: frosted glass in the app's accent colour over its lead artist's photo,
-/// a large infinity sign and the name beneath it.
+/// a large infinity sign and the name bottom-left, where the mixes carry theirs.
 struct NonstopCover: View {
     let s: CGFloat
-    var photo: UIImage?
+    var portrait: CoverPortrait?
     var radius: CGFloat = 12
-    @Environment(\.appAccentColor) private var accent
 
+    /// The mixes' own template, with no colour of its own: the photo in black and white,
+    /// faded into the page's grey, ∞ over the title.
     var body: some View {
-        ZStack {
-            Color(white: 0.1)
-            if let photo {
-                Image(uiImage: photo).resizable().scaledToFill()
-                    .frame(width: s, height: s).blur(radius: s * 0.06).opacity(0.85)
-            }
-            accent.opacity(photo == nil ? 0.55 : 0.45)
-            LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center)
-            Image(systemName: "infinity")
-                .font(.system(size: s * 0.48, weight: .black))
-                .foregroundStyle(.white)
-                .offset(y: -s * 0.05)
-            CapText(text: "NONSTOP", font: CoverFont.wide, size: s * 0.058, color: .white)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, s * 0.09)
-        }
-        .frame(width: s, height: s)
-        .clipped()
-        .overlay {
-            RoundedRectangle(cornerRadius: radius)
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.1)],
-                                             startPoint: .top, endPoint: .bottom), lineWidth: max(1, s * 0.006))
-        }
+        FadeCoverTemplate(portrait: portrait, image: portrait.flatMap { CoverImaging.gray($0.image) },
+                          kicker: "∞", title: "Nonstop", field: UIColor(white: 0.07, alpha: 1),
+                          kickerScale: 2.5, s: s)
+            .frame(width: s, height: s)
+            .clipped()
     }
 }
 
 /// Each mix's cover as last drawn, kept on disk: shown at launch while the photos load again.
+/// Kept only for the same artists and the same build of the app: a copy drawn by an earlier
+/// build showed its old layout for as long as the photos took — offline, until the server
+/// came back.
 @MainActor
 enum MixCoverSnapshots {
     private static let folder = URL.cachesDirectory.appendingPathComponent("MixCovers", isDirectory: true)
     private static let memory = NSCache<NSString, UIImage>()
     private static var saved: Set<String> = []
+    private static var swept = false
 
-    private static func url(_ id: String) -> URL {
-        folder.appendingPathComponent(id.replacingOccurrences(of: "/", with: "_") + ".jpg")
+    /// Changes with every build installed: the executable's date.
+    private static let build: String = {
+        let date = Bundle.main.executableURL
+            .flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
+        return String(Int(date?.timeIntervalSince1970 ?? 0))
+    }()
+
+    private static func name(_ id: String, _ key: String) -> String {
+        "\(id.replacingOccurrences(of: "/", with: "_"))-\(GeneratedCoverView.stableHash(key))-\(build).jpg"
     }
 
-    static func image(_ id: String) -> UIImage? {
-        if let hit = memory.object(forKey: id as NSString) { return hit }
-        guard let image = UIImage(contentsOfFile: url(id).path) else { return nil }
-        memory.setObject(image, forKey: id as NSString)
+    static func image(_ id: String, key: String) -> UIImage? {
+        let file = name(id, key)
+        if let hit = memory.object(forKey: file as NSString) { return hit }
+        guard let image = UIImage(contentsOfFile: folder.appendingPathComponent(file).path) else { return nil }
+        memory.setObject(image, forKey: file as NSString)
         return image
     }
 
     /// Once per mix per launch: the cover changes at most when the mixes are made again.
-    static func save(_ cover: some View, size: CGFloat, id: String) {
-        guard saved.insert(id).inserted else { return }
+    static func save(_ cover: some View, size: CGFloat, id: String, key: String) {
+        let file = name(id, key)
+        guard saved.insert(file).inserted else { return }
         let renderer = ImageRenderer(content: cover.frame(width: size, height: size))
         renderer.scale = 2
         renderer.isOpaque = true
         guard let image = renderer.uiImage, let data = image.auraJPEGData(quality: 0.85) else { return }
-        memory.setObject(image, forKey: id as NSString)
+        memory.setObject(image, forKey: file as NSString)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: url(id), options: .atomic)
+        sweep(keeping: id)
+        try? data.write(to: folder.appendingPathComponent(file), options: .atomic)
+    }
+
+    /// Drops this mix's older copies, and once a launch every copy from another build.
+    private static func sweep(keeping id: String) {
+        let prefix = id.replacingOccurrences(of: "/", with: "_") + "-"
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for file in files where (!swept && !file.hasSuffix("-\(build).jpg")) || file.hasPrefix(prefix) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+        }
+        swept = true
+        // The folder an earlier build kept its copies in.
+        try? FileManager.default.removeItem(at: URL.cachesDirectory.appendingPathComponent("MixCovers2"))
     }
 }
 
@@ -344,25 +359,16 @@ enum MixCoverSnapshots {
 /// What a radio's cover shows, worked out from its songs alone.
 struct RadioCoverSpec {
     let seed: ArtistRef?
-    /// Artists the radio found around the seed, most frequent first.
-    let others: [ArtistRef]
     let name: String
     let seedCoverArt: String?
 
-    private static let sideCandidates = 6
-
     init(songs: [Song], fallbackName: String) {
         seed = songs.first.flatMap(CoverArtists.lead(of:))
-        let seedId = seed?.id
-        others = Array(CoverArtists.ranked(Array(songs.dropFirst()))
-            .filter { $0.id != seedId }
-            .prefix(Self.sideCandidates))
         name = seed?.name.isEmpty == false ? seed?.name ?? fallbackName : fallbackName
         seedCoverArt = songs.first?.displayCoverArt
     }
 
     var seedKey: String { seed?.id ?? "" }
-    var sidesKey: String { others.map(\.id).joined(separator: ",") }
 
     /// The seed's photo, else the seed song's album cover.
     func lead() async -> CoverPortrait? {
@@ -372,91 +378,14 @@ struct RadioCoverSpec {
         return await CoverPortraits.album(seedCoverArt, subject: false)
     }
 
-    /// The first two artists around the seed with a photo, and the names for the strip —
-    /// the top two, when none has one.
-    func sides() async -> (portraits: [CoverPortrait], names: [String]) {
-        var found: [CoverPortrait] = []
-        var names: [String] = []
-        for artist in others where found.count < 2 {
-            if Task.isCancelled { break }
-            if let portrait = await CoverPortraits.load(artist, subject: false) {
-                found.append(portrait)
-                names.append(artist.name)
-            }
-        }
-        return (found, names.isEmpty ? others.prefix(2).map(\.name) : names)
+    func template(lead: CoverPortrait?, size: CGFloat) -> FadeCoverTemplate {
+        FadeCoverTemplate(portrait: lead, kicker: String(localized: "Radio"), title: name,
+                          field: lead?.band ?? CoverPalette.hashed(name), s: size)
     }
 
-    /// `sides()` answered from portraits already read this session, so a cover seen before
-    /// comes back whole at once. nil while any it would try isn't read yet.
-    func cachedSides() -> (portraits: [CoverPortrait], names: [String])? {
-        var found: [CoverPortrait] = []
-        var names: [String] = []
-        for artist in others where found.count < 2 {
-            guard let portrait = CoverPortraits.cached(artist.id, subject: false) else { return nil }
-            found.append(portrait)
-            names.append(artist.name)
-        }
-        return found.isEmpty ? nil : (found, names)
-    }
-
-    func template(lead: CoverPortrait?, sides: [CoverPortrait], names: [String], isLoading: Bool,
-                  size: CGFloat) -> RadioCoverTemplate {
-        RadioCoverTemplate(lead: lead, left: sides.first, right: sides.dropFirst().first, name: name,
-                           artists: names, field: lead?.band ?? CoverPalette.hashed(name),
-                           isLoading: isLoading, s: size)
-    }
-
-    /// The cover as a JPEG, photos in, for a playlist saved from the radio.
+    /// The cover as a JPEG, photo in, for a playlist saved from the radio.
     @MainActor
     func jpeg() async -> Data? {
-        async let lead = lead()
-        async let sides = sides()
-        let (portrait, around) = await (lead, sides)
-        return CoverRendering.jpeg(template(lead: portrait, sides: around.portraits, names: around.names,
-                                            isLoading: false, size: CoverRendering.side))
-    }
-}
-
-/// A radio's cover: its seed artist in the big disc, two artists the radio found around it,
-/// on the seed photo's colour. The side discs arrive once the radio has songs.
-struct EditorialRadioCover: View {
-    /// The radio's songs, seed first.
-    let songs: [Song]
-    var fallbackName: String = ""
-    var size: CGFloat = 200
-    var cornerRadius: CGFloat = 12
-    /// The radio is still being put together: its rings travel.
-    var isLoading = false
-
-    /// Tagged with the seed / side artists they were loaded for.
-    @State private var lead: (key: String, portrait: CoverPortrait)?
-    @State private var sides: (key: String, portraits: [CoverPortrait], names: [String]) = ("", [], [])
-
-    var body: some View {
-        let spec = RadioCoverSpec(songs: songs, fallbackName: fallbackName)
-        let seedKey = spec.seedKey
-        let sidesKey = spec.sidesKey
-        let current = lead?.key == seedKey ? lead?.portrait
-            : spec.seed.flatMap { CoverPortraits.cached($0.id, subject: false) }
-        let kept = sides.key == sidesKey ? (portraits: sides.portraits, names: sides.names) : spec.cachedSides()
-        let shownSides = kept?.portraits ?? []
-        spec.template(lead: current, sides: shownSides, names: kept?.names ?? [],
-                      isLoading: isLoading, size: size)
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .animation(.easeOut(duration: 0.3), value: shownSides.map(\.artistId))
-            .animation(.easeOut(duration: 0.3), value: current?.band)
-            .animation(.easeOut(duration: 0.3), value: current?.artistId)
-            .task(id: "\(seedKey)#\(ArtworkRetry.shared.generation)") {
-                guard spec.seed != nil, lead?.key != seedKey else { return }
-                if let result = await spec.lead(), !Task.isCancelled { lead = (seedKey, result) }
-            }
-            .task(id: "\(sidesKey)#\(ArtworkRetry.shared.generation)") {
-                guard sides.key != sidesKey || sides.portraits.count < 2 else { return }
-                let found = await spec.sides()
-                if !Task.isCancelled { sides = (sidesKey, found.portraits, found.names) }
-            }
-            .accessibilityHidden(true)
+        CoverRendering.jpeg(template(lead: await lead(), size: CoverRendering.side))
     }
 }

@@ -5,7 +5,7 @@ import SwiftUI
 /// has room to show a section and its detail at once, so several of the phone's screens
 /// become columns here rather than destinations of their own.
 enum MacSection: String, Hashable, CaseIterable, Identifiable {
-    case home, mixes, radar, wrapped, songs, favorites, recentlyPlayed, frequentlyPlayed, random, genres, playlists, albums, artists, albumArtists, folders, downloads
+    case home, mixes, radar, wrapped, songs, favorites, recentlyPlayed, frequentlyPlayed, random, genres, playlists, albums, artists, albumArtists, folders, radioStations, downloads
 
     var id: String { rawValue }
 
@@ -27,6 +27,7 @@ enum MacSection: String, Hashable, CaseIterable, Identifiable {
         case .genres: return String(localized: "Genres")
         case .playlists: return String(localized: "Playlists")
         case .folders: return String(localized: "Folders")
+        case .radioStations: return String(localized: "Radio Stations")
         }
     }
 
@@ -48,6 +49,7 @@ enum MacSection: String, Hashable, CaseIterable, Identifiable {
         case .genres: return "guitars"
         case .playlists: return "music.note.list"
         case .folders: return "folder"
+        case .radioStations: return "radio"
         }
     }
 }
@@ -61,6 +63,7 @@ struct MacRootView: View {
     @State private var rootReset = 0
     /// One search field for the whole window, rather than a section you have to go to.
     @State private var query = ""
+    @State private var searchFocus = 0
     /// Owned here rather than left to the split view. With the toolbar gone there is no
     /// system button to restore a collapsed sidebar, so its state has to be ours to set.
     @State private var preferences = MacPreferences.shared
@@ -214,31 +217,17 @@ struct MacRootView: View {
                 // window has none. Nothing rests in that room, so only scrolled content meets it.
                 .mask { Self.topFade.ignoresSafeArea() }
             }
-            // The way back, over the fade rather than in the page under it.
-            .overlay(alignment: .topLeading) { if !path.isEmpty { backButton } }
             // In the title bar's row, centred over the page, as a fixture of the window
             // rather than of the sidebar: it stays put while sections change beneath it.
-            .overlay(alignment: .top) {
-                MacSearchBar(query: $query) { entry in
-                    // A recent search reopened: armed again, as when it was first found.
-                    SearchHistory.shared.arm(entry)
-                    switch entry {
-                    case .artist(let artist): path.append(artist)
-                    case .album(let album): path.append(album)
-                    case .playlist(let playlist): path.append(playlist)
-                    case .mix(let mix):
-                        // Today's mix of that id when there is one; the saved copy once it's gone.
-                        let current = MixGenerator.shared.mixes.first { $0.id == mix.id } ?? mix
-                        SearchHistory.shared.arm(.mix(current))
-                        path.append(current)
-                    case .song: break
-                    }
-                }
-                    .padding(.top, 16)
-                    .ignoresSafeArea(.container, edges: .top)
-            }
+            .overlay(alignment: .top) { searchBar(shortcut: true) }
             // Picking a section leaves the search, as it hands the page back.
             .onChange(of: section) { _, _ in query = "" }
+            // Typed on a pushed page: back to the section, where the results are.
+            .onChange(of: query) { old, new in
+                guard old.isEmpty, !new.isEmpty, !path.isEmpty else { return }
+                path = NavigationPath()
+                searchFocus += 1
+            }
         }
         // Spans the full width, under the sidebar as well — the transport belongs to the
         // window, not to whichever section happens to be showing.
@@ -330,6 +319,10 @@ struct MacRootView: View {
             // sits in it, above the cover.
             .environment(\.macTopRoom, Self.pageRoom)
             .ignoresSafeArea(.container, edges: .top)
+            // On the page itself: laid over the stack, the stack's AppKit view covered it
+            // and a pushed page had no way back.
+            .overlay(alignment: .topLeading) { backButton }
+            .overlay(alignment: .top) { searchBar(shortcut: false) }
             .macPageEntrance()
     }
 
@@ -338,6 +331,29 @@ struct MacRootView: View {
     /// `⌘[` as well as the button, because that is the shortcut every other Mac app answers to.
     /// Not gated on the path: the page is built from the render before the push, whose path
     /// was still empty, so the button never showed. A pushed page always has a way back.
+    /// The search pill. On a pushed page as well: laid over the stack, the stack's AppKit
+    /// view covered it there. Typing on a page goes back to the section, where the results
+    /// show, and the section's own pill takes the typing over.
+    private func searchBar(shortcut: Bool) -> some View {
+        MacSearchBar(query: $query, shortcut: shortcut, focusToken: searchFocus) { entry in
+            // A recent search reopened: armed again, as when it was first found.
+            SearchHistory.shared.arm(entry)
+            switch entry {
+            case .artist(let artist): path.append(artist)
+            case .album(let album): path.append(album)
+            case .playlist(let playlist): path.append(playlist)
+            case .mix(let mix):
+                // Today's mix of that id when there is one; the saved copy once it's gone.
+                let current = MixGenerator.shared.mixes.first { $0.id == mix.id } ?? mix
+                SearchHistory.shared.arm(.mix(current))
+                path.append(current)
+            case .song: break
+            }
+        }
+        .padding(.top, 16)
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
     private var backButton: some View {
         // Through the swipe's handler, set up once the window is live: this closure is built
         // with the page, from a copy of the view whose path was still empty, so testing the
@@ -393,6 +409,7 @@ struct MacRootView: View {
         case .genres: MacGenresView()
         case .playlists: MacPlaylistsView()
         case .folders: folders()
+        case .radioStations: MacRadioStationsView()
         }
         }
     }
@@ -435,6 +452,10 @@ enum MacFormat {
 struct MacSearchBar: View {
     @Binding var query: String
     /// A recent artist, album, playlist or mix, to open.
+    /// Only one pill holds ⌘F; a pushed page's copy leaves it to the section's.
+    var shortcut = true
+    /// Bumped to put the typing in this pill.
+    var focusToken = 0
     var open: (RecentSearchEntry) -> Void = { _ in }
     @FocusState private var searching: Bool
     @State private var history = SearchHistory.shared
@@ -499,7 +520,16 @@ struct MacSearchBar: View {
             }
         }
         // A hidden button carries the shortcut, so it works whatever has focus.
-        .background(Button("") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0))
+        .background { if shortcut { Button("") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0) } }
+        .onChange(of: focusToken) { _, _ in
+            searching = true
+            // Focus selects the whole field on the Mac: the next key would have replaced what
+            // was typed on the page. The caret goes after it instead.
+            DispatchQueue.main.async {
+                guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+                editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+            }
+        }
         .padding(.horizontal, 120)
         .animation(.easeOut(duration: 0.15), value: searching)
         .animation(.easeOut(duration: 0.15), value: query.isEmpty)

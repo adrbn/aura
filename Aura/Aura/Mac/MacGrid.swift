@@ -12,6 +12,8 @@ struct MacGrid<Item: Identifiable, Tile: View>: View {
     let items: [Item]
     var isLoading = false
     var emptyMessage: LocalizedStringKey = "Nothing here"
+    /// Each item's cover, so the screenful and the next rows load before they're seen.
+    var coverArt: ((Item) -> String?)? = nil
     @ViewBuilder var tile: (Item) -> Tile
 
     @State private var preferences = MacPreferences.shared
@@ -46,13 +48,27 @@ struct MacGrid<Item: Identifiable, Tile: View>: View {
                                        spacing: 20)],
                     spacing: 22
                 ) {
-                    ForEach(items) { tile($0) }
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        tile(item)
+                            .onAppear {
+                                // The covers of the rows below load before they scroll in,
+                                // as on the phone: a big window shows ~40 tiles at once.
+                                guard index % 12 == 0 else { return }
+                                prefetch(after: index, count: index == 0 ? 80 : 48)
+                            }
+                    }
                 }
                 .padding(.horizontal, 28)
                 .padding(.vertical, 20)
             }
             .scrollContentBackground(.hidden)
         }
+    }
+
+    private func prefetch(after index: Int, count: Int) {
+        guard let coverArt else { return }
+        let ids = items.dropFirst(index).prefix(count).compactMap(coverArt)
+        ArtworkCache.shared.prefetch(coverArtIds: ids, pointSize: preferences.coverSize.gridMaximum)
     }
 }
 
@@ -101,9 +117,12 @@ struct MacCoverTile: View {
             .aspectRatio(1, contentMode: .fit)
             .macHoverLift()
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                // Scrolling when too long, as on the phone, never cut with "…".
+                MarqueeText(text: title, font: .system(size: 13, weight: .medium),
+                            alignment: circular ? .center : .leading)
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    MarqueeText(text: subtitle, font: .system(size: 12), color: .secondary,
+                                alignment: circular ? .center : .leading)
                 }
             }
             .frame(maxWidth: .infinity, alignment: circular ? .center : .leading)

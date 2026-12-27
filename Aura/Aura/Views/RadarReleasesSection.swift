@@ -59,16 +59,19 @@ struct RadarReleaseRow: View {
             // after one failed load, and for a release listed before it had a cover.
             CoverArtImage(coverArt: release.hasCover ? release.cover : nil, size: 50, cornerRadius: 6,
                           placeholderName: release.title, placeholderKind: .album)
+                .overlay { if isCurrent, let id = player.currentSong?.id { PlayingCover(id: id) } }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(release.title)
-                    .font(Self.titleFont)
-                    .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor) : AnyShapeStyle(.primary))
-                    .lineLimit(1)
-                Text(details)
-                    .font(Self.detailFont)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Marquee(key: release.title, alignment: .leading) {
+                    Text(release.title)
+                        .font(Self.titleFont)
+                        .foregroundStyle(isCurrent ? AnyShapeStyle(accentColor.playing) : AnyShapeStyle(.primary))
+                }
+                Marquee(key: details, alignment: .leading) {
+                    Text(details)
+                        .font(Self.detailFont)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             Group {
@@ -131,7 +134,7 @@ struct RadarReleaseRow: View {
             }
             if let deezerURL {
                 Button { openURL(deezerURL) } label: {
-                    Label("Open in Deezer", systemImage: "arrow.up.right")
+                    Label(String(localized: release.linkTitle), systemImage: "arrow.up.right")
                 }
             }
             if canSearchSoulseek && !isHeld {
@@ -285,14 +288,18 @@ struct RadarReleaseRow: View {
     private var soulseekSheet: some View {
         #if !APPSTORE_BUILD && os(iOS)
         NavigationStack {
-            SlskdSearchView(initialQuery: "\(release.artist.name) \(release.title)")
-                .navigationTitle("Soulseek")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showSoulseek = false }
-                    }
+            VStack(spacing: 0) {
+                SheetTitle("Soulseek")
+                    .padding(.horizontal, 20)
+                SlskdSearchView(initialQuery: "\(release.artist.name) \(release.title)")
+            }
+            .auraSheet()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showSoulseek = false } label: { Image(systemName: "xmark") }
                 }
+            }
         }
         #elseif !APPSTORE_BUILD
         VStack(spacing: 0) {

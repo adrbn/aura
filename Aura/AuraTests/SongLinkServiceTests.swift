@@ -111,7 +111,7 @@ private func route(itunes: Data, deezer: Data, status: Int = 200) {
 struct SongLinkServiceTests {
 
     private func service() -> SongLinkService {
-        SongLinkService(session: StubURLProtocol.session())
+        SongLinkService(session: StubURLProtocol.session(), spotifyTrack: { _, _ in nil })
     }
 
     @Test("a verified match yields real links and a universal link built from the iTunes id")

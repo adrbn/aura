@@ -19,6 +19,7 @@ final class AudioPlayer {
         // The pitch is for the song it was set on: the next one starts back at 0.
         didSet {
             guard oldValue?.id != currentSong?.id else { return }
+            CurrentSongRows.shared.set(currentSong?.id)
             if pitchSemitones != 0 { pitchSemitones = 0 }
             #if os(iOS)
             if let currentSong, remote == nil, CastLink.shared.isActive { CastLink.shared.load(currentSong, playing: isPlaying) }
@@ -28,9 +29,8 @@ final class AudioPlayer {
     var queue: [Song] = [] { didSet { syncQueueToRemote() } }
     var userQueue: [Song] = [] { didSet { syncQueueToRemote() } }
     var queueIndex: Int = 0
-    /// True while a favourite toggle is waiting on the server. The heart shows a pulse
-    /// and stops accepting taps, so a slow round-trip can't be fired twenty times.
-    var isTogglingFavorite = false
+    /// The last like on its way to the server; the next one waits its turn behind it.
+    @ObservationIgnored private var favoriteRequest: Task<Void, Never>?
     /// Bumped each time a song becomes a favourite — drives the one-shot sparkle burst.
     var favoriteCelebration = 0
 
@@ -59,7 +59,14 @@ final class AudioPlayer {
             UserDefaults.standard.set(volume, forKey: "aura_volume")
         }
     }
-    var isPlaying = false
+    var isPlaying = false {
+        didSet {
+            #if os(tvOS)
+            // While music plays, the TV's screen saver stays away: Now Playing is the screen (#74).
+            if isPlaying != oldValue { UIApplication.shared.isIdleTimerDisabled = isPlaying }
+            #endif
+        }
+    }
     /// Set while this player is a remote for Aura on a Mac (`RemoteLink`): every transport
     /// command goes there instead of to the local player.
     @ObservationIgnored var remote: ((RemoteLink.Command) -> Void)?
@@ -83,18 +90,35 @@ final class AudioPlayer {
     }
     var currentTime: TimeInterval = 0
     var duration: TimeInterval = 0
-    var isShuffled = false
-    var repeatMode: RepeatMode = .off
+    // Told to the system from here: "Shuffle" on an album, a restored session and the radio
+    // set them without it, and a car's own button then asked for the mode already on.
+    var isShuffled = false { didSet { if isShuffled != oldValue { syncRemoteModes() } } }
+    var repeatMode: RepeatMode = .off { didSet { if repeatMode != oldValue { syncRemoteModes() } } }
     var isShowingNowPlaying = false
     var pendingArtistId: String?
     var pendingAlbumId: String?
+    /// A preview's release, opened from the player's title: its page, to hear and get the rest.
+    var pendingRelease: RadarRelease?
     var isRadioMode = false
-    var isShowingRadioPlaylist = false
+    var isShowingRadioPlaylist = false {
+        didSet { if isShowingRadioPlaylist { radioOpenRequestedAt = .now } }
+    }
+    /// When the radio page was last asked for. A request the Playlists tab only finds later,
+    /// on its next appearance, is stale: it pushed the page long after anyone wanted it.
+    var radioOpenRequestedAt: Date?
+    /// Nonstop's page opens on Home, under its card, not with the radios in Playlists.
+    var pendingNonstopOpen = false
+    /// The radio page on screen, so going offline or back online can open it again in the
+    /// tabs it rebuilds.
+    @ObservationIgnored var radioPageOpen = false
+    @ObservationIgnored var radioPageClosedAt: Date?
     var pendingRadioOpen = false
     var pendingFavoritesOpen = false
     var pendingGenreName: String?
     var pendingRecentlyPlayedOpen = false
     var pendingFrequentlyPlayedOpen = false
+    /// A Library page to open from Now Playing: Songs (its source), Downloaded (its menu).
+    var pendingLibraryPage: LibraryCategory?
     /// Set when the user taps a "mix" playback source on Now Playing — Home opens that mix.
     var pendingMixId: String?
     var pendingWrappedPeriod: WrappedPeriod?
@@ -240,6 +264,8 @@ final class AudioPlayer {
     /// Called when something starts from a named source — an album, a playlist, an artist.
     /// The phone tells Siri, which is how it comes to offer it again.
     var sourceStarted: ((PlaybackSource) -> Void)?
+    /// Called as each song is first heard.
+    var songStarted: ((Song) -> Void)?
     private var playbackWatchdog: Task<Void, Never>?
     private var loadTimeout: Task<Void, Never>?
     /// When an interruption cut off a song that was playing; nil if it found us paused.
@@ -256,6 +282,9 @@ final class AudioPlayer {
     private var lastActivityWasPlaying: Bool?
     private var cachedArtwork: PlatformImage?
     private var cachedArtworkSongId: String?
+    /// The cover last looked at for the Lock Screen, and its animated artwork when it moves.
+    private var lockScreenCoverId: String?
+    private var lockScreenCover: [String: Any] = [:]
     private var stableCoverArtURL: String?
     private var savedPlaybackSource: PlaybackSource?
     private(set) var autoplayFromIndex: Int?  // Index where autoplay/random-fill songs begin
@@ -305,7 +334,7 @@ final class AudioPlayer {
         max(0, currentTime + lyricsOffset)
     }
 
-    private var lyricsOffset: Double {
+    var lyricsOffset: Double {
         remote != nil ? remoteLyricsOffset ?? AppSettings.shared.lyricsOffset : AppSettings.shared.lyricsOffset
     }
 
@@ -445,7 +474,13 @@ final class AudioPlayer {
     private func setupRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in self?.play(); return .success }
-        center.pauseCommand.addTarget { [weak self] _ in self?.pause(); return .success }
+        center.pauseCommand.addTarget { [weak self] _ in
+            #if os(tvOS)
+            if self?.isPlaying == false { self?.play(); return .success }
+            #endif
+            self?.pause()
+            return .success
+        }
         center.nextTrackCommand.addTarget { [weak self] _ in self?.next(); return .success }
         center.previousTrackCommand.addTarget { [weak self] _ in self?.previous(); return .success }
         center.changePlaybackPositionCommand.isEnabled = true
@@ -519,7 +554,7 @@ final class AudioPlayer {
             case .all: self.repeatMode = .all
             default: self.repeatMode = .off
             }
-            self.syncRemoteModes()
+            self.applyRepeatMode()
             self.saveLastPlayback()
             return .success
         }
@@ -600,8 +635,11 @@ final class AudioPlayer {
     /// Starts Nonstop: an endless queue built from what you like, refilled as it runs out.
     /// `liked`: the liked songs already on screen, so the first one plays at once; the rest
     /// of the batch, which waits on songs near them, follows behind it.
+    /// Offline it is built from the songs on this device.
     func startNonstop(liked: [Song] = []) async {
-        guard let server = ServerManager.shared.currentServer else { return }
+        let offline = isEffectivelyOffline
+        let server = ServerManager.shared.currentServer
+        guard offline || server != nil else { return }
         let generation = await MainActor.run { () -> Int in
             beginNewRadio()
             nonstopSkips = [:]
@@ -611,8 +649,15 @@ final class AudioPlayer {
         }
         let excluded = MixPreferences.excludedGenres
         var pool = liked
-        if pool.isEmpty { pool = (try? await SubsonicClient.shared.getStarred2(server: server))?.song ?? [] }
-        if pool.isEmpty { pool = (try? await SubsonicClient.shared.getRandomSongs(server: server, size: 20)) ?? [] }
+        if offline {
+            let here = await MainActor.run { songsHere }
+            pool = pool.filter(isPlayableOffline)
+            if pool.isEmpty { pool = here.filter(\.isStarred) }
+            if pool.isEmpty { pool = here }
+        } else if let server {
+            if pool.isEmpty { pool = (try? await SubsonicClient.shared.getStarred2(server: server))?.song ?? [] }
+            if pool.isEmpty { pool = (try? await SubsonicClient.shared.getRandomSongs(server: server, size: 20)) ?? [] }
+        }
         // A few liked songs by different artists, not one alone: a lone song gets the
         // random autoplay fill behind it, which showed in the queue until the batch came.
         var opening: [Song] = []
@@ -634,6 +679,7 @@ final class AudioPlayer {
 
     /// Thirty more for Nonstop, claimed like a radio fetch so only one runs at a time.
     private func refillNonstop() {
+        if isEffectivelyOffline { refillNonstopFromDevice(); return }
         guard !isFetchingRadioSongs, let server = ServerManager.shared.currentServer else { return }
         isFetchingRadioSongs = true
         let generation = radioGeneration
@@ -644,12 +690,47 @@ final class AudioPlayer {
             await MainActor.run {
                 defer { endRadioFetch(generation) }
                 guard radioGeneration == generation, isNonstop else { return }
-                radioPlaylistSongs += batch
-                radioPlayedIds.formUnion(batch.map(\.id))
-                queue += batch
-                originalQueue += batch
+                appendToNonstop(batch)
             }
         }
+    }
+
+    private func appendToNonstop(_ batch: [Song]) {
+        radioPlaylistSongs += batch
+        radioPlayedIds.formUnion(batch.map(\.id))
+        queue += batch
+        originalQueue += batch
+    }
+
+    /// What this device can play with no server; nothing on the Apple TV, which keeps no songs.
+    private var songsHere: [Song] {
+        #if os(tvOS)
+        []
+        #else
+        MainActor.assumeIsolated { OfflineLibrary.shared.songs }
+        #endif
+    }
+
+    /// Nonstop offline: the same mix, drawn from the songs on this device.
+    private func refillNonstopFromDevice() {
+        let here = songsHere
+        let artists = Set(here.filter(\.isStarred).compactMap(\.artist))
+        let others = here.filter { !$0.isStarred }
+        let near = others.filter { artists.contains($0.artist ?? "") }
+        let random = others.filter { !artists.contains($0.artist ?? "") }
+        let skipped = Set(nonstopSkips.filter { $0.value >= 2 }.keys)
+        func pick(played: Set<String>) -> [Song] {
+            nonstopPick(liked: here.filter(\.isStarred).shuffled(), near: near.shuffled(),
+                        random: random.shuffled(), played: played, skipped: skipped)
+        }
+        var batch = pick(played: radioPlayedIds)
+        // Few songs here, all heard: they come round again, bar the ones just played and those
+        // still to come, rather than Nonstop stopping.
+        if batch.count < 10 {
+            let recent = queue.suffix(here.count / 2) + queue.dropFirst(queueIndex) + batch
+            batch += pick(played: Set(recent.map(\.id)))
+        }
+        appendToNonstop(batch)
     }
 
     /// Four liked songs, four near them, two not heard, in turn; no more than two songs
@@ -664,6 +745,10 @@ final class AudioPlayer {
         for seed in (liked.isEmpty ? random : liked).prefix(2) {
             near += await buildSimilarTail(for: seed, server: server, limit: 60)
         }
+        return nonstopPick(liked: liked, near: near.shuffled(), random: random, played: played, skipped: skipped)
+    }
+
+    private func nonstopPick(liked: [Song], near: [Song], random: [Song], played: Set<String>, skipped: Set<String>) -> [Song] {
         let excluded = MixPreferences.excludedGenres
         var taken = played.union(nonstopDislikedSongs)
         let skipped = skipped.union(nonstopBannedArtists)
@@ -676,7 +761,7 @@ final class AudioPlayer {
             perArtist[artist, default: 0] += 1
             return true
         }
-        var pools = [liked, near.shuffled(), random].map { $0.makeIterator() }
+        var pools = [liked, near, random].map { $0.makeIterator() }
         let pattern = [0, 1, 0, 1, 2, 0, 1, 0, 1, 2]
         var batch: [Song] = []
         var dry = 0
@@ -743,7 +828,16 @@ final class AudioPlayer {
         // A preview's address expires within the hour: the session to come back to is the
         // last one played from the server.
         guard let song = currentSong, !song.isPreview else { return }
-        let state = LastPlayback(currentSong: song, queue: queue, queueIndex: queueIndex, userQueue: userQueue, playbackSource: playbackSource, repeatMode: repeatMode, position: currentTime, autoplayFromIndex: autoplayFromIndex)
+        // A window of the queue around the song, not all of it: a song played from Songs
+        // queued the whole library (22 000 songs), and writing then reading that back cost a
+        // third of a second on each song change and at every launch.
+        // ponytail: 100 behind, 500 ahead; past that a relaunch ends the queue early.
+        let lower = max(0, queueIndex - 100)
+        let upper = min(queue.count, queueIndex + 501)
+        let window = lower < upper ? Array(queue[lower..<upper]) : queue
+        let index = lower < upper ? queueIndex - lower : queueIndex
+        let autoplayFrom = autoplayFromIndex.map { max(0, $0 - lower) }
+        let state = LastPlayback(currentSong: song, queue: window, queueIndex: index, userQueue: userQueue, playbackSource: playbackSource, repeatMode: repeatMode, position: currentTime, autoplayFromIndex: autoplayFrom)
         if let data = try? JSONEncoder().encode(state) {
             UserDefaults.standard.set(data, forKey: lastPlaybackKey)
         }
@@ -838,22 +932,26 @@ final class AudioPlayer {
         guard let data = UserDefaults.standard.data(forKey: lastPlaybackKey),
               let state = try? JSONDecoder().decode(LastPlayback.self, from: data) else { return }
         currentSong = state.currentSong
+        CurrentSongRows.shared.set(state.currentSong.id)
         queue = state.queue
         originalQueue = state.queue
         queueIndex = state.queueIndex
         userQueue = state.userQueue
         playbackSource = state.playbackSource
         repeatMode = state.repeatMode
-        autoplayFromIndex = state.autoplayFromIndex
+        // Only a window of a long queue was saved: autoplay may begin past its end.
+        autoplayFromIndex = state.autoplayFromIndex.map { min($0, state.queue.count) }
         leaveSourceIfForeign(state.currentSong)
         // Restore radioPlaylistName from persisted source
         if case .radio(let name) = state.playbackSource {
             radioPlaylistName = name
+            // A radio's songs are its queue: kept, so its page opens full after a relaunch
+            // rather than on an empty list under the name.
+            radioPlaylistSongs = state.queue
             // Nonstop comes back as it was, the same songs ahead, still refilling as it runs
             // out: tapping its tile then plays on instead of starting a new one.
             if name == Self.nonstopName {
                 isRadioMode = true
-                radioPlaylistSongs = state.queue
                 radioPlayedIds = Set(state.queue.map(\.id))
             }
         }
@@ -881,6 +979,7 @@ final class AudioPlayer {
         playHistoryTask?.cancel()
         player?.pause()
         dropQueuedNext()
+        dropStandby()
         player?.replaceCurrentItem(with: nil)
         isPlaying = false
         isBuffering = false
@@ -892,6 +991,7 @@ final class AudioPlayer {
         currentTime = 0
         duration = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        publishPlaybackState()
     }
 
     /// Called by `ServerManager` *after* `currentServer` is set to the new server. Restores
@@ -902,15 +1002,18 @@ final class AudioPlayer {
     }
 
     /// The item for a song: its preview's address for a release not on the server, else the
-    /// download, the cache or the server's stream.
-    private func makePlayerItem(for song: Song, server: ServerConfig, bitRate: Int?) -> AVPlayerItem {
+    /// download, the cache or the server's stream. `server` is nil with no server set up:
+    /// only downloads and imported songs play then.
+    private func makePlayerItem(for song: Song, server: ServerConfig?, bitRate: Int?) -> AVPlayerItem {
         let item: AVPlayerItem
         if let preview = song.preview, let url = URL(string: preview) {
             item = AVPlayerItem(url: url)
             if song.isStation { readStreamTitle(of: item, for: song) }
-        } else {
+        } else if let server {
             item = AudioCacheManager.shared.playerItem(songId: song.id, server: server, bitRate: bitRate,
                                                       songSuffix: song.suffix, songContentType: song.contentType)
+        } else {
+            item = AVPlayerItem(url: DownloadManager.shared.localURL(for: song.id) ?? URL(string: "about:blank")!)
         }
         // Set before the item plays: switched on mid-song, the pitch moved only the speed.
         // At 1× varispeed changes nothing.
@@ -941,7 +1044,8 @@ final class AudioPlayer {
         // Restored session (launch / server switch): warm its art too, so opening Now
         // Playing straight after launch is instant.
         ArtworkCache.shared.prefetchNowPlayingCover(coverArt: song.coverArt ?? song.albumId)
-        guard let server = ServerManager.shared.currentServer else { return }
+        // No server is the local library: its files play all the same.
+        let server = ServerManager.shared.currentServer
         let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
 
         player?.pause()
@@ -1034,7 +1138,7 @@ final class AudioPlayer {
             queueIndex = 0
             // Single song or no queue — fill with random songs for autoplay. Not after a
             // preview: the release is what was asked for, not the library around it.
-            if !song.isPreview { Task { await fillQueueWithRandomSongs(around: song) } }
+            if !song.isPreview, Self.autoplays { Task { await fillQueueWithRandomSongs(around: song) } }
         }
         if isShuffled { shuffleQueue() }
         currentSong = song
@@ -1228,9 +1332,15 @@ final class AudioPlayer {
     }
 
     private var hasPrefetchedNext = false
+    @ObservationIgnored private var prefetchedAhead: [String] = []
     /// The song lined up behind this one in the queue player, so it starts on the very
     /// sample this one ends.
     private var queuedNext: (item: AVPlayerItem, songId: String)?
+    /// The next song, paused in a player of its own with its first seconds loaded: a skip
+    /// swaps to it instead of opening the stream then, 4 seconds of silence on 4G.
+    @ObservationIgnored private var standby: (player: AVQueuePlayer, stream: HeldStream, songId: String, bitRate: Int?)?
+    /// The stream of the song playing, when it came from there: its loader keeps no hold of it.
+    @ObservationIgnored private var takenStream: HeldStream?
     /// How long before the end the next song is lined up: enough for a stream to buffer.
     private static let gaplessLead: Double = 15
 
@@ -1238,19 +1348,22 @@ final class AudioPlayer {
 
     /// Effectively offline: offline mode is on (manual or auto), or the device has
     /// no network path at all — either way only local audio can play.
-    private var isEffectivelyOffline: Bool {
+    var isEffectivelyOffline: Bool {
         AppSettings.shared.offlineMode || !ServerManager.shared.hasNetwork
     }
 
-    /// The car's radio needs the server, as the phone's does.
-    var isEffectivelyOfflineForCar: Bool { isEffectivelyOffline }
+    /// A song the queue will skip for now: offline, and not on this device. Its row is dimmed.
+    func isUnavailable(_ song: Song) -> Bool { isEffectivelyOffline && !isPlayableOffline(song) }
 
     /// True when the song can play without the server: a permanent download exists,
-    /// or the stream cache has its audio on disk.
+    /// or the stream cache has its audio on disk — at any quality, not only the one set now.
     func isPlayableOffline(_ song: Song) -> Bool {
+        // A downloaded podcast episode plays from its file.
+        if song.isPodcast, song.preview?.hasPrefix("file:") == true { return true }
         if DownloadManager.shared.localURL(for: song.id) != nil { return true }
-        let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
-        return AudioCacheManager.shared.hasCachedAudio(for: song, bitRate: bitRate)
+        // Any copy in the stream cache, the exact quality included: read from one listing of
+        // the folder, not a file check per song row.
+        return AudioCacheManager.shared.bestCopy(of: song.id) != nil
     }
 
     /// While effectively offline, advance to the next offline-playable song in the
@@ -1263,8 +1376,20 @@ final class AudioPlayer {
     func refillWithDownloadsIfNothingAhead() {
         #if !os(tvOS)
         guard isEffectivelyOffline else { return }
+        if isNonstop {
+            // It has no list of its own to keep: what can't play here leaves, and songs on the
+            // device come in behind.
+            let gone = Set(queue.dropFirst(queueIndex + 1).filter { !isPlayableOffline($0) }.map(\.id))
+            if !gone.isEmpty {
+                queue = Array(queue.prefix(queueIndex + 1)) + queue.dropFirst(queueIndex + 1).filter { !gone.contains($0.id) }
+                originalQueue.removeAll { gone.contains($0.id) }
+                radioPlaylistSongs = queue
+            }
+            if queueIndex >= queue.count - 5 { refillNonstop() }
+            return
+        }
         if !queue.dropFirst(queueIndex + 1).contains(where: isPlayableOffline),
-           repeatMode != .all, let current = currentSong {
+           !goesRound, let current = currentSong {
             let heard = Set(queue.prefix(queueIndex + 1).map(\.id))
             let pool = MainActor.assumeIsolated { OfflineLibrary.shared.songs }.filter { !heard.contains($0.id) && isPlayableOffline($0) }
             let sameArtist = pool.filter { $0.artist == current.artist }.shuffled().prefix(10)
@@ -1303,13 +1428,12 @@ final class AudioPlayer {
         let count = queue.count
         if count > 1 {
             for offset in 1..<count {
-                guard queueIndex + offset < count || repeatMode == .all else { break }
+                guard queueIndex + offset < count || goesRound else { break }
                 let idx = (queueIndex + offset) % count
                 if isPlayableOffline(queue[idx]) {
                     queueIndex = idx
-                    if let autoIdx = autoplayFromIndex, idx >= autoIdx, playbackSource != .autoplay {
-                        playbackSource = .autoplay
-                    }
+                    if repeatMode == .all { applyRepeatMode() }
+                    if let autoIdx = autoplayFromIndex, idx >= autoIdx { enterAutoplay() }
                     leaveSourceIfForeign(queue[idx])
                     AppLogger.shared.log("⏭ Offline skip → idx \(idx): \(queue[idx].title)")
                     // This walks the queue forward like next() does, so it has to say so —
@@ -1324,7 +1448,7 @@ final class AudioPlayer {
         }
         AppLogger.shared.log("⏸ Offline: no playable songs left in queue")
         player?.pause()
-        isPlaying = false
+        stoppedPlaying()
         endLiveActivity()
         ToastManager.shared.show(String(localized: "No offline songs in queue"), icon: "wifi.slash")
     }
@@ -1382,18 +1506,86 @@ final class AudioPlayer {
     /// Next was pressed at the end of the queue while autoplay was still being fetched.
     @ObservationIgnored private var advanceWhenLinedUp = false
 
+    /// Whether similar songs go on after an album, a playlist or a lone song (#80).
+    static let autoplayKey = "autoplay"
+    private static var autoplays: Bool { UserDefaults.standard.object(forKey: autoplayKey) as? Bool ?? true }
+
+    /// The switch, heard on the queue already there: its autoplay songs leave or arrive.
+    func applyAutoplaySetting() {
+        if Self.autoplays {
+            if let song = currentSong { lineUpAutoplay(song, afterClear: true) }
+        } else if let from = autoplayFromIndex, queueIndex < from {
+            dropAutoplay(at: from)
+        }
+    }
+
+    /// Where autoplay's songs leave once Repeat goes round the album or playlist (#87): the
+    /// ones ahead while it plays among them, all of them back in the source. A lone song has
+    /// nothing to go round and keeps its own.
+    static func repeatCut(autoplayFrom: Int?, index: Int) -> Int? {
+        guard let from = autoplayFrom, from > 1 else { return nil }
+        return max(from, index + 1)
+    }
+
+    /// Whether the end of the queue leads back to its start. A lone song with autoplay behind
+    /// it is no album to go round: autoplay goes on, where Repeat replayed its fifty songs.
+    static func goesRound(_ mode: RepeatMode, autoplays: Bool, autoplayFrom: Int?) -> Bool {
+        guard mode == .all else { return false }
+        guard autoplays, let from = autoplayFrom else { return true }
+        return from > 1
+    }
+
+    private var goesRound: Bool {
+        Self.goesRound(repeatMode, autoplays: Self.autoplays, autoplayFrom: autoplayFromIndex)
+    }
+
+    private func applyRepeatMode() {
+        if repeatMode == .off, let song = currentSong {
+            lineUpAutoplay(song, afterClear: true)
+        } else if repeatMode == .all, let cut = Self.repeatCut(autoplayFrom: autoplayFromIndex, index: queueIndex) {
+            dropAutoplay(at: cut)
+        }
+    }
+
+    private func dropAutoplay(at cut: Int) {
+        if cut < queue.count {
+            let gone = Set(queue[cut...].map(\.id))
+            queue = Array(queue[..<cut])
+            originalQueue.removeAll { gone.contains($0.id) }
+        }
+        if cut == autoplayFromIndex {
+            autoplayFromIndex = nil
+            if playbackSource == .autoplay, let source = sourceBeforeAutoplay { playbackSource = source }
+        }
+        saveLastPlayback()
+    }
+
+    /// What was playing before autoplay took over, for when Repeat goes back to it.
+    @ObservationIgnored private var sourceBeforeAutoplay: PlaybackSource?
+
+    private func enterAutoplay() {
+        guard playbackSource != .autoplay else { return }
+        sourceBeforeAutoplay = playbackSource
+        playbackSource = .autoplay
+    }
+
     private func lineUpAutoplay(_ song: Song, afterClear: Bool = false) {
-        guard autoplayFromIndex == nil, repeatMode == .off, !isRadioMode, !song.isPreview,
+        // A tail nearly played gets more behind it, so autoplay never runs out (#78).
+        guard Self.autoplays, autoplayFromIndex == nil || queueIndex >= queue.count - 5,
+              repeatMode != .one, !goesRound, !isRadioMode, !song.isPreview,
               queue.count > 1 || afterClear, let seed = queue.last else { return }
         if case .radio = playbackSource { return }
         let source = queue.map(\.id)
+        let boundary = autoplayFromIndex
+        // As long as what it follows, within what one request finds.
+        let length = boundary == nil ? min(max(queue.count, 30), 100) : 30
         // Offline the tail comes from the songs on this device: a playlist played offline
         // used to end on "Nothing in the queue".
         #if !os(tvOS)
         if isEffectivelyOffline {
-            let fresh = Self.offlineTail(around: seed, from: MainActor.assumeIsolated { OfflineLibrary.shared.songs }, excluding: Set(source), limit: 30)
+            let fresh = Self.offlineTail(around: seed, from: MainActor.assumeIsolated { OfflineLibrary.shared.songs }, excluding: Set(source), limit: length)
             guard !fresh.isEmpty else { return }
-            autoplayFromIndex = queue.count
+            autoplayFromIndex = boundary ?? queue.count
             queue += fresh
             originalQueue += fresh
             saveLastPlayback()
@@ -1403,14 +1595,16 @@ final class AudioPlayer {
         #endif
         guard let server = ServerManager.shared.currentServer else { return }
         Task {
-            let tail = await buildSimilarTail(for: seed, server: server, limit: 30)
+            // All it finds: what the queue already holds is taken out before the cut.
+            let tail = await buildSimilarTail(for: seed, server: server, limit: .max)
             await MainActor.run {
                 // Stand down if the source changed or something else filled the tail meanwhile.
-                guard self.autoplayFromIndex == nil, self.queue.map(\.id) == source else { return }
+                guard !self.goesRound, self.autoplayFromIndex == boundary,
+                      self.queue.map(\.id) == source else { return }
                 let have = Set(source)
-                let fresh = tail.filter { !have.contains($0.id) }
+                let fresh = tail.filter { !have.contains($0.id) }.prefix(length)
                 guard !fresh.isEmpty else { return }
-                self.autoplayFromIndex = self.queue.count
+                self.autoplayFromIndex = boundary ?? self.queue.count
                 self.queue += fresh
                 self.originalQueue += fresh
                 self.prefetchNeighbourCovers()
@@ -1425,12 +1619,19 @@ final class AudioPlayer {
         // A preview's address runs out a quarter of an hour after Deezer hands it out, and a
         // radar queue plays for longer than that: an expired one is asked for again first.
         #if os(iOS)
-        if renewing, let preview = song.preview, RadarRules.previewExpired(preview) {
+        if renewing, !song.isPodcast, let preview = song.preview, RadarRules.previewExpired(preview) {
             renewPreview(song)
             return
         }
         #endif
         if !song.isPreview { AudioCacheManager.shared.saveMetadata(song) }
+        AudioCacheManager.shared.keepCopies(of: [song.id] + songsAhead.map(\.id))
+        #if os(iOS)
+        // A USB DAC follows the rate asked for; the phone's own speaker and AirPods keep theirs.
+        if let rate = song.samplingRate, rate > 0 {
+            try? AVAudioSession.sharedInstance().setPreferredSampleRate(Double(rate))
+        }
+        #endif
         // Warm the Now Playing artwork as soon as the track starts, not when the screen
         // opens — by the time the user swipes up, it's already there.
         ArtworkCache.shared.prefetchNowPlayingCover(coverArt: song.coverArt ?? song.albumId)
@@ -1438,10 +1639,9 @@ final class AudioPlayer {
         // of starting its download at the moment the user asks for it.
         prefetchNeighbourCovers()
         lineUpAutoplay(song)
-        guard let server = ServerManager.shared.currentServer else {
-            AppLogger.shared.log("❌ startPlayback: no server configured")
-            return
-        }
+        // No server is the local library: offline mode is on then, so the guard below keeps
+        // to the songs on this iPhone.
+        let server = ServerManager.shared.currentServer
         // Offline guard: never silently hand AVPlayer a stream URL it can't load.
         if isEffectivelyOffline && !isPlayableOffline(song) {
             AppLogger.shared.log("📴 Not available offline: \(song.title) — skipping")
@@ -1458,6 +1658,7 @@ final class AudioPlayer {
         }
         queuedNext = nil
         let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
+        silentSince = Date()
         AppLogger.shared.log("▶️ Playing: \(song.title) by \(song.artist ?? "Unknown") | bitRate: \(bitRate) | id: \(song.id)")
         currentTime = 0
         duration = 0
@@ -1472,6 +1673,9 @@ final class AudioPlayer {
             player?.removeTimeObserver(observer)
             timeObserver = nil
         }
+        // Emptied, not just let go: a player dropped with its song kept the stream open, and
+        // the server went on converting a song nobody was listening to (issue 84).
+        player?.replaceCurrentItem(with: nil)
         player = nil
 
         playerItemStatusObservation?.invalidate()
@@ -1486,11 +1690,15 @@ final class AudioPlayer {
         streamOffset = 0
         streamClockUnchecked = false
         bufferProgress = 0
-        let playerItem = makePlayerItem(for: song, server: server, bitRate: bitRate)
+        let fresh = makePlayerItem(for: song, server: server, bitRate: bitRate)
+        let ready = takeStandby(for: song, bitRate: bitRate, over: fresh)
+        let playerItem = ready?.currentItem ?? fresh
         observePlayerItem(playerItem, song: song)
         observeBuffer(playerItem, songId: song.id)
-        EqualizerManager.shared.attachToPlayerItem(playerItem, fadeOut: song.isPreview ? Self.previewFade : nil)
-        player = AVQueuePlayer(playerItem: playerItem)
+        if ready == nil {
+            EqualizerManager.shared.attachToPlayerItem(playerItem, fadeOut: song.isPreview ? Self.previewFade : nil)
+        }
+        player = ready ?? AVQueuePlayer(playerItem: playerItem)
         // This path never applied the fader: every song started from here played at full
         // level until the fader was next touched.
         applyOutputVolume(for: song)
@@ -1509,7 +1717,20 @@ final class AudioPlayer {
         // end of a song. The watchdog then covers the other half of that failure, where
         // the session comes back but the item is still dead.
         activateAudioSession()
-        player?.play()
+        // Told to play before the item is ready, iOS opens the stream twice for about one song
+        // in eight: a second conversion of the whole song on a server that shares none (issue
+        // 84). Not in the background, where a player that isn't told to play yet can see the
+        // app suspended before it starts.
+        #if os(macOS)
+        let visible = true
+        #else
+        let visible = UIApplication.shared.applicationState != .background
+        #endif
+        if visible, AudioCacheManager.shared.arriving?.shared == false {
+            startsWhenReady = playerItem
+        } else {
+            player?.play()
+        }
         isPlaying = true
         currentSong = song
         publishPlaybackState()
@@ -1517,7 +1738,10 @@ final class AudioPlayer {
         announce(song)
     }
 
-    /// The clock, the prefetch at 80%, the scrobble, and the end or failure of the item.
+    /// The clock, the next songs' fetch, the scrobble, and the end or failure of the item.
+    /// When the song was asked for, until it is heard: how long a skip took is in the logs.
+    @ObservationIgnored private var silentSince: Date?
+
     private func watchPlayback(of playerItem: AVPlayerItem) {
         startStuckWatch()
         timeObserver = player?.addPeriodicTimeObserver(
@@ -1531,17 +1755,28 @@ final class AudioPlayer {
                 if time.seconds > 2 { self.streamOffset -= time.seconds }
             }
             self.currentTime = self.streamOffset + time.seconds
-            // A stream begun partway is only the rest of the song: its length isn't the song's.
-            if self.streamOffset == 0, let d = self.player?.currentItem?.duration.seconds, !d.isNaN {
-                self.duration = d
+            if let since = self.silentSince, self.player?.timeControlStatus == .playing {
+                self.silentSince = nil
+                AppLogger.shared.log("🔊 Heard after \(Int(Date().timeIntervalSince(since) * 1000)) ms: \(self.currentSong?.title ?? "")")
             }
-            self.updateNowPlayingInfo()
+            // A stream begun partway is only the rest of the song: its length isn't the song's.
+            // Never shorter than the song itself: a stream reopened partway whose clock runs
+            // from the song's start reads that far and no further, and the crossfade, due
+            // in the last seconds of that length, cut the song short.
+            if self.streamOffset == 0, let d = self.player?.currentItem?.duration.seconds, !d.isNaN {
+                self.duration = max(d, Double(self.currentSong?.duration ?? 0))
+            }
+            self.refreshNowPlayingInfoIfDue()
 
-            // The next songs are fetched a quarter in, not at 80%: the connection lost a few
-            // minutes later left the next queued song unplayable.
-            if !self.hasPrefetchedNext, self.duration > 0, self.currentTime / self.duration >= 0.25 {
-                self.hasPrefetchedNext = true
-                self.prefetchNextTrack()
+            // The next songs are fetched five seconds in: a quarter of the song left every skip
+            // before that waiting 2 to 3 seconds on 5G. Again when others come next.
+            if self.duration > 0, self.currentTime >= 5 || self.currentTime / self.duration >= 0.25 {
+                let ahead = self.songsAhead.map(\.id)
+                if !self.hasPrefetchedNext || ahead != self.prefetchedAhead, self.readyNext() {
+                    self.hasPrefetchedNext = true
+                    self.prefetchedAhead = ahead
+                    self.prefetchNextTrack()
+                }
             }
             self.queueSuccessor()
             self.crossfadeIfDue()
@@ -1574,12 +1809,58 @@ final class AudioPlayer {
         case .all:
             candidate = userQueue.first ?? (queue.count > 1 ? queue[(queueIndex + 1) % queue.count] : nil)
         case .off:
-            guard queueIndex < queue.count - 1 || isRadioMode else { return nil }
+            guard queueIndex < queue.count - 1 || !userQueue.isEmpty || isRadioMode else { return nil }
             candidate = userQueue.first ?? (queueIndex + 1 < queue.count ? queue[queueIndex + 1] : nil)
         }
         guard let song = candidate, !song.isPreview,
               !isEffectivelyOffline || isPlayableOffline(song) else { return nil }
         return song
+    }
+
+    /// Opens the next song's stream, and says whether whole songs may be fetched yet. Everything
+    /// shares one line: the song playing comes first, until it is 20 s ahead, then the first
+    /// seconds of the next. Past 30 s, or near the end, the fetch starts whatever the line gave.
+    private func readyNext() -> Bool {
+        let late = currentTime >= 30 || duration - currentTime <= 30
+        guard late || bufferProgress * duration - currentTime >= 20 else { return false }
+        openStandby()
+        return late || standby?.player.currentItem?.isPlaybackLikelyToKeepUp ?? true
+    }
+
+    private func openStandby() {
+        let next = songsAhead.first
+        guard standby?.songId != next?.id else { return }
+        dropStandby()
+        let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
+        guard let next, !isCasting, !isEffectivelyOffline, let server = ServerManager.shared.currentServer,
+              let stream = AudioCacheManager.shared.streamAhead(of: next, server: server, bitRate: bitRate) else { return }
+        let item = stream.item()
+        item.audioTimePitchAlgorithm = pitchAlgorithm
+        EqualizerManager.shared.attachToPlayerItem(item)
+        standby = (AVQueuePlayer(playerItem: item), stream, next.id, bitRate)
+        AppLogger.shared.log("⏭ Standing by: \(next.title)")
+    }
+
+    /// The player standing by, when it holds `song` and the phone still has to stream it:
+    /// `fresh` reads the copy instead when that one has arrived whole meanwhile.
+    private func takeStandby(for song: Song, bitRate: Int?, over fresh: AVPlayerItem) -> AVQueuePlayer? {
+        guard let held = standby, held.songId == song.id, held.bitRate == bitRate,
+              let item = held.player.currentItem, item.status != .failed,
+              (fresh.asset as? AVURLAsset)?.url.scheme?.hasPrefix("http") == true else {
+            dropStandby()
+            return nil
+        }
+        standby = nil
+        takenStream = held.stream
+        held.stream.release()
+        item.audioTimePitchAlgorithm = pitchAlgorithm
+        return held.player
+    }
+
+    private func dropStandby() {
+        // Emptied, so its stream closes.
+        standby?.player.replaceCurrentItem(with: nil)
+        standby = nil
     }
 
     /// Lines the next song up behind this one near its end, and takes it back out when the
@@ -1590,15 +1871,15 @@ final class AudioPlayer {
         if let queued = queuedNext, queued.songId != successor?.id, queued.item !== queuePlayer.currentItem {
             dropQueuedNext()
         }
-        guard queuedNext == nil, let song = successor, !crossfades(into: song), hasPrefetchedNext, !isSeeking,
+        guard queuedNext == nil, let song = successor, hasPrefetchedNext, !isSeeking,
               duration > 0, duration - currentTime <= Self.gaplessLead,
-              let current = queuePlayer.currentItem,
-              let server = ServerManager.shared.currentServer else { return }
-        let item = makePlayerItem(for: song, server: server, bitRate: AppSettings.shared.effectiveStreamingQuality.bitRate)
+              !crossfades(into: song), let current = queuePlayer.currentItem else { return }
+        let item = makePlayerItem(for: song, server: ServerManager.shared.currentServer, bitRate: AppSettings.shared.effectiveStreamingQuality.bitRate)
         EqualizerManager.shared.attachToPlayerItem(item)
         queuePlayer.insert(item, after: current)
         queuePlayer.actionAtItemEnd = .advance
         queuedNext = (item, song.id)
+        dropStandby()
         AppLogger.shared.log("⏭ Gapless: \(song.title) lined up")
     }
 
@@ -1729,6 +2010,7 @@ final class AudioPlayer {
         // play keeps the time actually heard rather than the song's whole length.
         playHistoryTask?.cancel()
         let serverId = ServerManager.shared.currentServer?.id.uuidString
+        let source = playbackSource
         playHistoryTask = Task { @MainActor [weak self] in
             guard !song.isPreview else { return }
             let songDuration = Double(song.duration ?? 0)
@@ -1738,7 +2020,7 @@ final class AudioPlayer {
             while !Task.isCancelled, let self, self.currentSong?.id == song.id {
                 furthest = max(furthest, self.currentTime)
                 if !recorded, furthest >= threshold {
-                    PlayHistory.shared.record(song: song, serverId: serverId)
+                    PlayHistory.shared.record(song: song, serverId: serverId, source: source)
                     recorded = true
                 }
                 try? await Task.sleep(for: .seconds(1))
@@ -1766,6 +2048,11 @@ final class AudioPlayer {
         }
     }
 
+    private func stopAtEnd() {
+        pause()
+        seek(to: 0)
+    }
+
     @objc private func playerDidFinish() {
         DispatchQueue.main.async { [weak self] in
             self?.handlePlayerDidFinish()
@@ -1790,17 +2077,17 @@ final class AudioPlayer {
         switch repeatMode {
         case .one:
             if let song = currentSong { startPlayback(song) }
-        case .all:
+        case .all where goesRound:
             next()
-        case .off:
-            if queueIndex < queue.count - 1 {
+        case .all, .off:
+            if queueIndex < queue.count - 1 || !userQueue.isEmpty {
                 next()
             } else if isRadioMode {
                 next()
-            } else if currentSong?.isPreview == true {
-                // The release's previews have all played: nothing on the server follows them.
-                pause()
-                seek(to: 0)
+            } else if currentSong?.isPreview == true || !Self.autoplays {
+                // The release's previews have all played, and nothing on the server follows
+                // them; or the listener wants the album to end where it ends.
+                stopAtEnd()
             } else {
                 // Auto-start radio when single song ends with nothing next.
                 // Radio needs the server — never kick it off while offline.
@@ -1822,13 +2109,13 @@ final class AudioPlayer {
                             if self.queue.count > self.queueIndex + 1 {
                                 self.next()
                             } else {
-                                self.isPlaying = false
+                                self.stoppedPlaying()
                                 self.endLiveActivity()
                             }
                         }
                     }
                 } else {
-                    isPlaying = false
+                    stoppedPlaying()
                     endLiveActivity()
                 }
             }
@@ -1837,7 +2124,7 @@ final class AudioPlayer {
 
     private func observeBuffer(_ playerItem: AVPlayerItem, songId: String) {
         bufferObservation?.invalidate()
-        bufferObservation = playerItem.observe(\.loadedTimeRanges, options: [.new]) { item, _ in
+        bufferObservation = playerItem.observe(\.loadedTimeRanges, options: [.initial, .new]) { item, _ in
             guard let range = item.loadedTimeRanges.first?.timeRangeValue else { return }
             let buffered = CMTimeGetSeconds(range.start) + CMTimeGetSeconds(range.duration)
             let dur = CMTimeGetSeconds(item.duration)
@@ -1847,12 +2134,17 @@ final class AudioPlayer {
                 // partway counts from there: both are measured against the song's own.
                 let length = self.streamOffset == 0 && dur > 0 ? dur : self.duration
                 self.bufferProgress = length > 0 ? min((self.streamOffset + buffered) / length, 1.0) : 0
+                AudioCacheManager.shared.playerHolds(self.bufferProgress, of: songId)
             }
         }
     }
 
+    /// The item that plays as soon as it is ready, if nobody paused it meanwhile.
+    @ObservationIgnored private weak var startsWhenReady: AVPlayerItem?
+
     private func observePlayerItem(_ playerItem: AVPlayerItem, song: Song) {
         isBuffering = true
+        startsWhenReady = nil
         // A server that never answers leaves the item unknown for good, with no failure to
         // react to: the song sat at 0:00 and nothing happened. After 15 s it counts as failed.
         loadTimeout?.cancel()
@@ -1875,6 +2167,10 @@ final class AudioPlayer {
                     self.failedSongIds.remove(song.id)
                     if self.retriedSongId == song.id { self.retriedSongId = nil }
                     self.isBuffering = false
+                    if self.startsWhenReady === item {
+                        self.startsWhenReady = nil
+                        if self.isPlaying { self.player?.play() }
+                    }
                     // Resume from the position saved at last quit (one-shot). Applied here
                     // because seeking before the item is ready is unreliable.
                     // Through `seek(to:)`, so a stream that can't reach it yet is asked for
@@ -1896,9 +2192,19 @@ final class AudioPlayer {
         }
     }
 
+    /// A song that breaks with nothing playing (the one restored at launch, or one left paused)
+    /// waits for Play, which builds it afresh: going on to the next song started the music by
+    /// itself when Aura opened offline.
+    private func waitsForPlay() -> Bool {
+        guard !isPlaying else { return false }
+        playerNeedsRebuild = true
+        return true
+    }
+
     /// A song that could not load: once more without its cached copy, then skipped.
     private func handleItemFailure(_ song: Song) {
         isBuffering = false
+        if waitsForPlay() { return }
         if isEffectivelyOffline {
             handleOfflinePlaybackError()
             return
@@ -1924,7 +2230,7 @@ final class AudioPlayer {
         if consecutiveFailures >= 3 {
             AppLogger.shared.log("🛑 Stopping playback: \(consecutiveFailures) consecutive failures (server may be unreachable)")
             ToastManager.shared.show(String(localized: "Playback stopped — server unreachable"), icon: "exclamationmark.icloud")
-            isPlaying = false
+            stoppedPlaying()
             consecutiveFailures = 0
         } else if queueIndex < queue.count - 1 {
             AppLogger.shared.log("⏭ Auto-skipping failed track (\(consecutiveFailures)/3): \(song.title)")
@@ -1933,7 +2239,7 @@ final class AudioPlayer {
         } else {
             AppLogger.shared.log("⏸ No more tracks after failed: \(song.title)")
             ToastManager.shared.show(String(localized: "Couldn't play \"\(song.title)\""), icon: "exclamationmark.triangle")
-            isPlaying = false
+            stoppedPlaying()
         }
     }
 
@@ -1963,7 +2269,7 @@ final class AudioPlayer {
     /// Offline recovery for a track AVPlayer can't load: toast once and move on to
     /// the next locally-playable song instead of failing silently.
     private func handleOfflinePlaybackError() {
-        guard isEffectivelyOffline, !playbackErrorHandled else { return }
+        guard isEffectivelyOffline, isPlaying, !playbackErrorHandled else { return }
         playbackErrorHandled = true
         AppLogger.shared.log("📴 Playback error while offline — advancing to next playable song")
         ToastManager.shared.show(String(localized: "Not available offline"), icon: "wifi.slash")
@@ -1983,6 +2289,7 @@ final class AudioPlayer {
     /// exception is repeat-one, where replaying an item that just failed would fail the
     /// same way, forever.
     private func handleStreamEndedEarly() {
+        if waitsForPlay() { return }
         if isEffectivelyOffline { handleOfflinePlaybackError(); return }
         // Far from the end, the song isn't over: a seek (a tap on a lyric line, the bar)
         // broke the stream. Pick it up again where it was rather than skip the song.
@@ -2045,10 +2352,20 @@ final class AudioPlayer {
         guard isPlaying else { stuckWatch?.invalidate(); stuckWatch = nil; stuckSince = nil; return }
         guard let status = player?.timeControlStatus, status != .playing,
               let song = currentSong, !song.isPreview, !song.isStation, duration > 0 else { stuckSince = nil; return }
+        // Navidrome states a song it is converting some 2% longer than it turns out. Played to
+        // its last sound, it isn't stuck, it's over: asked for its rest, its last second played
+        // twice, after 3 s of silence, before the next song.
+        if playsLiveConversion, !isSeeking, currentTime > max(duration - 1.5, 1), !playbackErrorHandled {
+            stuckSince = nil
+            playbackErrorHandled = true
+            handlePlayerDidFinish()
+            return
+        }
         guard let since = stuckSince, abs(currentTime - stuckAt) < 0.5 else {
             stuckSince = Date(); stuckAt = currentTime; return
         }
         let waited = Date().timeIntervalSince(since)
+        updateNowPlayingInfo()  // Held up for a second now: the bar stops with the sound.
         guard playsLiveConversion else {
             // A copy on the phone that stops short: a 1.11 download or cache entry, cut at
             // Navidrome's estimate. It goes, and the rest of the song comes from the server.
@@ -2057,7 +2374,8 @@ final class AudioPlayer {
             AppLogger.shared.log("✂️ Local copy of \(song.title) stops at \(Int(currentTime))s/\(Int(duration))s")
             AudioCacheManager.shared.discardCached(songId: song.id)
             #if os(iOS)
-            if DownloadManager.shared.isDownloaded(song.id), !isEffectivelyOffline {
+            // An imported song has no server copy to replace it with: it stays.
+            if DownloadManager.shared.isDownloaded(song.id), !song.isLocal, !isEffectivelyOffline {
                 DownloadManager.shared.deleteSong(song.id)
                 Task { await DownloadManager.shared.downloadSong(song) }
             }
@@ -2145,7 +2463,7 @@ final class AudioPlayer {
     private func renewPreview(_ song: Song) {
         let trackId = String(song.id.dropFirst("deezer-".count))
         Task { @MainActor [weak self] in
-            let address = await RadarCatalog.previewAddress(trackId: trackId)
+            let address = await RadarCatalog.previewAddress(trackId: trackId, like: song)
             guard let self, self.currentSong?.id == song.id else { return }
             guard let address else {
                 self.startPlayback(song, renewing: false)
@@ -2219,6 +2537,7 @@ final class AudioPlayer {
         let fraction = currentTime / duration
         let previous = scrobbleProgress
         scrobbleProgress = fraction
+        if previous == nil, let song = currentSong, !song.isPreview { songStarted?(song) }
         // The first moment of playing: the server learns what's on now.
         if previous == nil, let song = currentSong, !song.isPreview, AppSettings.shared.scrobbleEnabled,
            !isEffectivelyOffline, let server = ServerManager.shared.currentServer {
@@ -2289,6 +2608,9 @@ final class AudioPlayer {
         #endif
         AppLogger.shared.log("▶️ play()")
         startStuckWatch()
+        // It couldn't load while paused and still isn't on this device: said, and the next
+        // song that is plays, as when its row is tapped.
+        if playerNeedsRebuild, let song = currentSong, isUnavailable(song) { startPlayback(song); return }
         // If the session refuses us, say so instead of flipping the button to "playing"
         // over silence. A play that cannot happen is not a play.
         guard activateAudioSession() else {
@@ -2311,7 +2633,8 @@ final class AudioPlayer {
         guard playerNeedsRebuild, let song = currentSong else { return }
         playerNeedsRebuild = false
         AppLogger.shared.log("🔁 First play after an interruption — fresh player at \(Int(currentTime))s")
-        let resume = currentTime
+        // Still pending when the song never loaded: its clock may read 0 by now.
+        let resume = pendingSeekTime ?? currentTime
         preparePlayback(song)
         if resume > 1 { pendingSeekTime = resume }
     }
@@ -2333,7 +2656,7 @@ final class AudioPlayer {
             // that the user has not yet reached for the button a second time.
             try? await Task.sleep(for: .milliseconds(700))
             guard let self, !Task.isCancelled,
-                  self.isPlaying, self.currentSong?.id == song.id else { return }
+                  self.isPlaying, self.currentSong?.id == song.id, self.startsWhenReady == nil else { return }
             // `paused` is the telling state. A player that is merely buffering reports
             // `waitingToPlayAtSpecifiedRate`, so this cannot mistake a slow network for a
             // dead item.
@@ -2346,6 +2669,7 @@ final class AudioPlayer {
             if resume > 1 { self.pendingSeekTime = resume }
             _ = self.activateAudioSession()
             self.player?.play()
+            self.isPlaying = true
         }
         #endif
     }
@@ -2392,6 +2716,7 @@ final class AudioPlayer {
         interruptedWhilePlayingAt = nil
         endCrossfade()
         player?.pause(); isPlaying = false; publishPlaybackState(); updateLiveActivity()
+        updateNowPlayingInfo()  // Paused before any sound, no clock has ticked to say so.
         // A pause is where a listener switches devices (#33): the other Aura picks the
         // queue up at this position on opening, without waiting for this one to close.
         saveQueueOnServer()
@@ -2407,8 +2732,31 @@ final class AudioPlayer {
     func publishPlaybackState() {
         // A remote plays nothing here: saying it does makes the system pull the AirPods over
         // to this device, away from the one actually playing.
-        MPNowPlayingInfoCenter.default().playbackState = isPlaying && remote == nil ? .playing : .paused
+        let center = MPNowPlayingInfoCenter.default()
+        center.playbackState = isPlaying && remote == nil ? .playing : .paused
+        if var info = center.nowPlayingInfo {
+            info[MPNowPlayingInfoPropertyPlaybackRate] = heardRate
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
+            center.nowPlayingInfo = info
+        }
     }
+
+    /// Playback ended by itself: the queue is over, or its songs won't play. The clock no
+    /// longer ticks, so nothing else would say so, and the Lock Screen and the car went on
+    /// showing a song in progress.
+    private func stoppedPlaying() {
+        isPlaying = false
+        publishPlaybackState()
+        updateNowPlayingInfo()
+    }
+
+    /// How fast the song moves for the Lock Screen and the car. Waiting for the network, it
+    /// stands still: a rate of 1 let the car's bar run on without the sound, then jump back.
+    private var heardRate: Double {
+        let heldUp = stuckSince != nil && player?.timeControlStatus != .playing
+        return isPlaying && remote == nil && !heldUp ? Double(playRate) : 0
+    }
+
     /// Whether sound is actually coming out within a few seconds. `isPlaying` only says a
     /// play was asked for, so Siri was told "now playing" over silence.
     @MainActor func soundStarted(within seconds: Double = 6) async -> Bool {
@@ -2422,18 +2770,26 @@ final class AudioPlayer {
 
     func togglePlayPause() { if let remote { remote(.playPause); return }; if isPlaying { pause() } else { play() } }
 
+    /// The next songs to fetch, as many as Settings asks for: the user queue first, then the
+    /// main queue.
+    private var songsAhead: [Song] {
+        // Read ten times a second: never a copy of a queue of thousands.
+        let count = AppSettings.shared.songsLoadedAhead
+        var ahead = Array(userQueue.lazy.filter { !$0.isPreview }.prefix(count))
+        ahead += queue.dropFirst(queueIndex + 1).lazy.filter { !$0.isPreview }.prefix(count - ahead.count)
+        if ahead.isEmpty, count > 0, goesRound, let first = queue.first, !first.isPreview { ahead = [first] }
+        return ahead
+    }
+
     /// Begin caching the next track in queue when the current song is near completion
     private func prefetchNextTrack() {
-
-        // The next two songs: the user queue first, then the main queue.
-        var ahead = userQueue + queue.dropFirst(queueIndex + 1)
-        if ahead.isEmpty, repeatMode == .all, let first = queue.first { ahead = [first] }
-        let songs = ahead.filter { !$0.isPreview }.prefix(2)
-        guard let song = songs.first else { return }
-        fetchLyricsAhead(for: song)
+        let songs = songsAhead
+        AudioCacheManager.shared.keepCopies(of: ((currentSong.map { [$0] } ?? []) + songs).map(\.id))
+        if let next = songs.first { fetchLyricsAhead(for: next) }
         guard let server = ServerManager.shared.currentServer else { return }
         let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
-        for song in songs {
+        // The song playing last: the player has it already.
+        for song in songs + [currentSong].compactMap({ $0 }) where !song.isPreview {
             AudioCacheManager.shared.prefetch(songId: song.id, server: server, bitRate: bitRate, songSuffix: song.suffix, songContentType: song.contentType)
         }
     }
@@ -2442,8 +2798,24 @@ final class AudioPlayer {
     /// whatever the queue's bookkeeping says. It stops showing, and leading back to, an
     /// album it isn't on.
     private func leaveSourceIfForeign(_ song: Song) {
+        if leaveReleaseIfForeign(song) { return }
         guard case .album(let id, _) = playbackSource, let albumId = song.albumId, albumId != id else { return }
-        playbackSource = .autoplay
+        enterAutoplay()
+    }
+
+    /// Played from a release's page, the queue runs on into the radar's others: past the
+    /// release it is the radar playing, and the first one's name stayed over all of them.
+    private func leaveReleaseIfForeign(_ song: Song) -> Bool {
+        let release: String
+        switch playbackSource {
+        case .mix(id: "radar", let name): release = name
+        case .album(let id, let name) where song.albumId != id: release = name
+        default: return false
+        }
+        guard Thread.isMainThread,
+              MainActor.assumeIsolated({ RadarService.shared.lists(song, outside: release) }) else { return false }
+        playbackSource = .mix(id: "radar", name: String(localized: "Radar"))
+        return true
     }
 
     /// A station with no other station around it and nothing put up next: nowhere to skip
@@ -2468,17 +2840,7 @@ final class AudioPlayer {
 
         // Play from user queue first (songs added via "Add to Queue" / "Play Next")
         if !userQueue.isEmpty {
-            let song = userQueue.removeFirst()
-            songChangeDirection = 1
-            AppLogger.shared.log("⏭ next() → userQueue: \(song.title)")
-            // Save original source before switching to queue display
-            if savedPlaybackSource == nil {
-                savedPlaybackSource = playbackSource
-            }
-            playbackSource = .queue
-            currentSong = song
-            startPlayback(song)
-            saveLastPlayback()
+            playQueued(at: 0)
             return
         }
 
@@ -2490,6 +2852,13 @@ final class AudioPlayer {
 
         guard !queue.isEmpty else { return }
 
+        // The last song, and nothing is to follow it.
+        if !Self.autoplays, queueIndex >= queue.count - 1, repeatMode != .all, !isRadioMode {
+            AppLogger.shared.log("⏭ next() at the end of the queue: autoplay is off, stopping")
+            stopAtEnd()
+            return
+        }
+
         // If we only have the current song, avoid replaying it in a loop while
         // random queue fill is still in flight.
         if queue.count == 1, let only = queue.first, only.id == currentSong?.id {
@@ -2500,24 +2869,67 @@ final class AudioPlayer {
 
         // At the end only repeat-all goes round: after a cleared queue, wrapping replayed the
         // songs already heard, from nowhere the queue showed. Autoplay is lined up instead.
-        if queueIndex >= queue.count - 1, repeatMode != .all, !isRadioMode, let current = currentSong {
+        if queueIndex >= queue.count - 1, !goesRound, !isRadioMode, let current = currentSong {
             AppLogger.shared.log("⏭ next() at the end of the queue: lining up autoplay")
             lineUpAutoplay(current, afterClear: true)
             // Online the songs come a moment later: Next plays the first of them then.
             if queueIndex >= queue.count - 1 { advanceWhenLinedUp = true; return }
         }
-        queueIndex = (queueIndex + 1) % queue.count
-        songChangeDirection = 1
+        moveInQueue(to: (queueIndex + 1) % queue.count)
+    }
 
-        // Detect transition into autoplay (random-fill) songs
-        if let autoIdx = autoplayFromIndex, queueIndex >= autoIdx, playbackSource != .autoplay {
-            playbackSource = .autoplay
+    /// A song tapped in the queue: the queue stays as it is and moves to it. Played as a new
+    /// queue it lost the songs added by hand and the line where autoplay begins, so autoplay's
+    /// songs mixed into the album (#87).
+    func playFromQueue(at index: Int) {
+        guard queue.indices.contains(index) else { return }
+        if remote != nil {
+            playSong(queue[index], fromQueue: queue, startIndex: index, source: playbackSource)
+            return
         }
-        leaveSourceIfForeign(queue[queueIndex])
+        if let saved = savedPlaybackSource {
+            playbackSource = saved
+            savedPlaybackSource = nil
+        }
+        moveInQueue(to: index)
+    }
 
-        AppLogger.shared.log("⏭ next() → idx \(queueIndex): \(queue[queueIndex].title)")
-        currentSong = queue[queueIndex]
-        startPlayback(queue[queueIndex])
+    /// A song added by hand, played now: it leaves the list, the others stay in it.
+    func playQueued(at index: Int) {
+        guard userQueue.indices.contains(index) else { return }
+        let song = userQueue.remove(at: index)
+        if remote != nil {
+            playSong(song, fromQueue: queue, startIndex: queueIndex, source: .queue)
+            return
+        }
+        songChangeDirection = 1
+        AppLogger.shared.log("⏭ → userQueue: \(song.title)")
+        // Save original source before switching to queue display
+        if savedPlaybackSource == nil { savedPlaybackSource = playbackSource }
+        playbackSource = .queue
+        currentSong = song
+        startPlayback(song)
+        saveLastPlayback()
+    }
+
+    /// One of `upNextSongs`, tapped on Home.
+    func playUpNext(_ song: Song) {
+        if let index = userQueue.firstIndex(where: { $0.id == song.id }) {
+            playQueued(at: index)
+        } else if let index = queue.indices.first(where: { $0 > queueIndex && queue[$0].id == song.id }) {
+            playFromQueue(at: index)
+        }
+    }
+
+    private func moveInQueue(to index: Int) {
+        queueIndex = index
+        songChangeDirection = 1
+        if repeatMode == .all { applyRepeatMode() }
+        if let from = autoplayFromIndex, index >= from { enterAutoplay() }
+        leaveSourceIfForeign(queue[index])
+        AppLogger.shared.log("⏭ → idx \(index): \(queue[index].title)")
+        currentSong = queue[index]
+        startPlayback(queue[index])
         saveLastPlayback()
     }
 
@@ -2554,6 +2966,7 @@ final class AudioPlayer {
         // Set only here — past every early return that restarts instead of moving,
         // so a no-op "previous" can't leave the next real change pointing backwards.
         songChangeDirection = -1
+        leaveSourceIfForeign(queue[queueIndex])
         AppLogger.shared.log("⏮ previous() → idx \(queueIndex): \(queue[queueIndex].title)")
         currentSong = queue[queueIndex]
         startPlayback(queue[queueIndex])
@@ -2572,10 +2985,18 @@ final class AudioPlayer {
         seekGeneration &+= 1
         seekCount &+= 1
         let generation = seekGeneration
-        if reopen(at: time) { return }
+        pendingSeekTime = nil
+        // Still loading: AVPlayer drops a seek made now, and the song began at 0:00 instead.
+        // Kept for the moment it is ready.
+        let isLoading = player.currentItem?.status == .unknown
+        if !isLoading, reopen(at: time) { return }
         isSeeking = true
         currentTime = time
         updateNowPlayingInfo()
+        if isLoading {
+            pendingSeekTime = time
+            return
+        }
         let target = CMTime(seconds: time - streamOffset, preferredTimescale: 600)
         let tolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
         player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
@@ -2670,7 +3091,6 @@ final class AudioPlayer {
     func toggleShuffle() {
         if let remote { remote(.shuffle); return }
         isShuffled.toggle()
-        syncRemoteModes()
         AppLogger.shared.log("🔀 shuffle: \(isShuffled)")
         if isShuffled {
             shuffleQueue(keepPlayed: true)
@@ -2686,8 +3106,28 @@ final class AudioPlayer {
             } else {
                 queue = [current] + originalQueue.filter { $0.id != current.id }
                 queueIndex = 0
+                autoplayFromIndex = autoplayFromIndex.map { $0 + 1 }
             }
         }
+    }
+
+    /// What autoplay added stays behind the album or playlist it follows: drawn together, its
+    /// songs came up before the album's own.
+    static func shuffled(_ queue: [Song], played: [Song], current: Song, autoplayFrom: Int?) -> (queue: [Song], autoplayFrom: Int) {
+        let from = min(autoplayFrom ?? queue.count, queue.count)
+        let heard = Set(played.map(\.id)).union([current.id])
+        let own = queue[..<from].filter { !heard.contains($0.id) }.shuffled()
+        let added = queue[from...].filter { !heard.contains($0.id) }.shuffled()
+        let front = played + [current] + own
+        return (front + added, played.count >= from ? from : front.count)
+    }
+
+    /// Where autoplay's part begins once songs have been dragged to `destination`: one dragged
+    /// across the line changes sides.
+    static func autoplayStart(_ from: Int, moving source: IndexSet, to destination: Int) -> Int {
+        if destination > from { return from - source.count(in: 0..<from) }
+        if destination < from { return from + source.count(in: from...) }
+        return from
     }
 
     /// Shuffles what is still to come. Turned on mid-album (`keepPlayed`), the songs already
@@ -2697,10 +3137,9 @@ final class AudioPlayer {
         guard let current = currentSong else { return }
         let played = keepPlayed && queue.indices.contains(queueIndex) && queue[queueIndex].id == current.id
             ? Array(queue.prefix(queueIndex)) : []
-        let heard = Set(played.map(\.id)).union([current.id])
-        var upcoming = queue.filter { !heard.contains($0.id) }
-        upcoming.shuffle()
-        queue = played + [current] + upcoming
+        let drawn = Self.shuffled(queue, played: played, current: current, autoplayFrom: autoplayFromIndex)
+        queue = drawn.queue
+        if autoplayFromIndex != nil { autoplayFromIndex = drawn.autoplayFrom }
         queueIndex = played.count
         // Also shuffle the user queue (songs added via "Add to Queue")
         if !userQueue.isEmpty {
@@ -2711,7 +3150,7 @@ final class AudioPlayer {
     func cycleRepeat() {
         if let remote { remote(.cycleRepeat); return }
         repeatMode = repeatMode.next
-        syncRemoteModes()
+        applyRepeatMode()
         AppLogger.shared.log("🔁 repeat: \(repeatMode)")
         saveLastPlayback()
     }
@@ -2724,11 +3163,12 @@ final class AudioPlayer {
     var hasQueue: Bool { !queue.isEmpty && currentSong != nil }
 
     var upNextSongs: [Song] {
-        var result = userQueue
-        if !queue.isEmpty, queueIndex + 1 < queue.count {
-            result += Array(queue.suffix(from: queueIndex + 1))
+        var result = Array(userQueue.prefix(10))
+        // The next few only: copying the rest of a 22 000-song queue to keep ten was felt.
+        if result.count < 10, queueIndex + 1 < queue.count {
+            result += queue[(queueIndex + 1)...].prefix(10 - result.count)
         }
-        return Array(result.prefix(10))
+        return result
     }
 
     // MARK: - Queue Management
@@ -2736,7 +3176,8 @@ final class AudioPlayer {
     func playNext(_ song: Song) {
         AppLogger.shared.log("➕ playNext: \(song.title)")
         userQueue.insert(song, at: 0)
-        ToastManager.shared.show(String(localized: "Playing next: \(song.title)"), icon: "text.insert")
+        ToastManager.shared.show(String(localized: "Playing Next"), icon: "text.insert", title: song.title,
+                                 coverArt: song.coverArt ?? song.albumId)
     }
 
     /// A whole album or playlist, in order, ahead of the rest of the queue.
@@ -2744,13 +3185,15 @@ final class AudioPlayer {
         guard !songs.isEmpty else { return }
         AppLogger.shared.log("➕ playNext: \(songs.count) songs")
         userQueue.insert(contentsOf: songs, at: 0)
-        ToastManager.shared.show(String(localized: "Playing next: \(name)"), icon: "text.insert")
+        ToastManager.shared.show(String(localized: "Playing Next"), icon: "text.insert", title: name,
+                                 coverArt: songs[0].coverArt ?? songs[0].albumId)
     }
 
     func addToQueue(_ song: Song) {
         AppLogger.shared.log("➕ addToQueue: \(song.title)")
         userQueue.append(song)
-        ToastManager.shared.show(String(localized: "Added to queue: \(song.title)"), icon: "text.append")
+        ToastManager.shared.show(String(localized: "Added to Queue"), icon: "text.append", title: song.title,
+                                 coverArt: song.coverArt ?? song.albumId)
     }
 
     func addToQueue(_ songs: [Song]) {
@@ -2764,6 +3207,10 @@ final class AudioPlayer {
         if let remote { remote(.removeFromQueue(index)); return }
         guard index >= 0 && index < queue.count else { return }
         AppLogger.shared.log("➖ removeFromQueue idx \(index): \(queue[index].title)")
+        if let from = autoplayFromIndex, index < from { autoplayFromIndex = from - 1 }
+        // Gone from the order shuffle goes back to as well: turning it off brought it back.
+        let removed = queue[index].id
+        if let index = originalQueue.firstIndex(where: { $0.id == removed }) { originalQueue.remove(at: index) }
         if index < queueIndex {
             queueIndex -= 1
         } else if index == queueIndex {
@@ -2784,8 +3231,51 @@ final class AudioPlayer {
         saveLastPlayback()
     }
 
+    /// The three parts of Playing Next: what was put up next by hand, what's left of the
+    /// source, and what autoplay added.
+    enum QueuePart { case queued, source, autoplay }
+
+    /// Where a row dropped at `position` of Playing Next lands, its first two parts showing
+    /// `queued` and `source` rows and autoplay's heading standing after them. Above the heading
+    /// a song joins the source's, so one of autoplay's can be brought up to play next.
+    static func queueDrop(at position: Int, queued: Int, source: Int, byHand: Bool) -> (part: QueuePart, offset: Int) {
+        if position < queued || (position == queued && byHand) { return (.queued, position) }
+        if position <= queued + source { return (.source, position - queued) }
+        return (.autoplay, position - queued - source - 1)
+    }
+
+    /// Moves a song of Playing Next to a place in any of its parts. `index`: in `userQueue` for
+    /// a song queued by hand, in `queue` for the others.
+    func moveUpcoming(_ part: QueuePart, at index: Int, to drop: (part: QueuePart, offset: Int)) {
+        guard (part == .queued ? userQueue : queue).indices.contains(index) else { return }
+        if part == .queued, drop.part == .queued {
+            userQueue.move(fromOffsets: [index], toOffset: min(drop.offset, userQueue.count))
+            saveLastPlayback()
+            return
+        }
+        let boundary = max(queueIndex + 1, autoplayFromIndex ?? queue.count)
+        let destination = min((drop.part == .autoplay ? boundary : queueIndex + 1) + drop.offset, queue.count)
+        if part == .queued {
+            let song = userQueue.remove(at: index)
+            queue.insert(song, at: destination)
+            originalQueue.append(song)
+        } else if drop.part == .queued {
+            let song = queue.remove(at: index)
+            if let index = originalQueue.firstIndex(where: { $0.id == song.id }) { originalQueue.remove(at: index) }
+            userQueue.insert(song, at: min(drop.offset, userQueue.count))
+        } else {
+            queue.move(fromOffsets: [index], toOffset: destination)
+        }
+        // The line between the source and autoplay follows a song that crossed it.
+        if autoplayFromIndex != nil {
+            autoplayFromIndex = boundary + (drop.part == .source ? 1 : 0) - (part == .source ? 1 : 0)
+        }
+        saveLastPlayback()
+    }
+
     func moveInQueue(from source: IndexSet, to destination: Int) {
         queue.move(fromOffsets: source, toOffset: destination)
+        autoplayFromIndex = autoplayFromIndex.map { Self.autoplayStart($0, moving: source, to: destination) }
         // Update queueIndex to track current song
         if let current = currentSong,
            let newIdx = queue.firstIndex(where: { $0.id == current.id }) {
@@ -2809,8 +3299,10 @@ final class AudioPlayer {
     func shuffleUpNext() -> [Song]? {
         guard queueIndex + 1 < queue.count else { return nil }
         let oldQueue = queue
-        var upcoming = Array(queue[(queueIndex + 1)...])
-        upcoming.shuffle()
+        // Each part on its own: the album's songs stay ahead of the ones autoplay added.
+        let next = queueIndex + 1
+        let split = min(max(next, autoplayFromIndex ?? queue.count), queue.count)
+        let upcoming = queue[next..<split].shuffled() + queue[split...].shuffled()
         queue = Array(queue.prefix(queueIndex + 1)) + upcoming
         AppLogger.shared.log("🔀 shuffleUpNext: reshuffled \(upcoming.count) upcoming songs")
         return oldQueue
@@ -2855,34 +3347,31 @@ final class AudioPlayer {
     func toggleFavorite() {
         guard var song = currentSong, !song.isPreview,
               let server = ServerManager.shared.currentServer else { return }
-        guard !isTogglingFavorite else { return }
-        isTogglingFavorite = true
-        let wasStarred = song.isStarred
-        Task {
-            defer { Task { @MainActor in self.isTogglingFavorite = false } }
+        // Shown at once: a like the server can't take now is kept and sent later (`StarQueue`),
+        // so there is nothing to wait for. The heart used to pulse until the server answered,
+        // half a minute with no connection.
+        let liked = !song.isStarred
+        song.starred = liked ? ISO8601DateFormatter().string(from: Date()) : nil
+        currentSong = song
+        if let idx = queue.firstIndex(where: { $0.id == song.id }) { queue[idx] = song }
+        if let idx = originalQueue.firstIndex(where: { $0.id == song.id }) { originalQueue[idx] = song }
+        // The widget's heart follows, whichever side it was tapped from.
+        updateWidget(song: song, artwork: nil)
+        // Only celebrate the off → on direction.
+        if liked {
+            favoriteCelebration += 1
+            Task { @MainActor in AudioPlayer.askForRatingAtGoodMoment() }
+        }
+        // One after the other: two quick taps must reach the server in the order they were made.
+        let previous = favoriteRequest
+        let id = song.id
+        favoriteRequest = Task {
+            await previous?.value
             do {
-                if song.isStarred {
-                    try await SubsonicClient.shared.unstar(server: server, id: song.id)
-                    song.starred = nil
+                if liked {
+                    try await SubsonicClient.shared.star(server: server, id: id)
                 } else {
-                    try await SubsonicClient.shared.star(server: server, id: song.id)
-                    song.starred = ISO8601DateFormatter().string(from: Date())
-                }
-                await MainActor.run {
-                    self.currentSong = song
-                    // Only celebrate the off → on direction.
-                    if !wasStarred {
-                        self.favoriteCelebration += 1
-                        AudioPlayer.askForRatingAtGoodMoment()
-                    }
-                    if let idx = self.queue.firstIndex(where: { $0.id == song.id }) {
-                        self.queue[idx] = song
-                    }
-                    if let idx = self.originalQueue.firstIndex(where: { $0.id == song.id }) {
-                        self.originalQueue[idx] = song
-                    }
-                    // The widget's heart follows, whichever side it was tapped from.
-                    self.updateWidget(song: song, artwork: nil)
+                    try await SubsonicClient.shared.unstar(server: server, id: id)
                 }
             } catch { AppLogger.shared.log("❌ Toggle favorite failed: \(error.localizedDescription)") }
         }
@@ -2994,6 +3483,11 @@ final class AudioPlayer {
                 guard radioGeneration == generation else { return }
                 radioPlaylistSongs.append(contentsOf: toAdd)
                 radioPlayedIds.formUnion(toAdd.map { $0.id })
+                // Played before the list was complete: the rest joins the queue.
+                if isRadioMode {
+                    queue.append(contentsOf: toAdd)
+                    originalQueue.append(contentsOf: toAdd)
+                }
             }
         }
     }
@@ -3066,6 +3560,11 @@ final class AudioPlayer {
                 guard radioGeneration == generation else { return }
                 radioPlaylistSongs.append(contentsOf: mixed)
                 radioPlayedIds.formUnion(mixed.map { $0.id })
+                // Played before the list was complete: the rest joins the queue.
+                if isRadioMode {
+                    queue.append(contentsOf: mixed)
+                    originalQueue.append(contentsOf: mixed)
+                }
             }
         }
     }
@@ -3499,8 +3998,8 @@ final class AudioPlayer {
             return
         }
         lyrics = []
-        // A radio station is no song at all: there are no words to look for.
-        if song.isStation {
+        // A radio station or a podcast episode is no song at all: there are no words to look for.
+        if song.isStation || song.isPodcast {
             lyricsStatus = String(localized: "No lyrics found")
             isLoadingLyrics = false
             return
@@ -3535,6 +4034,8 @@ final class AudioPlayer {
                 if let song = self.currentSong { LyricsIndex.shared.add(song, lines: lines) }
                 if let source { self.lyricsSource = source }
                 self.lyricsStatus = ""
+                // Shown now, whatever is still being checked behind them.
+                self.isLoadingLyrics = false
             } else if generation == self.aheadLyrics?.generation {
                 self.aheadLyrics?.lines = lines
                 self.aheadLyrics?.source = source
@@ -3671,7 +4172,10 @@ final class AudioPlayer {
         //    It costs nothing, it cannot fail, and it is the only source that works with
         //    the network off — which is the whole point of having downloaded the song.
         //    Until now it was written at download time and never read again.
-        if await tryLocalLyrics(for: song, generation: generation) { return true }
+        if await tryLocalLyrics(for: song, generation: generation) {
+            await refreshKeptLyrics(for: song, generation: generation)
+            return true
+        }
         // 1. Prefer the user's OWN server. This matches the privacy policy ("Aura
         //    queries LRCLIB only when your server does not provide lyrics") and avoids
         //    reaching a third-party, largely-unlicensed lyrics DB whenever the server
@@ -3682,9 +4186,12 @@ final class AudioPlayer {
         //    reachable (its audio is streaming). Gating on it skipped the server on
         //    auto-load, so lyrics only appeared after a manual "Try Again". `isEffectivelyOffline`
         //    is the honest signal, and the loading spinner covers the rare unreachable-server wait.
-        guard let server = ServerManager.shared.currentServer, !isEffectivelyOffline else {
+        // An imported song isn't on the server: asking it only cost the four seconds below.
+        guard !song.isLocal, let server = ServerManager.shared.currentServer, !isEffectivelyOffline else {
             // 2. Fall back to LRCLIB community lyrics when the server has none / is offline.
-            return await tryLRCLIB(song: song, generation: generation)
+            if await tryLRCLIB(song: song, generation: generation) { return true }
+            // 3. Last: the lyrics an imported file carries in its own tags.
+            return song.isLocal ? await embeddedLyrics(song: song, generation: generation) : false
         }
         // A server that looks lyrics up elsewhere on a first play can take twenty seconds
         // over it: past a few, LRCLIB is asked too, and the first to answer is shown.
@@ -3754,6 +4261,25 @@ final class AudioPlayer {
             }
             if currentSong?.id == song.id { refetchLyrics() }
         }
+    }
+
+    /// The kept copy shows at once; the server is asked behind it. Lyrics changed there since
+    /// take its place: the copy, once kept, was never compared with them again (issue 76).
+    private func refreshKeptLyrics(for song: Song, generation: Int) async {
+        guard !song.isLocal, !isEffectivelyOffline, let server = ServerManager.shared.currentServer,
+              let lines = try? await serverLines(server: server, song: song),
+              lines.contains(where: { $0.time != nil }),
+              // A sheet that sums a repeat up already gave way to one that writes it out.
+              // ponytail: a change to such a sheet shows only after Refetch Lyrics.
+              !lines.contains(where: { LyricWordTiming.repeated($0.text) != nil })
+        else { return }
+        let kept = await MainActor.run { DownloadManager.shared.localLyrics(for: song.id) }
+        guard !Task.isCancelled, let kept,
+              LyricsLine.differ(lines, parseLRC(kept)) || lines.contains(where: { $0.words != nil }) else { return }
+        AppLogger.shared.log("🎵 Lyrics: \(song.title) — the server's replace the copy kept here")
+        await showFound(lines, source: .structured, generation: generation)
+        // Dropped, so the lines shown now are kept in its place.
+        await MainActor.run { DownloadManager.shared.forgetLyrics(for: song.id) }
     }
 
     /// Reads the `.lrc` saved next to a downloaded song.
@@ -3935,6 +4461,15 @@ final class AudioPlayer {
     }
 
     /// `timed: false` shows the words as a sheet even when they come timed — for a preview.
+    /// An imported file's own lyrics tag (MP3 USLT, M4A ©lyr, FLAC LYRICS), synced when it's LRC.
+    private func embeddedLyrics(song: Song, generation: Int) async -> Bool {
+        guard let url = DownloadManager.shared.localURL(for: song.id),
+              let text = try? await AVURLAsset(url: url).load(.lyrics),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let synced = text.range(of: #"\[\d{1,2}:\d{2}"#, options: .regularExpression) != nil
+        return await applyLRCLIBResult(synced ? ["syncedLyrics": text] : ["plainLyrics": text], generation: generation)
+    }
+
     private func applyLRCLIBResult(_ json: [String: Any], generation: Int, timed: Bool = true) async -> Bool {
         let plain = json["plainLyrics"] as? String ?? ""
         // Prefer synced lyrics
@@ -3966,43 +4501,48 @@ final class AudioPlayer {
         return false
     }
 
+    /// The lines of the server's sheet for the song, the timed one when it has several.
+    private func serverLines(server: ServerConfig, song: Song) async throws -> [LyricsLine] {
+        let structured = try await SubsonicClient.shared.getLyricsBySongId(server: server, id: song.id)
+        let synced = structured.first(where: { $0.synced == true }) ?? structured.first
+        guard let synced, let lines = synced.line, !lines.isEmpty else { return [] }
+        // v2 gives real word cues keyed by line index; v1 servers send none and
+        // this map is simply empty, leaving `words` nil and the karaoke display to
+        // interpolate as before.
+        let cuesByIndex = Dictionary(
+            (synced.cueLine ?? []).compactMap { cueLine -> (Int, [LyricWord])? in
+                guard let index = cueLine.index, let cues = cueLine.cue else { return nil }
+                let cueOffset = Double(synced.offset ?? 0) / 1000.0
+                let words = cues.compactMap { cue -> LyricWord? in
+                    guard let value = cue.value, let start = cue.start else { return nil }
+                    return LyricWord(id: start, text: value, start: Double(start) / 1000.0 + cueOffset)
+                }
+                return words.isEmpty ? nil : (index, words)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        // `offset` is the correction the source itself declares, in milliseconds.
+        // It was decoded and then ignored; a set of lyrics shipped with a non-zero
+        // offset played early or late by exactly that amount.
+        let offset = Double(synced.offset ?? 0) / 1000.0
+        let parsed = lines.enumerated().compactMap { index, line -> LyricsLine? in
+            guard let value = line.value, !value.isEmpty else { return nil }
+            let time: TimeInterval? = line.start.map { Double($0) / 1000.0 + offset }
+            return LyricsLine(time: time, text: value, words: cuesByIndex[index])
+        }
+        if !cuesByIndex.isEmpty {
+            AppLogger.shared.log("🎤 Lyrics: server supplied word-level timing for \(cuesByIndex.count) line(s)")
+        }
+        return parsed
+    }
+
     private func tryStructuredLyrics(server: ServerConfig, song: Song, generation: Int) async -> Bool {
         do {
             await publishLyrics(generation) { self.lyricsStatus = String(localized: "Trying synced lyrics...") }
-            let structured = try await SubsonicClient.shared.getLyricsBySongId(server: server, id: song.id)
-            let synced = structured.first(where: { $0.synced == true }) ?? structured.first
-            if let synced = synced, let lines = synced.line, !lines.isEmpty {
-                // v2 gives real word cues keyed by line index; v1 servers send none and
-                // this map is simply empty, leaving `words` nil and the karaoke display to
-                // interpolate as before.
-                let cuesByIndex = Dictionary(
-                    (synced.cueLine ?? []).compactMap { cueLine -> (Int, [LyricWord])? in
-                        guard let index = cueLine.index, let cues = cueLine.cue else { return nil }
-                        let cueOffset = Double(synced.offset ?? 0) / 1000.0
-                        let words = cues.compactMap { cue -> LyricWord? in
-                            guard let value = cue.value, let start = cue.start else { return nil }
-                            return LyricWord(id: start, text: value, start: Double(start) / 1000.0 + cueOffset)
-                        }
-                        return words.isEmpty ? nil : (index, words)
-                    },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                // `offset` is the correction the source itself declares, in milliseconds.
-                // It was decoded and then ignored; a set of lyrics shipped with a non-zero
-                // offset played early or late by exactly that amount.
-                let offset = Double(synced.offset ?? 0) / 1000.0
-                let parsed = lines.enumerated().compactMap { index, line -> LyricsLine? in
-                    guard let value = line.value, !value.isEmpty else { return nil }
-                    let time: TimeInterval? = line.start.map { Double($0) / 1000.0 + offset }
-                    return LyricsLine(time: time, text: value, words: cuesByIndex[index])
-                }
-                if !cuesByIndex.isEmpty {
-                    AppLogger.shared.log("🎤 Lyrics: server supplied word-level timing for \(cuesByIndex.count) line(s)")
-                }
-                if !parsed.isEmpty {
-                    await showFound(parsed, source: nil, generation: generation)
-                    return true
-                }
+            let lines = try await serverLines(server: server, song: song)
+            if !lines.isEmpty {
+                await showFound(lines, source: nil, generation: generation)
+                return true
             }
             await publishLyrics(generation) { self.lyricsStatus = String(localized: "Synced lyrics empty") }
         } catch {
@@ -4041,6 +4581,8 @@ final class AudioPlayer {
         guard let song = currentSong else { return }
         // A refetch asked for by hand checks the version afresh too.
         LyricsVersion.forget(song.id)
+        // So does the copy kept here: found first, it came straight back.
+        if !isEffectivelyOffline { DownloadManager.shared.forgetLyrics(for: song.id) }
         loadLyrics(for: song)
     }
 
@@ -4112,15 +4654,40 @@ final class AudioPlayer {
 
     // MARK: - Now Playing Info
 
+    /// What the Lock Screen was last told: everything it shows but the clock, and where the
+    /// clock stood.
+    private var sentInfo: (key: String, time: TimeInterval, at: Date)?
+
+    private var nowPlayingInfoKey: String {
+        "\(currentSong?.id ?? "")|\(isPlaying)|\(heardRate)|\(playRate)|\(Int(duration))|\(currentSong?.isStarred == true)|\(queueIndex)|\(queue.count)"
+    }
+
+    /// The Lock Screen runs its clock on by itself, so a tick speaks up only when something
+    /// changed. Sent whole on every tick, it was rebuilt ten times a second, screen off
+    /// included, for as long as music played.
+    private func refreshNowPlayingInfoIfDue() {
+        if let sent = sentInfo, sent.key == nowPlayingInfoKey,
+           !Self.clockNeedsSending(sent: sent.time, elapsed: Date().timeIntervalSince(sent.at),
+                                   rate: heardRate, now: currentTime) { return }
+        updateNowPlayingInfo()
+    }
+
+    /// Off by a second from where the system's own clock has it (a stall, a loop), or ten
+    /// seconds old, which also asks again for a cover that didn't come.
+    static func clockNeedsSending(sent: TimeInterval, elapsed: TimeInterval, rate: Double, now: TimeInterval) -> Bool {
+        elapsed >= 10 || abs(now - (sent + elapsed * rate)) > 1
+    }
+
     func updateNowPlayingInfo() {
         guard let song = currentSong else { return }
+        sentInfo = (nowPlayingInfoKey, currentTime, Date())
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
-            MPMediaItemPropertyArtist: song.artist ?? String(localized: "Unknown"),
+            MPMediaItemPropertyArtist: song.artist?.displayCredit ?? String(localized: "Unknown"),
             MPMediaItemPropertyAlbumTitle: song.album ?? String(localized: "Unknown"),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && remote == nil ? Double(playRate) : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: heardRate,
             // What the rate returns to after a pause, so a car's progress bar keeps moving
             // on its own between updates instead of waiting for the next one.
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(playRate),
@@ -4132,8 +4699,10 @@ final class AudioPlayer {
             MPNowPlayingInfoPropertyExternalContentIdentifier: song.id
         ]
 
-        // "4 of 20", where the screen has room for it.
-        if !queue.isEmpty, queue.indices.contains(queueIndex) {
+        // "4 of 20", where the screen has room for it. Not for a song from "Add to Queue",
+        // which has no place in the queue: it showed the previous song's. A preview keeps its
+        // place while the full song waits there to take over.
+        if queue.indices.contains(queueIndex), queue[queueIndex].id == song.id || song.isPreview {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = queueIndex
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.count
         }
@@ -4146,6 +4715,28 @@ final class AudioPlayer {
             info[MPMediaItemPropertyAlbumTitle] = nil
         }
 
+        #if os(iOS)
+        // An animated cover, kept from song to song within an album.
+        if #available(iOS 26.0, *) {
+            let cover = song.albumId ?? song.coverArt
+            if cover != lockScreenCoverId {
+                lockScreenCoverId = cover
+                lockScreenCover = [:]
+                if let cover {
+                    Task {
+                        guard let made = await ArtworkCache.shared.lockScreenCover(forCoverArt: cover) else { return }
+                        await MainActor.run {
+                            guard self.lockScreenCoverId == cover else { return }
+                            self.lockScreenCover = [made.key: made.artwork]
+                            self.updateNowPlayingInfo()
+                        }
+                    }
+                }
+            }
+            info.merge(lockScreenCover) { _, animated in animated }
+        }
+        #endif
+
         // Use cached artwork immediately if available for this song
         if let artwork = cachedArtwork, cachedArtworkSongId == song.id {
             let mpArtwork = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
@@ -4156,10 +4747,16 @@ final class AudioPlayer {
             return
         }
 
-        // No cached artwork yet — set info without artwork once, then fetch
+        // No cached artwork yet — the album's cover when it's on screen already (the song's
+        // own id names another copy of it), else none; then fetch.
+        let interim = (song.coverArt ?? song.albumId).flatMap { ArtworkCache.shared.cachedImageAnySize(forCoverArt: $0) }
+            ?? song.albumId.flatMap { ArtworkCache.shared.cachedImageAnySize(forCoverArt: $0) }
+        if let interim {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: interim.size) { _ in interim }
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         updateLiveActivity()
-        updateWidget(song: song, artwork: nil)
+        updateWidget(song: song, artwork: interim)
 
         if let coverArt = song.coverArt ?? song.albumId {
             // Same bucket as the Now Playing hero, so the lock screen usually costs the
@@ -4227,7 +4824,7 @@ final class AudioPlayer {
         MPRemoteCommandCenter.shared().likeCommand.isActive = song.isStarred
         #if os(iOS)
         let snapshot = NowPlayingSnapshot(songId: song.id, title: song.title,
-                                          artist: song.artist ?? "", isPlaying: isPlaying,
+                                          artist: song.artist?.displayCredit ?? "", isPlaying: isPlaying,
                                           isFavorite: song.isStarred)
         let coverArrived = artwork != nil && widgetCoverSongId != song.id
         guard snapshot != lastWidgetSnapshot || coverArrived else { return }
@@ -4263,7 +4860,7 @@ final class AudioPlayer {
         let state = MusicPlaybackAttributes.ContentState(
             isPlaying: isPlaying,
             songTitle: song.title,
-            artist: song.artist ?? String(localized: "Unknown"),
+            artist: song.artist?.displayCredit ?? String(localized: "Unknown"),
             album: song.album ?? String(localized: "Unknown"),
             elapsed: currentTime,
             duration: duration,
@@ -4312,4 +4909,41 @@ private final class StreamTitleReader: NSObject, AVPlayerItemMetadataOutputPushD
             onTitle(text?.contains(where: { $0.isLetter || $0.isNumber }) == true ? text : nil)
         }
     }
+}
+
+/// Which song row shows the song playing, told to that row alone. Each row reading the
+/// player's current song made every row ever drawn in a list redraw on each new song: a
+/// second's freeze on tapping a song, once Songs had been run through.
+final class CurrentSongRows: @unchecked Sendable {
+    static let shared = CurrentSongRows()
+    private var flags: [String: CurrentRowFlag] = [:]
+    private var current: String?
+
+    func isCurrent(_ id: String) -> Bool { flag(id).on }
+
+    /// From the player, on any thread: the flags are only touched on the main one.
+    func set(_ id: String?) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.set(id) }
+            return
+        }
+        guard id != current else { return }
+        if let current { flags[current]?.on = false }
+        current = id
+        if let id { flags[id]?.on = true }
+    }
+
+    // ponytail: one small flag per song row ever drawn, never dropped; a few hundred KB for a
+    // 22 000-song library run through end to end.
+    private func flag(_ id: String) -> CurrentRowFlag {
+        if let flag = flags[id] { return flag }
+        let flag = CurrentRowFlag()
+        flag.on = id == current
+        flags[id] = flag
+        return flag
+    }
+}
+
+@Observable final class CurrentRowFlag {
+    var on = false
 }

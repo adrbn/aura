@@ -1,26 +1,29 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// The five-band equaliser, driven by the same `EqualizerManager` the phone uses — the
-/// filtering itself is a vDSP biquad on the audio tap, identical on both platforms.
+/// The ten-band parametric equaliser, driven by the same `EqualizerManager` the phone uses —
+/// the filtering itself is a vDSP biquad on the audio tap, identical on both platforms.
+/// Each band is a row: frequency and Q typed in, gain on a slider.
 struct MacEqualizerView: View {
     @State private var settings = AppSettings.shared
-    @State private var gains: [Float] = EqualizerManager.shared.gains
-
-    /// Centre frequencies of the five biquads, matching `EQPreset.bands`.
-    private let labels = ["60", "230", "910", "3.6k", "14k"]
-    private let range: ClosedRange<Float> = -12...12
+    @State private var importing = false
+    @State private var importName = ""
+    @State private var importText = ""
+    @State private var pickingFile = false
 
     @Environment(\.appAccentColor) private var accentColor
-    private static let faderHeight: CGFloat = 150
+    private let range: ClosedRange<Float> = -12...12
+
+    private var curve: EQCurve { settings.eqCurve }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Equaliser").auraDisplay(24)
                 Spacer()
-                Button("Flat") { apply(EQPreset.flat.bands, preset: .flat) }
+                Button("Flat") { choose(.flat) }
                     .buttonStyle(.borderless)
-                    .disabled(gains.allSatisfy { $0 == 0 })
+                    .disabled(!curve.isActive && settings.eqProfileID == nil)
             }
 
             Picker("Preset", selection: presetBinding) {
@@ -29,80 +32,204 @@ struct MacEqualizerView: View {
             .labelsHidden()
             .frame(maxWidth: .infinity)
 
-            HStack(spacing: 0) {
-                ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
-                    band(index: index, label: label).frame(maxWidth: .infinity)
+            profileControls
+
+            VStack(spacing: 6) {
+                ForEach(curve.bands.indices, id: \.self) { index in
+                    bandRow(index)
+                }
+                gainRow("Preamp", value: curve.preamp) { value in
+                    var changed = curve
+                    changed.preamp = value
+                    apply(changed)
                 }
             }
-            // The 0 dB line across every band, so a curve reads at a glance.
-            .background {
-                Rectangle().fill(.primary.opacity(0.12)).frame(height: 1)
-            }
+
+            if importing { importForm }
         }
         .padding(20)
-        .frame(width: 300)
+        .frame(width: 400)
+        .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.plainText, .text]) { result in
+            guard case .success(let url) = result, let file = AutoEqParser.read(url) else { return }
+            importText = file.text
+            if importName.isEmpty { importName = file.name }
+        }
     }
 
-    private func gain(_ index: Int) -> Float { gains.indices.contains(index) ? gains[index] : 0 }
+    // MARK: - Profiles
 
-    private func band(index: Int, label: String) -> some View {
-        VStack(spacing: 8) {
-            Text(String(format: "%+.0f", gain(index)))
+    @ViewBuilder private var profileControls: some View {
+        HStack {
+            Picker("Profile", selection: profileBinding) {
+                Text("None").tag(UUID?.none)
+                ForEach(settings.eqProfiles) { Text($0.name).tag(UUID?.some($0.id)) }
+            }
+            if let active = settings.eqProfileID {
+                Button {
+                    settings.deleteEQProfile(active)
+                    settings.save()
+                    EqualizerManager.shared.refresh()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .help("Delete")
+            }
+            Button {
+                importing.toggle()
+            } label: {
+                Image(systemName: "square.and.arrow.down")
+            }
+            .buttonStyle(.borderless)
+            .help("Import AutoEq profile")
+        }
+        if let output = EqualizerManager.shared.output, let active = settings.eqProfileID {
+            Toggle(isOn: Binding(
+                get: { settings.eqOutputProfiles[output.id] == active },
+                set: { on in
+                    settings.eqOutputProfiles[output.id] = on ? active : nil
+                    settings.save()
+                }
+            )) {
+                Text("Use for \(output.name)")
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+        }
+    }
+
+    private var importForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Import AutoEq profile").font(.headline)
+            TextField("Name", text: $importName)
+            TextEditor(text: $importText)
+                .font(.system(size: 11).monospaced())
+                .frame(height: 120)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.15)))
+            Group {
+                if !importText.isEmpty && AutoEqParser.parse(importText) == nil {
+                    Text("No filters found in this text.")
+                } else {
+                    Text("Paste the contents of an AutoEq ParametricEQ.txt, or choose the file.")
+                }
+            }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Choose File") { pickingFile = true }
+                Spacer()
+                Button("Cancel") { closeImport() }
+                Button("Import") {
+                    guard let parsed = AutoEqParser.parse(importText) else { return }
+                    settings.addEQProfile(name: importName, curve: parsed)
+                    EqualizerManager.shared.refresh()
+                    closeImport()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(AutoEqParser.parse(importText) == nil)
+            }
+        }
+    }
+
+    private func closeImport() {
+        importing = false
+        importName = ""
+        importText = ""
+    }
+
+    // MARK: - Bands
+
+    /// Frequency and Q as numbers to type, the gain on a slider between them.
+    private func bandRow(_ index: Int) -> some View {
+        let band = curve.bands[index]
+        return HStack(spacing: 8) {
+            TextField("Hz", value: bandBinding(index, \.frequency, in: 20...20000), format: .number.precision(.fractionLength(0...1)))
+                .frame(width: 58)
+                .multilineTextAlignment(.trailing)
+                .help(Text("Frequency"))
+            gainSlider(value: band.gain) { value in
+                var changed = curve
+                changed.bands[index].gain = value
+                apply(changed)
+            }
+            TextField("Q", value: bandBinding(index, \.q, in: 0.05...20), format: .number.precision(.fractionLength(0...2)))
+                .frame(width: 44)
+                .multilineTextAlignment(.trailing)
+                .help(Text("Q"))
+        }
+        .font(.system(size: 11).monospacedDigit())
+        .textFieldStyle(.roundedBorder)
+        .controlSize(.small)
+    }
+
+    private func gainRow(_ title: LocalizedStringKey, value: Float, set: @escaping (Float) -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 58, alignment: .trailing)
+            gainSlider(value: value, set: set)
+            Color.clear.frame(width: 44, height: 1)
+        }
+        .controlSize(.small)
+    }
+
+    private func gainSlider(value: Float, set: @escaping (Float) -> Void) -> some View {
+        HStack(spacing: 6) {
+            Slider(value: Binding(get: { Double(value) }, set: { set((Float($0) * 2).rounded() / 2) }),
+                   in: Double(range.lowerBound)...Double(range.upperBound))
+                .tint(accentColor)
+            Text(String(format: "%+.1f", value))
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
-            fader(index: index)
-            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .trailing)
         }
     }
 
-    /// A thin track filled from 0 dB to the band's gain, dragged anywhere along it.
-    private func fader(index: Int) -> some View {
-        let h = Self.faderHeight
-        let span = CGFloat(range.upperBound - range.lowerBound)
-        let y = h / 2 - CGFloat(gain(index)) / span * h
-        return ZStack(alignment: .top) {
-            Capsule().fill(.primary.opacity(0.12)).frame(width: 4, height: h)
-            Capsule().fill(accentColor)
-                .frame(width: 4, height: abs(y - h / 2))
-                .offset(y: min(y, h / 2))
-            Circle().fill(.white)
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                .frame(width: 14, height: 14)
-                .offset(y: y - 7)
-        }
-        .frame(width: 28, height: h)
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-            guard gains.indices.contains(index) else { return }
-            let value = Float((h / 2 - drag.location.y) / h * span)
-            gains[index] = min(range.upperBound, max(range.lowerBound, value.rounded()))
-            // Any hand adjustment makes the setting Custom — otherwise the named preset
-            // would keep claiming credit for bands it no longer describes.
-            apply(gains, preset: .custom)
-        })
-        .onTapGesture(count: 2) {
-            guard gains.indices.contains(index) else { return }
-            gains[index] = 0
-            apply(gains, preset: .custom)
-        }
-    }
-
-    private var presetBinding: Binding<EQPreset> {
+    private func bandBinding(_ index: Int, _ keyPath: WritableKeyPath<EQBand, Float>,
+                             in limits: ClosedRange<Float>) -> Binding<Double> {
         Binding(
-            get: { settings.eqPreset },
-            set: { preset in
-                let bands = preset == .custom ? settings.eqCustomBands : preset.bands
-                gains = bands
-                apply(bands, preset: preset)
+            get: { curve.bands.indices.contains(index) ? Double(curve.bands[index][keyPath: keyPath]) : 0 },
+            set: { value in
+                guard curve.bands.indices.contains(index) else { return }
+                var changed = curve
+                changed.bands[index][keyPath: keyPath] = min(limits.upperBound, max(limits.lowerBound, Float(value)))
+                apply(changed)
             }
         )
     }
 
-    private func apply(_ bands: [Float], preset: EQPreset) {
-        gains = bands
+    // MARK: - Changes
+
+    private var presetBinding: Binding<EQPreset> {
+        Binding(get: { settings.eqPreset }, set: { choose($0) })
+    }
+
+    private var profileBinding: Binding<UUID?> {
+        Binding(
+            get: { settings.eqProfileID },
+            set: { id in
+                settings.eqProfileID = id
+                settings.save()
+                EqualizerManager.shared.refresh()
+            }
+        )
+    }
+
+    /// A preset takes over from any profile.
+    private func choose(_ preset: EQPreset) {
         settings.eqPreset = preset
-        if preset == .custom { settings.eqCustomBands = bands }
+        settings.eqProfileID = nil
         settings.save()
-        EqualizerManager.shared.applyBands(bands)
+        EqualizerManager.shared.refresh()
+    }
+
+    /// Any hand adjustment lands on the profile in use, or makes the setting Custom —
+    /// otherwise a named preset would keep claiming credit for bands it no longer describes.
+    private func apply(_ changed: EQCurve) {
+        settings.setEQCurve(changed)
+        settings.save()
+        EqualizerManager.shared.refresh()
     }
 }

@@ -234,7 +234,7 @@ private struct PlaylistWidgetCover: View {
                     Spacer(minLength: 0)
                     HStack {
                         Text(monogram)
-                            .font(.system(size: size * 0.15, weight: .heavy, design: .rounded))
+                            .font(.system(size: size * 0.15, weight: .heavy))
                             .foregroundStyle(.white.opacity(0.92))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)

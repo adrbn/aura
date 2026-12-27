@@ -181,13 +181,13 @@ struct MacSettingsView: View {
 
     /// Any setting changed, so one `onChange` saves them all.
     private var fingerprint: String {
-        [settings.streamingQuality.rawValue, String(settings.replayGain), String(settings.crossfadeSeconds), String(settings.scrobbleEnabled),
+        [settings.streamingQuality.rawValue, String(settings.replayGain), String(settings.crossfadeSeconds), String(settings.songsLoadedAhead), String(settings.scrobbleEnabled),
          String(settings.scrobbleThreshold), String(settings.betaKaraokeLyrics), String(settings.lyricsOffset),
          settings.appAccentColor.rawValue, settings.appearanceMode.rawValue, String(settings.betaFeaturesEnabled),
          settings.externalServiceURL, String(settings.externalServicePort), settings.slskdUsername,
          settings.slskdPassword, settings.downloadQuality.rawValue, String(settings.cacheEnabled),
          String(settings.cacheMaxSize), String(settings.radarEnabled), settings.homeTitleStyle.rawValue,
-         settings.homeCustomTitle, String(settings.showStatsOnHome),
+         settings.homeCustomTitle, String(settings.showStatsOnHome), String(settings.showSongHearts),
          settings.homeSectionOrder.map(\.rawValue).joined(separator: ",")].joined(separator: "|")
     }
 }
@@ -271,6 +271,7 @@ private struct Chips<Value: Hashable>: View {
 
 private struct MacPlaybackSettings: View {
     @State private var settings = AppSettings.shared
+    @AppStorage(AudioPlayer.autoplayKey) private var autoplay = true
 
     var body: some View {
         SettingsCard(title: "Streaming Quality") {
@@ -287,16 +288,25 @@ private struct MacPlaybackSettings: View {
                 .buttonStyle(.plain)
             }
         }
+        SettingsCard {
+            SettingsRow(title: "Songs Loaded Ahead", last: true) {
+                Chips(options: [0, 1, 2], selection: $settings.songsLoadedAhead) { "\($0)" }
+            }
+        }
         SettingsCard(title: "Sound") {
             SettingsRow(title: "ReplayGain", detail: "Every song at the same loudness") {
                 Toggle("", isOn: $settings.replayGain).toggleStyle(.switch).labelsHidden()
             }
-            SettingsRow(title: "Crossfade", last: true) {
+            SettingsRow(title: "Crossfade") {
                 Picker("", selection: $settings.crossfadeSeconds) {
                     Text("Off").tag(0.0)
                     ForEach([3.0, 6.0, 9.0, 12.0], id: \.self) { Text("\(Int($0)) s").tag($0) }
                 }
                 .labelsHidden().fixedSize()
+            }
+            SettingsRow(title: "Autoplay", detail: "Autoplay goes on with similar songs once an album or a playlist ends.", last: true) {
+                Toggle("", isOn: $autoplay).toggleStyle(.switch).labelsHidden()
+                    .onChange(of: autoplay) { AudioPlayer.shared.applyAutoplaySetting() }
             }
         }
         SettingsCard(title: "Scrobble") {
@@ -313,12 +323,16 @@ private struct MacPlaybackSettings: View {
 }
 
 private struct MacLyricsSettings: View {
+    @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
     @State private var settings = AppSettings.shared
 
     var body: some View {
         SettingsCard {
             SettingsRow(title: "Word-by-Word Lyrics") {
                 Toggle("", isOn: $settings.betaKaraokeLyrics).toggleStyle(.switch).labelsHidden()
+            }
+            SettingsRow(title: "Blur Other Lines") {
+                Toggle("", isOn: $blurNeighbours).toggleStyle(.switch).labelsHidden()
             }
             SettingsRow(title: "Lyrics Timing", last: true) {
                 HStack(spacing: 10) {
@@ -508,8 +522,11 @@ private struct MacAppearanceSettings: View {
                     String(localized: String.LocalizationValue($0.rawValue))
                 }
             }
-            SettingsRow(title: "Cover Size", last: true) {
+            SettingsRow(title: "Cover Size") {
                 Chips(options: MacCoverSize.allCases, selection: $preferences.coverSize) { $0.label }
+            }
+            SettingsRow(title: "Hearts on Favorites", last: true) {
+                Toggle("", isOn: $settings.showSongHearts).toggleStyle(.switch).labelsHidden()
             }
         }
     }
@@ -755,6 +772,7 @@ private struct MacMadeForYouSettings: View {
     @AppStorage(MixPreferences.genreMixesKey) private var genreMixes = true
     @AppStorage(MixPreferences.discoverKey) private var discover = true
     @AppStorage(MixPreferences.genresKey) private var genresRaw = ""
+    @AppStorage(MixPreferences.blendGenresKey) private var blendGenres = false
     @AppStorage(MixPreferences.lengthKey) private var length = 50
     @AppStorage(MixPreferences.excludedGenresKey) private var excludedRaw = ""
     @AppStorage(MixPreferences.moodKey(.chill)) private var chill = true
@@ -767,7 +785,7 @@ private struct MacMadeForYouSettings: View {
     @State private var generator = MixGenerator.shared
 
     private var pickedGenres: [String] { genresRaw.split(separator: "\n").map(String.init) }
-    private var excludedGenres: [String] { excludedRaw.split(separator: "\n").map(String.init) }
+    private var leftOut: [MixPreferences.LeftOutGenre] { MixPreferences.leftOut(excludedRaw) }
 
     var body: some View {
         SettingsCard(title: "Mixes", footer: "The time of day mix follows the hour: morning, afternoon, evening or late night.") {
@@ -780,6 +798,9 @@ private struct MacMadeForYouSettings: View {
         }
         if genreMixes {
             SettingsCard(title: "Genres", footer: "Automatic makes a mix for each of the four genres you play and like most. Tick genres to choose them yourself.") {
+                if pickedGenres.count > 1 {
+                    SettingsRow(title: "Blend into One Mix") { toggle($blendGenres) }
+                }
                 genreRow(String(localized: "Automatic"), selected: pickedGenres.isEmpty, last: serverGenres.isEmpty) { genresRaw = "" }
                 ForEach(serverGenres, id: \.value) { genre in
                     genreRow(genre.value, selected: pickedGenres.contains(genre.value),
@@ -787,10 +808,21 @@ private struct MacMadeForYouSettings: View {
                 }
             }
         }
-        SettingsCard(title: "Left Out of Mixes", footer: "Songs in these genres never play in a mix.") {
-            ForEach(excludedGenres, id: \.self) { genre in
-                SettingsRow(title: LocalizedStringKey(genre)) {
-                    Button { setExcluded(genre, false) } label: {
+        SettingsCard(title: "Left Out of Mixes", footer: "Songs in these genres never play in a mix, except in the months you choose.") {
+            ForEach(leftOut) { left in
+                SettingsRow(title: LocalizedStringKey(left.genre)) {
+                    Menu {
+                        ForEach(1...12, id: \.self) { month in
+                            Toggle(MixPreferences.monthNames[month - 1], isOn: Binding(
+                                get: { left.months.contains(month) },
+                                set: { setMonth(month, of: left, to: $0) }))
+                        }
+                    } label: {
+                        Text(left.when)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    Button { setExcluded(left.genre, false) } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -799,7 +831,7 @@ private struct MacMadeForYouSettings: View {
             }
             SettingsRow(title: "Leave Out a Genre", last: true) {
                 Menu {
-                    ForEach(allGenres.filter { !excludedGenres.contains($0) }, id: \.self) { genre in
+                    ForEach(allGenres.filter { genre in !leftOut.contains { $0.genre == genre } }, id: \.self) { genre in
                         Button(genre) { setExcluded(genre, true) }
                     }
                 } label: { Image(systemName: "plus") }
@@ -861,8 +893,15 @@ private struct MacMadeForYouSettings: View {
     }
 
     private func setExcluded(_ genre: String, _ excluded: Bool) {
-        let kept = excludedGenres.filter { $0 != genre }
-        excludedRaw = (excluded ? kept + [genre] : kept).joined(separator: "\n")
+        let kept = leftOut.filter { $0.genre != genre }
+        excludedRaw = MixPreferences.raw(excluded ? kept + [.init(genre: genre)] : kept)
+    }
+
+    private func setMonth(_ month: Int, of left: MixPreferences.LeftOutGenre, to plays: Bool) {
+        excludedRaw = MixPreferences.raw(leftOut.map {
+            guard $0.genre == left.genre else { return $0 }
+            return .init(genre: $0.genre, months: plays ? $0.months.union([month]) : $0.months.subtracting([month]))
+        })
     }
 
     /// The server's genres, biggest first, so the ones worth a mix are at the top; every
@@ -896,53 +935,53 @@ private struct MacLastfmSettings: View {
     }
 
     var body: some View {
-        if settings.lastfmConfigured && !editing {
-            SettingsCard {
-                SettingsRow(title: LocalizedStringKey(settings.lastfmUsername),
-                            detail: scrobbles.map { "\($0) scrobbles" } ?? "Connected — powers your Wrapped",
-                            last: true) {
-                    HStack(spacing: 8) {
-                        Button("Change") {
-                            user = settings.lastfmUsername
-                            key = ""
-                            failure = nil
-                            editing = true
-                        }
-                        Button("Disconnect", role: .destructive) {
-                            settings.lastfmUsername = ""
-                            settings.lastfmApiKey = ""
-                            settings.save()
-                            user = ""
-                            key = ""
-                            scrobbles = nil
-                        }
+        // The phone's key page: the result on top, the fields, one filled button, the link.
+        VStack(alignment: .leading, spacing: 14) {
+            if settings.lastfmConfigured && !editing {
+                KeyStatusBanner(state: .valid, label: LocalizedStringKey(settings.lastfmUsername),
+                                note: scrobbles.map { String(localized: "\($0) scrobbles") })
+                HStack(spacing: 8) {
+                    Button("Change") {
+                        user = settings.lastfmUsername
+                        key = ""
+                        failure = nil
+                        editing = true
+                    }
+                    Button("Disconnect", role: .destructive) {
+                        settings.lastfmUsername = ""
+                        settings.lastfmApiKey = ""
+                        settings.save()
+                        user = ""
+                        key = ""
+                        scrobbles = nil
                     }
                 }
-            }
-        } else {
-            SettingsCard(footer: "Both fields are required: the API key identifies the app, the username says whose scrobbles to read. Create a free API key at last.fm/api/account/create.") {
-                SettingsRow(title: "Username") {
-                    TextField("Username", text: $user)
-                        .textFieldStyle(.roundedBorder).frame(width: 240)
-                        .autocorrectionDisabled()
+                .buttonBorderShape(.capsule)
+            } else {
+                if validating {
+                    KeyStatusBanner(state: .checking)
+                } else if let failure {
+                    KeyStatusBanner(state: .refused(failure))
                 }
-                SettingsRow(title: "API Key") {
-                    SecureField("API Key", text: $key,
-                                prompt: Text(settings.lastfmConfigured ? "Keep the saved key" : "API Key"))
-                        .textFieldStyle(.roundedBorder).frame(width: 240)
-                }
-                SettingsRow(title: validating ? "Checking…" : "Connect", last: true) {
-                    HStack(spacing: 8) {
-                        if validating { ProgressView().controlSize(.small) }
-                        if editing { Button("Cancel") { editing = false; failure = nil } }
-                        Button("Connect") { Task { await save() } }
-                            .disabled(!canSave)
+                SettingsCard {
+                    SettingsRow(title: "Username") {
+                        TextField("Username", text: $user)
+                            .textFieldStyle(.roundedBorder).frame(width: 260)
+                            .autocorrectionDisabled()
+                    }
+                    SettingsRow(title: "API Key", last: true) {
+                        KeyField(prompt: settings.lastfmConfigured ? "Keep the saved key" : "API Key", text: $key) {}
+                            .frame(width: 260)
                     }
                 }
-            }
-            if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11)).foregroundStyle(.orange)
+                KeyPrimaryButton(title: "Connect", disabled: !canSave) { Task { await save() } }
+                    .frame(maxWidth: 360)
+                if editing {
+                    Button("Cancel") { editing = false; failure = nil }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+                KeyGetLink(title: "Get a Last.fm API Key",
+                           url: URL(string: "https://www.last.fm/api/account/create")!)
             }
         }
     }
@@ -976,7 +1015,7 @@ private struct MacRadarSettings: View {
     var body: some View {
         SettingsCard(footer: radar.watched != nil
                      ? "The radar follows SoulSync's watchlist, and adds your favourite and most-played artists to it. SoulSync downloads their new releases by itself once a day; Get It fetches one at once."
-                     : "New releases from the artists you play most, found in Deezer's public catalogue. Only artist names are sent.") {
+                     : "New releases from the artists you play most, found in Deezer's public catalogue, or Apple's when Deezer doesn't answer. Only artist names are sent.") {
             SettingsRow(title: "Show Radar on Home", last: radar.watched == nil) {
                 Toggle("", isOn: $settings.radarEnabled).toggleStyle(.switch).labelsHidden()
             }
@@ -1003,11 +1042,11 @@ private struct MacAboutSettings: View {
     @State private var stats: [(title: LocalizedStringKey, count: Int)] = []
     @State private var confirmsLogOut = false
 
-    /// "1.4 · build 447": the version, then the build.
+    /// "1.4 (447)": the version, then the build.
     private var version: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         guard let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String else { return version }
-        return String(localized: "\(version) · build \(build)")
+        return "\(version) (\(build))"
     }
 
     var body: some View {

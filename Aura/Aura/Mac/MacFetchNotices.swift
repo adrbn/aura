@@ -63,7 +63,6 @@ struct MacFetchNotices: View {
 /// Clicking it opens the panel where they're all managed.
 private struct MacFetchGroupBubble: View {
     let fetches: [ReleaseFetch]
-    @Environment(\.appAccentColor) private var accentColor
 
     var body: some View {
         let active = fetches.filter(\.isActive).count
@@ -73,10 +72,10 @@ private struct MacFetchGroupBubble: View {
             ZStack {
                 Circle().stroke(.primary.opacity(0.12), lineWidth: 3)
                 Circle().trim(from: 0, to: max(done, 0.02))
-                    .stroke(failed ? Color.orange : accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .stroke(failed ? Color.orange : .primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(active > 0 ? active : fetches.count)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .bold))
                     .contentTransition(.numericText())
             }
             .padding(5)
@@ -125,7 +124,7 @@ private struct MacFetchNotice: View {
                     Text(fetch.title)
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
-                    Text(fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline) · \(fetch.detail)")
+                    Text(fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline), \(fetch.detail)")
                         .font(.caption)
                         .foregroundStyle(fetch.stage == .failed ? .orange : .secondary)
                         .lineLimit(1)
@@ -162,7 +161,7 @@ private struct MacFetchNotice: View {
                     if isOpening { ProgressView().controlSize(.small) } else { Image(systemName: "play.fill") }
                 }
                 .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(accentColor.onFill)
                 .frame(width: 32, height: 32)
                 .background(accentColor, in: Circle())
             }
@@ -190,7 +189,7 @@ private struct MacFetchNotice: View {
                     .frame(width: Self.bubble, height: Self.bubble)
             }
         default:
-            FetchStepsRing(fetch: fetch, tint: accentColor)
+            FetchStepsRing(fetch: fetch)
                 .frame(width: isOpen ? 32 : 38, height: isOpen ? 32 : 38)
                 .padding(isOpen ? 0 : 4)
         }
@@ -294,7 +293,7 @@ private struct MacFetchPanelRow: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
                 Text(fetch.title).font(.callout.weight(.semibold)).lineLimit(1)
-                Text(fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline) · \(fetch.detail)")
+                Text(fetch.detail.isEmpty ? fetch.headline : "\(fetch.headline), \(fetch.detail)")
                     .font(.caption)
                     .foregroundStyle(fetch.stage == .failed ? .orange : .secondary)
                     .lineLimit(1)
@@ -310,7 +309,7 @@ private struct MacFetchPanelRow: View {
                 .buttonStyle(MacPressStyle())
                 .help("Retry")
             default:
-                FetchStepsRing(fetch: fetch, tint: accentColor).frame(width: 28, height: 28)
+                FetchStepsRing(fetch: fetch).frame(width: 28, height: 28)
             }
             Button { fetch.isActive ? fetcher.hide(fetch.id) : fetcher.dismiss(fetch.id) } label: {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)

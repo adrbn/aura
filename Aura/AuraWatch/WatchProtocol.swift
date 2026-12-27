@@ -18,6 +18,9 @@ enum WatchLinkKey {
     static let request = "request"
     static let reply = "reply"
     static let covers = "covers"
+    /// Songs played on the watch away from the phone (`WatchOffline.Play`), queued with
+    /// transferUserInfo so they reach the phone whenever it's next in range.
+    static let plays = "plays"
 }
 
 /// Something in the library the watch can list, open or play: a mix, a playlist, an album,
@@ -31,14 +34,48 @@ struct WatchItem: Codable, Hashable, Identifiable, Sendable {
     let id: String
     let title: String
     let subtitle: String
-    /// The cover's id on the server, or an address for a release not on it yet.
+    /// The cover's id on the server, or an address for a release not on it yet; a mix's is
+    /// the name of the cover the phone draws for it.
     let coverArt: String?
+    /// A song's album and first artist, for the options a long press opens.
+    var albumId: String? = nil
+    var albumTitle: String? = nil
+    var artistId: String? = nil
 }
 
 /// The library's front page: what the phone's Home makes for you, and the playlists.
 struct WatchShelf: Codable, Equatable, Sendable {
     var mixes: [WatchItem] = []
     var playlists: [WatchItem] = []
+    /// What was on last, to take up again; nil from a phone that doesn't send it.
+    var resume: WatchResume?
+}
+
+/// A mix, a playlist, an album or an artist that was playing, and the song it stopped on.
+struct WatchResume: Codable, Equatable, Sendable {
+    let item: WatchItem
+    let songId: String
+    let songTitle: String
+
+    /// The last two, the latest first: one more than is shown, so that while one plays the
+    /// other can be offered.
+    static func noting(_ new: WatchResume, in past: [WatchResume]) -> [WatchResume] {
+        Array(([new] + past.filter { !$0.isSame(as: new.item) }).prefix(2))
+    }
+
+    /// The latest one not playing right now.
+    static func offered(from past: [WatchResume], playing: WatchItem?) -> WatchResume? {
+        past.first { resume in playing.map { !resume.isSame(as: $0) } ?? true }
+    }
+
+    /// By name rather than whole: a mix's subtitle changes as it's made again.
+    func isSame(as other: WatchItem) -> Bool { item.kind == other.kind && item.id == other.id }
+}
+
+/// How long until the music stops.
+enum WatchSleep: Codable, Equatable, Hashable, Sendable {
+    case off, endOfSong
+    case minutes(Int)
 }
 
 /// What's in a mix, a playlist, an album or an artist: its songs, and an artist's albums.
@@ -58,13 +95,24 @@ struct WatchSearchResults: Codable, Equatable, Sendable {
     var isEmpty: Bool { songs.isEmpty && albums.isEmpty && artists.isEmpty }
 }
 
-/// What the watch's library asks of the phone, answered in the reply.
+/// Where the phone can play: itself, another Aura, a Cast speaker.
+struct WatchDevice: Codable, Hashable, Sendable {
+    enum Kind: String, Codable, Sendable { case phone, aura, cast }
+
+    let kind: Kind
+    let name: String
+    let symbol: String
+    var isPlaying: Bool
+}
+
+/// What the watch asks of the phone, answered in the reply.
 enum WatchRequest: Codable, Sendable {
     case shelf
     case open(WatchItem)
     case search(String)
     /// At most a handful at a time, so the reply stays well under WatchConnectivity's limit.
     case covers([String])
+    case devices
 }
 
 /// The player as the watch shows it.
@@ -77,6 +125,9 @@ struct WatchNowPlaying: Codable, Equatable {
         /// Already shifted by the lyrics offset set on the phone: compare to `elapsed`.
         let time: TimeInterval?
         let text: String
+        /// The words measured one by one, when the phone has them: each one's text and start.
+        var pieces: [String]? = nil
+        var cues: [TimeInterval]? = nil
     }
 
     struct Upcoming: Codable, Equatable, Identifiable {
@@ -87,6 +138,8 @@ struct WatchNowPlaying: Codable, Equatable {
         let slot: Int
         /// Added with Play Next, rather than the rest of the queue.
         let isQueued: Bool
+        var albumId: String? = nil
+        var artistId: String? = nil
         var id: String { "\(isQueued ? "q" : "a")\(slot)-\(songId)" }
     }
 
@@ -98,12 +151,19 @@ struct WatchNowPlaying: Codable, Equatable {
     var albumId: String?
     var albumTitle: String?
     var artistId: String?
+    /// Where the music was started, as the phone's player names it, and the page that opens
+    /// from it: nil for a queue, a search or a station.
+    var sourceName: String?
+    var source: WatchItem?
     var artworkId: String?
     var isPlaying = false
     var position: TimeInterval = 0
     var positionDate = Date()
+    /// The playback speed; nil from a phone that doesn't send it.
+    var rate: Double?
     var duration: TimeInterval = 0
     var isFavorite = false
+    /// No longer used: a watch app not yet updated can't read a message without it.
     var isSavingFavorite = false
     /// A preview can't be starred: it isn't on the server.
     var canFavorite = false
@@ -113,11 +173,28 @@ struct WatchNowPlaying: Codable, Equatable {
     var accent: [Double] = [1, 1, 1]
     /// Word-by-word lyrics, as set on the phone (a beta there).
     var karaoke = false
+    /// "Blur Other Lines", as set on the phone; nil from a phone that doesn't send it.
+    var blursLines: Bool?
+    /// Shuffle, repeat and the sleep timer as set on the phone; nil from a phone that
+    /// doesn't send them, and for songs the watch plays itself.
+    var shuffled: Bool?
+    var repeats: String?
+    var sleepEnds: Date?
+    var sleepAtSongEnd: Bool?
+
+    /// Whether the phone can be told to shuffle, repeat or stop later.
+    var hasModes: Bool { shuffled != nil }
+    var sleeps: Bool { sleepEnds != nil || sleepAtSongEnd == true }
 
     func elapsed(at date: Date) -> TimeInterval {
         guard isPlaying else { return position }
-        let moved = position + date.timeIntervalSince(positionDate)
+        let moved = position + date.timeIntervalSince(positionDate) * (rate ?? 1)
         return duration > 0 ? min(moved, duration) : moved
+    }
+
+    /// The other way round: when the song reaches `time`, playing on as it is.
+    func date(of time: TimeInterval) -> Date {
+        positionDate.addingTimeInterval((time - position) / (rate ?? 1))
     }
 
     /// The same apart from where it is in the song.
@@ -125,6 +202,10 @@ struct WatchNowPlaying: Codable, Equatable {
         var mine = self, theirs = other
         mine.position = 0; mine.positionDate = .distantPast
         theirs.position = 0; theirs.positionDate = .distantPast
+        // Worked out from the time left at each message, so never twice the very same.
+        if let my = mine.sleepEnds, let their = theirs.sleepEnds, abs(my.timeIntervalSince(their)) < 3 {
+            mine.sleepEnds = their
+        }
         return mine == theirs
     }
 }
@@ -142,6 +223,8 @@ struct WatchTone: Codable, Equatable {
 }
 
 enum WatchCommand: Codable, Equatable {
+    case playOn(WatchDevice)
+    case addToPlaylist(WatchItem, WatchItem)
     case playPause
     case next
     case previous
@@ -152,9 +235,19 @@ enum WatchCommand: Codable, Equatable {
     /// A mix, a playlist, an album or an artist's top songs, from the song at `index`, or
     /// shuffled; a song on its own, as the phone plays a search result.
     case playItem(WatchItem, index: Int, shuffled: Bool)
+    /// A song or a whole collection, after the song playing or at the end of the queue.
+    case playNext(WatchItem)
+    case addToQueue(WatchItem)
+    /// Takes up what was playing before, from the song it stopped on.
+    case resume(WatchResume)
+    case shuffle
+    /// Off, all, one, as the phone's button turns.
+    case nextRepeat
+    case sleep(WatchSleep)
     /// The songs of a mix, a playlist, an album or an artist, sent as files to keep on the
-    /// watch — at most `WatchOffline.songLimit`, as the watch lists them.
-    case sendToWatch(WatchItem)
+    /// watch — at most `WatchOffline.songLimit`, as the watch lists them — but the ones it
+    /// already `has`.
+    case sendToWatch(WatchItem, has: [String])
 }
 
 /// What the watch keeps to play on its own, without the phone.
@@ -167,9 +260,34 @@ enum WatchOffline {
 
     /// A collection kept on the watch: the songs it listed when it was kept, and which of
     /// them have arrived.
+    /// A song heard on the watch, for the phone to scrobble at the time it was played.
+    struct Play: Codable, Sendable {
+        let songId: String
+        let at: Date
+    }
+
     struct Collection: Codable, Identifiable, Sendable {
         let item: WatchItem
         let songs: [WatchItem]
         var id: WatchItem { item }
+    }
+}
+
+extension WatchNowPlaying.Line {
+    init(_ line: LyricsLine, offset: TimeInterval) {
+        // To the hundredth: a message holds 64 KB, and an unrounded time takes twenty characters.
+        func shifted(_ time: TimeInterval) -> TimeInterval { ((time - offset) * 100).rounded() / 100 }
+        time = line.time.map(shifted)
+        text = line.text
+        pieces = line.words?.map(\.text)
+        cues = line.words?.map { shifted($0.start) }
+    }
+
+    /// The line as `LyricWordTiming` reads it, on the phone and on the watch alike.
+    var sheet: LyricsLine {
+        let words = pieces.flatMap { pieces in
+            cues.map { zip(pieces, $0).enumerated().map { LyricWord(id: $0.offset, text: $0.element.0, start: $0.element.1) } }
+        }
+        return LyricsLine(time: time, text: text, words: words)
     }
 }

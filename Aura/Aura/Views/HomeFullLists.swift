@@ -20,30 +20,41 @@ struct AlbumsFullListView: View {
                 SkeletonAlbumGrid(count: 8)
                     .padding(.top, 16)
             } else {
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(albums) { album in
-                        AlbumCardView(album: album)
+                ListPageHeader(Text(LocalizedStringKey(title)))
+                // The Library's album grid, cards as wide as their column.
+                let grid = AlbumsGridView.phoneGrid
+                LazyVGrid(columns: grid?.columns ?? columns, spacing: 16) {
+                    ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
+                        AlbumCardView(album: album, size: grid?.card ?? 160)
                         .onAppear {
                             if album.id == albums.last?.id {
                                 Task { await loadMore() }
+                            }
+                            // The covers of the next rows load before they scroll in.
+                            if index % 12 == 0 {
+                                let ahead = albums.dropFirst(index + 1).prefix(24).compactMap(\.coverArt)
+                                ArtworkCache.shared.prefetch(coverArtIds: ahead, pointSize: grid?.card ?? 160)
                             }
                         }
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 80 + BottomChrome.shared.cardInset)
             }
+            ListEndSpacer()
         }
         .scrollIndicators(.hidden)
-        .navigationTitle(LocalizedStringKey(title))
-        .navigationBarTitleDisplayMode(.inline)
+        .tabRootCanvas()
+        .followsFetchCard()
+        .listPageBar(Text(LocalizedStringKey(title)))
         .task { await loadAlbums() }
     }
 
     private func loadAlbums() async {
         guard let server = serverManager.currentServer else { return }
         // The first page drawn from the phone at once; the server's page below replaces it.
-        if listType != "random", let local = LibraryIndex.shared.albums(sortedBy: listType), !local.isEmpty {
+        if listType != "random", let all = LibraryIndex.shared.allAlbums, !all.isEmpty {
+            let type = listType, keys = LibraryIndex.shared.artistSortKeys
+            let local = await Task.detached(priority: .userInitiated) { LibraryIndex.sorted(all, by: type, artists: keys) }.value
             albums = Array(local.prefix(pageSize))
             isLoading = false
         }
@@ -90,10 +101,13 @@ struct ArtistsListView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .background(Color.themeBg)
+                .tabRootCanvas()
                 .scrollIndicators(.hidden)
             } else {
-                List(artists) { artist in
+                List {
+                  ListPageHeader(Text("Favorite Artists"),
+                                 count: String(localized: "\(artists.count) artists")).listHeaderRow()
+                  ForEach(artists) { artist in
                     NavigationLink(value: artist) {
                         HStack(spacing: 12) {
                             CoverArtImage(coverArt: artist.coverArt, size: 44 * Pad.scale, cornerRadius: 22 * Pad.scale)
@@ -105,18 +119,25 @@ struct ArtistsListView: View {
                             }
                         }
                     }
+                    .contextMenu { LibraryRowMenu.artist(artist) }
+                    .scrollEnter()
                     .listRowBackground(Color.clear)
+                  }
+                  ListEndSpacer()
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .background(Color.themeBg)
+                .tabRootCanvas()
                 .scrollIndicators(.hidden)
-                .endsAboveBottomChrome()
+                .followsFetchCard()
             }
         }
-        .navigationTitle("Favorite Artists")
-        .navigationBarTitleDisplayMode(.inline)
+        .listPageBar(Text("Favorite Artists"))
         .task { await loadArtists() }
+        .onReceive(NotificationCenter.default.publisher(for: .unstarred)) { note in
+            guard let id = note.object as? String else { return }
+            withAnimation(.easeOut(duration: 0.3)) { artists.removeAll { $0.id == id } }
+        }
     }
 
     private func loadArtists() async {

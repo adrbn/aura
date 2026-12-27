@@ -37,6 +37,32 @@ struct RadarRulesTests {
                      type: "album", cover: nil, link: nil)
     }
 
+    // MARK: Get It
+
+    #if !APPSTORE_BUILD
+    @Test("What ended is remembered once, newest first, and no further back than the list goes")
+    func endedFetchesAreRemembered() throws {
+        let fetches = (0..<35).map { ReleaseFetch(release: release("\($0)", "2026-12-01"), track: nil, liked: nil) }
+        let all = fetches.reduce([]) { ReleaseFetcher.noting($1, in: $0) }
+        #expect(all.count == 30)
+        #expect(all.first?.id == "34")
+        let again = ReleaseFetcher.noting(fetches[20], in: all)
+        #expect(again.count == 30)
+        #expect(again.first?.id == "20")
+        #expect(again.filter { $0.id == "20" }.count == 1)
+    }
+
+    @Test("A fetch saved by an older version still loads")
+    func olderFetchesLoad() throws {
+        let data = try JSONEncoder().encode(ReleaseFetch(release: release("a", "2026-12-01"), track: nil, liked: nil))
+        var old = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        old["landed"] = nil
+        old["landedIn"] = nil
+        let loaded = try JSONDecoder().decode(ReleaseFetch.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(loaded.landed == nil)
+    }
+    #endif
+
     // MARK: Artists
 
     @Test("Plays add up across an artist's albums, most-played first")
@@ -201,5 +227,15 @@ struct RadarRulesTests {
         #expect(RadarRules.previewExpired(address, now: Date(timeIntervalSince1970: 960), margin: 45))
         #expect(RadarRules.previewExpired(address, now: Date(timeIntervalSince1970: 2000)))
         #expect(!RadarRules.previewExpired("https://example.com/preview.mp3", now: Date(timeIntervalSince1970: 2000)))
+    }
+
+    @Test("A car is told by its make or a car kit's words, never a speaker named Mini")
+    func carNames() {
+        for name in ["BMW 41870", "Audi MMI 3942", "CITROËN", "Peugeot", "VW PHONE", "Tesla Model 3", "My Car", "CAR-KIT"] {
+            #expect(AudioRouteMonitor.isCar(name), "\(name)")
+        }
+        for name in ["JBL Flip Mini", "Sonos Move", "AirPods Pro", "Samsung Smart TV", "WH-1000XM5", "Carl's speaker"] {
+            #expect(!AudioRouteMonitor.isCar(name), "\(name)")
+        }
     }
 }

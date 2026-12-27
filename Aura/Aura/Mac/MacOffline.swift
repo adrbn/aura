@@ -20,12 +20,12 @@ struct MacOfflineView: View {
         switch section {
         case .albums:
             MacOfflineGroups(title: section.label, groups: library.albums.map {
-                MacOfflineGroup(id: $0.id, title: $0.name, subtitle: $0.artist, coverArt: $0.coverArt,
+                MacOfflineGroup(id: $0.id, title: $0.name, subtitle: $0.artist.displayCredit, coverArt: $0.coverArt,
                                 songs: $0.songs, source: .album(id: $0.id, name: $0.name))
             })
-        case .artists:
+        case .artists, .albumArtists:
             MacOfflineGroups(title: section.label, groups: library.artists.map {
-                MacOfflineGroup(id: $0.id, title: $0.name, subtitle: nil, coverArt: $0.coverArt,
+                MacOfflineGroup(id: $0.id, title: $0.name, subtitle: nil, coverArt: $0.portrait ?? $0.coverArt,
                                 songs: $0.songs, source: .artist(id: $0.id, name: $0.name), circular: true)
             })
         case .genres:
@@ -46,8 +46,18 @@ struct MacOfflineView: View {
             })
         case .favorites:
             MacOfflineSongs(title: section.label, songs: library.favourites, source: .favorites)
-        case .folders:
-            ContentUnavailableView("Not available offline", systemImage: "folder")
+        case .folders, .radar, .radioStations:
+            ContentUnavailableView("Not available offline", systemImage: section.symbol)
+        case .wrapped:
+            WrappedView()
+        case .recentlyPlayed:
+            let plays = library.plays
+            MacOfflineSongs(title: section.label, songs: library.songs.filter { plays[$0.id] != nil }
+                .sorted { plays[$0.id]!.last > plays[$1.id]!.last }, source: .songs)
+        case .frequentlyPlayed:
+            let plays = library.plays
+            MacOfflineSongs(title: section.label, songs: library.songs.filter { plays[$0.id] != nil }
+                .sorted { plays[$0.id]!.count > plays[$1.id]!.count }, source: .songs)
         case .home:
             MacOfflineSongs(title: section.label, songs: library.songs, source: .songs)
         default:
@@ -126,7 +136,9 @@ private struct MacOfflineSongs: View {
     @State private var player = AudioPlayer.shared
 
     var body: some View {
-        if songs.isEmpty {
+        if songs.isEmpty, !OfflineLibrary.shared.songs.isEmpty {
+            ContentUnavailableView("Nothing here", systemImage: "music.note")
+        } else if songs.isEmpty {
             ContentUnavailableView {
                 Label("No downloads yet", systemImage: "arrow.down.circle")
             } description: {

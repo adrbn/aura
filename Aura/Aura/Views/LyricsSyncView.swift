@@ -5,9 +5,9 @@ import AVFoundation
 
 /// Puts a song's lyrics in time by hand, over the same blurred cover as Now Playing. A dot
 /// marks the line the next tap places; tap Now as it starts. Lyrics already timed need only a
-/// line or two — each tap moves its line and those after it, up to the next tap, so a pause
-/// the lyrics didn't know about is one tap after it — and tapping a line plays from just
-/// before it. The steps move what's heard now by 0.05 s. What's saved stays on this device
+/// line or two — each tap moves its line alone, its verse, or every line after it up to the
+/// next tap, so a pause the lyrics didn't know about is one tap after it — and tapping a line
+/// plays from just before it. The steps move what's heard now by 0.05 s. What's saved stays on this device
 /// and comes before every other source; on the server too, when set up.
 struct LyricsSyncView: View {
     let song: Song
@@ -20,8 +20,10 @@ struct LyricsSyncView: View {
     @State private var retiming: LyricsRetiming
     /// The line the next tap places; nil once the last one is.
     @State private var armed: Int?
-    /// Lines in the order they were tapped, for Undo.
-    @State private var tapped: [Int] = []
+    /// Lines in the order they were tapped, for Undo, each with the timing from before its tap.
+    @State private var tapped: [(line: Int, before: LyricsRetiming)] = []
+    /// What a tap moves, for lyrics already timed.
+    @State private var reach = LyricsRetiming.Reach.rest
     @State private var backdrop: UIImage?
     @State private var tone = BackdropTone.plain
     @State private var isSaving = false
@@ -31,6 +33,8 @@ struct LyricsSyncView: View {
     @State private var confirmRestore = false
     /// The song being listened to, to place the lines by ear.
     @State private var listening = false
+    /// The language's speech model on its way, the first time that language is listened to.
+    @State private var modelDownload: Progress?
     /// What listening found, said once it has.
     @State private var earResult: LyricsAutoSync.Placement?
     /// Each line's words as listening heard them, seconds after the line starts.
@@ -74,7 +78,7 @@ struct LyricsSyncView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             armFirst()
-            if listensOnOpen { syncByEar() }
+            if listensOnOpen, !player.isUnavailable(song) { syncByEar() }
         }
         #if os(macOS)
         // Space taps Now here, not play and pause.
@@ -124,14 +128,14 @@ struct LyricsSyncView: View {
                     .font(.title3.weight(.bold))
                 tutorialStep("hand.tap.fill", "Tap Now as each marked line starts.")
                 tutorialStep("arrow.uturn.backward", "Tap a line to hear it again from just before it.")
-                tutorialStep("arrow.down.to.line", "Lyrics already timed? Tap only where they drift: the lines after it move too.")
+                tutorialStep("arrow.down.to.line", "Lyrics already timed? Tap only where they drift, and choose what moves: the line, its verse or all after it.")
                 tutorialStep("waveform", "Or let Sync Automatically listen for you.")
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { tutorialSeen = true }
                 } label: {
                     Text("Continue")
                         .font(.headline)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(accent.onFill)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .background(accent, in: Capsule())
                 }
@@ -174,18 +178,15 @@ struct LyricsSyncView: View {
             .keyboardShortcut(.cancelAction)
             #endif
             .accessibilityLabel("Cancel")
-            CoverArtImage(coverArt: song.coverArt, size: 44, cornerRadius: 6,
+            CoverArtImage(coverArt: song.coverArt, size: 44, cornerRadius: 6, fallbackCoverArt: song.albumId,
                           placeholderName: song.title, placeholderKind: .album)
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(song.artist ?? "")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.white.opacity(0.6))
+                MarqueeText(text: song.displayTitle, font: .system(size: 16, weight: .semibold),
+                            color: .white, alignment: .leading)
+                MarqueeText(text: song.displayArtist?.displayCredit ?? "", font: .system(size: 14),
+                            color: .white.opacity(0.6), alignment: .leading)
             }
-            .lineLimit(1)
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if LyricsOverrides.has(song.id) {
                 Button { confirmRestore = true } label: {
                     Image(systemName: "arrow.uturn.backward")
@@ -205,6 +206,8 @@ struct LyricsSyncView: View {
                         Text("Save")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.white.opacity(retiming.hasChanges ? 1 : 0.3))
+                            // The song's name gives way, never the button's word ("Enregistrer").
+                            .fixedSize()
                     }
                 }
                 .padding(.horizontal, 18)
@@ -247,6 +250,12 @@ struct LyricsSyncView: View {
                 guard let line else { return }
                 withAnimation(.easeOut(duration: 0.3)) { reader.scrollTo(line, anchor: .center) }
             }
+            // While the song plays the line heard stays in view, as on Now Playing; paused,
+            // the page is left where it was scrolled, to pick a line.
+            .onChange(of: sung) { _, line in
+                guard let line, player.isPlaying else { return }
+                withAnimation(.easeOut(duration: 0.3)) { reader.scrollTo(line, anchor: .center) }
+            }
         }
     }
 
@@ -284,19 +293,37 @@ struct LyricsSyncView: View {
 
     // MARK: Controls
 
+    /// Three rows and no more: the page is for the lyrics, and the controls once left room
+    /// for two lines of them.
     private func controls(focus: Int, times: [TimeInterval?]) -> some View {
-        VStack(spacing: 18) {
-            autoSyncRow
-            if retiming.isTimed || !tapped.isEmpty {
-                nudger(focus: focus, times: times)
+        VStack(spacing: 14) {
+            if let earResult {
+                resultNote(earResult)
             }
+            adjustments(focus: focus, times: times)
+
+            HStack(spacing: 14) {
+                Button { player.seek(to: max(0, player.currentTime - 5)) } label: {
+                    Image(systemName: "gobackward.5").font(.title3)
+                }
+                .accessibilityLabel("Back 5 seconds")
+                BufferedProgressBar(progress: player.progress, buffer: player.bufferProgress, accentColor: .white,
+                                    onSeek: { player.seek(to: $0 * player.duration) }, loading: player.isBuffering)
+                    .frame(height: 32)
+                Button { player.seek(to: min(player.duration, player.currentTime + 5)) } label: {
+                    Image(systemName: "goforward.5").font(.title3)
+                }
+                .accessibilityLabel("Forward 5 seconds")
+            }
+            .foregroundStyle(.white)
+            .buttonStyle(.plain)
 
             HStack(spacing: 12) {
                 Button(action: undo) {
                     Image(systemName: "arrow.uturn.backward")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 64, height: 64)
+                        .frame(width: 60, height: 60)
                         .auraGlass(in: Circle())
                 }
                 .buttonStyle(PressScale())
@@ -310,8 +337,9 @@ struct LyricsSyncView: View {
                 Button(action: tap) {
                     Label("Now", systemImage: "hand.tap.fill")
                         .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 64)
+                        // On the Mono accent's white, white text vanished.
+                        .foregroundStyle(armed == nil ? Color.white.opacity(0.6) : accent.onFill)
+                        .frame(maxWidth: .infinity, minHeight: 60)
                         .background(accent.opacity(armed == nil ? 0.35 : 1), in: Capsule())
                         .shadow(color: accent.opacity(armed == nil ? 0 : 0.5), radius: 16, y: 4)
                 }
@@ -323,44 +351,68 @@ struct LyricsSyncView: View {
                 #endif
                 .sensoryFeedback(.impact(weight: .light), trigger: tapped.count)
                 .accessibilityHint("Places the marked line where the song is now")
-            }
 
-            VStack(spacing: 6) {
-                BufferedProgressBar(progress: player.progress, buffer: player.bufferProgress, accentColor: .white,
-                                    onSeek: { player.seek(to: $0 * player.duration) }, loading: player.isBuffering)
-                    .frame(height: 32)
-                HStack {
-                    Text(clock(player.currentTime))
-                    Spacer()
-                    Text("-" + clock(max(0, player.duration - player.currentTime)))
-                }
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.5))
-            }
-
-            HStack(spacing: 48) {
-                Button { player.seek(to: max(0, player.currentTime - 5)) } label: {
-                    Image(systemName: "gobackward.5").font(.title2)
-                }
-                .accessibilityLabel("Back 5 seconds")
                 Button { player.togglePlayPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 36))
-                        .frame(width: 44)
+                        .font(.system(size: 24))
+                        .foregroundStyle(.white)
                         .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 60, height: 60)
+                        .auraGlass(in: Circle())
                 }
+                .buttonStyle(PressScale())
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                Button { player.seek(to: min(player.duration, player.currentTime + 5)) } label: {
-                    Image(systemName: "goforward.5").font(.title2)
-                }
-                .accessibilityLabel("Forward 5 seconds")
             }
-            .foregroundStyle(.white)
-            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)
+    }
+
+    /// One row: listening for the lines, the steps and what a tap moves, or, with nothing
+    /// timed yet, the button that does the work for you.
+    @ViewBuilder
+    private func adjustments(focus: Int, times: [TimeInterval?]) -> some View {
+        Group {
+            if listening {
+                listeningNote
+            } else if retiming.isTimed || !tapped.isEmpty {
+                HStack(spacing: 8) {
+                    if heardWords.isEmpty { autoSyncButton(iconOnly: true) }
+                    nudger(focus: focus, times: times)
+                    if retiming.isTimed { reachMenu }
+                }
+            } else if heardWords.isEmpty {
+                autoSyncButton(iconOnly: false)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: listening)
+    }
+
+    private var reachMenu: some View {
+        Menu {
+            Picker("What a tap moves", selection: $reach) {
+                Text("This line").tag(LyricsRetiming.Reach.line)
+                Text("This verse").tag(LyricsRetiming.Reach.verse)
+                Text("All after").tag(LyricsRetiming.Reach.rest)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 5) {
+                Text(reach == .line ? "This line" : reach == .verse ? "This verse" : "All after")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .bold))
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .auraGlass(in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("What a tap moves")
     }
 
     /// How far the line heard now has moved, with steps of 0.05 s either way — for its
@@ -373,14 +425,14 @@ struct LyricsSyncView: View {
         }
         return HStack(spacing: 0) {
             stepButton("chevron.left", by: -Self.step, label: "Earlier")
-            Text(String(format: "%+.2f s", (moved * 100).rounded() / 100))
-                .font(.system(size: 17, weight: .bold).monospacedDigit())
+            Text(verbatim: moved.formatted(.number.precision(.fractionLength(2)).sign(strategy: .always())) + " s")
+                .font(.system(size: 15, weight: .bold).monospacedDigit())
                 .foregroundStyle(moved == 0 ? .white.opacity(0.6) : .white)
-                .frame(minWidth: 84)
+                .fixedSize()
                 .contentTransition(.numericText())
             stepButton("chevron.right", by: Self.step, label: "Later")
         }
-        .frame(height: 48)
+        .frame(height: 44)
         .auraGlass(in: Capsule())
     }
 
@@ -392,85 +444,106 @@ struct LyricsSyncView: View {
             UISelectionFeedbackGenerator().selectionChanged()
             #endif
         } label: {
-            HStack(spacing: 6) {
-                if step > 0 { Text(label) }
-                Image(systemName: symbol).font(.system(size: 13, weight: .heavy))
-                if step < 0 { Text(label) }
-            }
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.85))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .heavy))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(minWidth: 38, maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(label)
     }
 
-    /// Listening for the lines, or what it placed, or the button that starts it.
-    @ViewBuilder
-    private var autoSyncRow: some View {
-        Group {
-            if listening {
-                Label {
-                    Text("Listening to the song…")
-                } icon: {
-                    Image(systemName: "waveform")
-                        .symbolEffect(.variableColor.iterative, options: .repeating)
+    private var listeningNote: some View {
+        Label {
+            if let modelDownload {
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    Text(verbatim: String(localized: "Downloading…") + " "
+                         + modelDownload.fractionCompleted.formatted(.percent.precision(.fractionLength(0))))
+                        .monospacedDigit()
                 }
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .auraGlass(in: Capsule(), tint: accent.opacity(0.5))
-            } else if let earResult {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: "checkmark.seal.fill").foregroundStyle(accent)
-                    Text(summary(of: earResult)).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .multilineTextAlignment(.leading)
-                .padding(14)
-                .auraGlass(in: RoundedRectangle(cornerRadius: 20))
             } else {
-                // The feature that does the work for you, so the first thing on offer.
-                Button(action: syncByEar) {
-                    Label("Sync Automatically", systemImage: "waveform")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .auraGlass(in: Capsule(), tint: accent.opacity(0.7), interactive: true)
-                }
-                .buttonStyle(PressScale())
-                #if os(iOS)
-                .accessibilityHint("Listens to the song on this iPhone and places each line where it is sung")
-                #else
-                .accessibilityHint("Listens to the song on this Mac and places each line where it is sung")
-                #endif
+                Text("Listening to the song…")
             }
+        } icon: {
+            Image(systemName: "waveform")
+                .symbolEffect(.variableColor.iterative, options: .repeating)
+        }
+        .font(.system(size: 15, weight: .semibold))
+        .foregroundStyle(accent.onFill)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .auraGlass(in: Capsule(), tint: accent.opacity(0.5))
+    }
+
+    /// What listening placed, long enough to read, then the lyrics get the room back.
+    private func resultNote(_ placement: LyricsAutoSync.Placement) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "checkmark.seal.fill").foregroundStyle(accent)
+            Text(summary(of: placement))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.system(size: 15, weight: .semibold))
         .foregroundStyle(.white.opacity(0.85))
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(14)
+        .auraGlass(in: RoundedRectangle(cornerRadius: 20))
         .transition(.opacity)
-        .animation(.easeOut(duration: 0.2), value: listening)
+        .task {
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { earResult = nil }
+        }
+    }
+
+    /// Offline with the song not on the device it's greyed, and a tap says why.
+    private func autoSyncButton(iconOnly: Bool) -> some View {
+        let unavailable = player.isUnavailable(song)
+        return Button {
+            if unavailable {
+                earFailure = LyricsAutoSync.Failure.noAudio.localizedDescription
+            } else {
+                syncByEar()
+            }
+        } label: {
+            Group {
+                if iconOnly {
+                    Image(systemName: "waveform").frame(width: 44, height: 44)
+                } else {
+                    Label("Sync Automatically", systemImage: "waveform")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+            }
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(accent.onFill)
+            .auraGlass(in: Capsule(), tint: accent.opacity(0.7), interactive: true)
+        }
+        .buttonStyle(PressScale())
+        .opacity(unavailable ? 0.4 : 1)
+        .accessibilityLabel("Sync Automatically")
+        #if os(iOS)
+        .accessibilityHint("Listens to the song on this iPhone and places each line where it is sung")
+        #else
+        .accessibilityHint("Listens to the song on this Mac and places each line where it is sung")
+        #endif
     }
 
     // MARK: Actions
 
-    /// Places every line it can make out, as taps: Undo takes them back one by one, the steps
-    /// move them, and nothing is kept until Save.
+    /// Places every line it can make out: Undo takes it all back, the steps move them, and
+    /// nothing is kept until Save.
     private func syncByEar() {
         listening = true
         Task {
-            defer { listening = false }
+            defer { listening = false; modelDownload = nil }
             do {
-                let placement = try await LyricsAutoSync.placement(for: song, lines: lines)
+                let placement = try await LyricsAutoSync.placement(for: song, lines: lines) { modelDownload = $0 }
                 guard player.currentSong?.id == song.id else { return }
+                tapped = [(placement.anchors.keys.min() ?? 0, retiming)]
                 retiming.anchors = placement.anchors
                 retiming.offset = 0
                 heardWords = placement.words
                 heardPasses = placement.passes
-                tapped = placement.anchors.keys.sorted()
                 armed = nil
                 earResult = placement
                 #if os(iOS)
@@ -495,7 +568,10 @@ struct LyricsSyncView: View {
         guard let shift = placement.shift else {
             return String(localized: "Placed \(heard) of \(total) lines by ear, word by word. Play it through, then Save.")
         }
-        if abs(shift) < 0.15 && placement.anchors.count == 1 {
+        if placement.anchors.count > 1 {
+            return String(localized: "Heard \(heard) of \(total) lines. Different parts were off by different amounts: each is back in time, word by word.")
+        }
+        if abs(shift) < 0.15 {
             return String(localized: "Heard \(heard) of \(total) lines: they were already in time. Their words are timed now.")
         }
         let seconds = abs(shift).formatted(.number.precision(.fractionLength(1)))
@@ -524,15 +600,18 @@ struct LyricsSyncView: View {
 
     private func tap() {
         guard let line = armed else { return }
-        retiming.anchors[line] = player.liveLyricsTime
-        tapped.removeAll { $0 == line }
-        tapped.append(line)
+        tapped.append((line, retiming))
+        retiming.place(line, at: player.liveLyricsTime, moving: reach)
         armed = line + 1 < lines.count ? line + 1 : nil
     }
 
     /// Takes the last tap back, and the song to a little before it, to tap it again.
     private func undo() {
-        guard let line = tapped.popLast(), let mark = retiming.anchors.removeValue(forKey: line) else { return }
+        guard let (line, before) = tapped.popLast() else { return }
+        let mark = retiming.anchors[line] ?? 0
+        retiming = before
+        // Back to before the listening: what it heard goes with it.
+        if tapped.isEmpty { (heardWords, heardPasses, earResult) = ([:], [:], nil) }
         armed = line
         player.seek(to: max(0, mark - AppSettings.shared.lyricsOffset - 3))
         if !player.isPlaying { player.play() }
@@ -656,11 +735,6 @@ struct LyricsSyncView: View {
         backdrop = image
         #endif
     }
-
-    private func clock(_ seconds: TimeInterval) -> String {
-        let total = Int(max(0, seconds))
-        return String(format: "%d:%02d", total / 60, total % 60)
-    }
 }
 
 #if os(macOS)
@@ -722,14 +796,16 @@ enum LyricsAutoSync {
         let words: [Int: [TimeInterval?]]
         /// How many lines were heard.
         let heard: Int
-        /// How far timed lyrics were off: the shift most lines agree on.
+        /// How far timed lyrics were off, at the top; nil when they had no timing.
         let shift: TimeInterval?
         /// For a "x4" line, where its later passes were heard, in seconds after its start.
         var passes: [Int: [TimeInterval]] = [:]
     }
 
     /// Where the lines start in the audio, and their words.
-    static func placement(for song: Song, lines: [LyricsLine]) async throws -> Placement {
+    /// `downloading` gets the language model's progress while iOS fetches it, then nil.
+    static func placement(for song: Song, lines: [LyricsLine],
+                          downloading: @escaping @MainActor (Progress?) -> Void) async throws -> Placement {
         guard #available(iOS 26.0, macOS 26.0, *) else { throw Failure.unavailable }
         let words = lines.map { Self.words(in: $0.text) }
         guard let locale = await locale(of: lines) else { throw Failure.language }
@@ -741,7 +817,7 @@ enum LyricsAutoSync {
         let hints = Array(Set(words.flatMap { $0 }))
         let heard: [Heard]
         do {
-            heard = try await transcribe(url, locale: locale, hints: hints)
+            heard = try await transcribe(url, locale: locale, hints: hints, downloading: downloading)
         } catch where SFSpeechRecognizer.authorizationStatus() == .notDetermined {
             // Asked only if the transcriber turns out to need it, then tried once more.
             AppLogger.shared.log("🎵 Auto sync asks for speech recognition after: \(error)")
@@ -749,25 +825,35 @@ enum LyricsAutoSync {
                 SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0 == .authorized) }
             }
             guard granted else { throw error }
-            heard = try await transcribe(url, locale: locale, hints: hints)
+            heard = try await transcribe(url, locale: locale, hints: hints, downloading: downloading)
         }
         AppLogger.shared.log("🎵 Auto sync heard \(heard.count) words of \(song.title) in \(locale.identifier): \(heard.prefix(40).map(\.word).joined(separator: " "))")
         // Everything in the song's own time, the lyrics offset taken out and put back after.
         let offset = AppSettings.shared.lyricsOffset
         let times = lines.map { $0.time.map { $0 - offset } }
-        let found = place(words, found: times, in: heard)
+        // Lyrics already timed are put right part by part first: each line is then looked for
+        // where it should be, and more of their words are made out.
+        let timed = times.compactMap { $0 }
+        var right = LyricsRetiming(found: times)
+        if timed.count == times.count { right.anchors = parts(words, found: timed, in: heard) }
+        let found = place(words, found: right.times, in: heard)
         let worded = words.filter { $0.count >= 2 }.count
         guard found.count >= 3, Double(found.count) >= Double(worded) * 0.15 else { throw Failure.tooFew }
         let starts = found.mapValues(\.time)
         let wordTimes = found.mapValues(\.words)
-        let passes = repeats(lines, starts: starts, found: times, in: heard)
-        guard times.allSatisfy({ $0 != nil }) else {
+        let passes = repeats(lines, starts: starts, found: right.times, in: heard)
+        guard right.isTimed, let top = timed.first else {
             return Placement(anchors: starts.mapValues { $0 + offset }, words: wordTimes, heard: found.count,
                              shift: nil, passes: passes)
         }
-        let settled = settle(starts, found: times)
-        return Placement(anchors: settled.anchors.mapValues { $0 + offset }, words: wordTimes,
-                         heard: found.count, shift: settled.shift, passes: passes)
+        // The first line can be off on its own: moved alone, the second holds the rest.
+        if let first = starts[0], let was = right.times[0], abs(first - was) > 1.5 {
+            right.place(0, at: first, moving: .line)
+        }
+        // Too little agreed on to move anything: left as they were.
+        if right.anchors.isEmpty { right.anchors[0] = top }
+        return Placement(anchors: right.anchors.mapValues { $0 + offset }, words: wordTimes,
+                         heard: found.count, shift: right.anchors[0].map { $0 - top }, passes: passes)
     }
 
     /// Where a "x4" line's phrase is heard again before the next line: each later pass's
@@ -798,53 +884,104 @@ enum LyricsAutoSync {
         return passes
     }
 
-    /// Timed lyrics are mostly right, or off by one shift: the transcriber's own wobble, a few
-    /// tenths either way, isn't worth moving a line for. One tap at the top carries the shift
-    /// most lines agree on; another only where three lines in a row agree they moved again,
-    /// by more than a second.
-    static func settle(_ placed: [Int: TimeInterval], found: [TimeInterval?])
-        -> (anchors: [Int: TimeInterval], shift: TimeInterval) {
-        let heard = placed.keys.sorted().compactMap { line in
-            found[line].map { (line: line, shift: placed[line]! - $0) }
+    /// Timed lyrics are right, or off by one shift, or by a different one in each part of the
+    /// song: a verse late, the next on time. Finds the parts and what each is off by — for every
+    /// line the shift the words heard agree on, changing from one line to the next only where
+    /// enough of what follows asks for it — and gives a tap at the top of each. The
+    /// transcriber's own wobble, a few tenths of a second, moves nothing.
+    static func parts(_ lines: [[String]], found: [TimeInterval], in heard: [Heard]) -> [Int: TimeInterval] {
+        guard !found.isEmpty else { return [:] }
+        let candidates = candidates(lines, in: heard)
+        let (step, reach, width, change, wobble) = (0.1, 30.0, 0.7, 15.0, 0.2)
+        let states = Int(2 * reach / step) + 1
+        func shift(_ state: Int) -> TimeInterval { Double(state) * step - reach }
+
+        // The best run of shifts, line after line: what each is worth, less what changes cost.
+        var gains = [[Double]](repeating: [Double](repeating: 0, count: states), count: found.count)
+        for heard in candidates {
+            let off = heard.time - found[heard.line]
+            guard abs(off) < reach - width else { continue }
+            for state in Int((off - width + reach) / step)...Int((off + width + reach) / step) + 1 {
+                gains[heard.line][state] = max(gains[heard.line][state],
+                                               Double(heard.score) * (1 - abs(shift(state) - off) / width))
+            }
         }
-        guard !heard.isEmpty, let top = found.first ?? nil else { return ([:], 0) }
-        let shift = heard.map(\.shift).sorted()[heard.count / 2]
-        var anchors = [0: max(0, top + shift)]
-        // The first line off on its own: moved alone, the next one puts the rest back.
-        if let first = placed[0], abs(first - (top + shift)) > 1.5 {
-            anchors[0] = first
-            if found.count > 1, let next = found[1] { anchors[1] = max(0, next + shift) }
+        var worth = gains[0]
+        var cameFrom = [[Int]](repeating: Array(0..<states), count: found.count)
+        for line in found.indices.dropFirst() {
+            let top = worth.indices.max { worth[$0] < worth[$1] }!
+            let changed = worth[top] - change
+            for state in 0..<states {
+                if changed > worth[state] { worth[state] = changed; cameFrom[line][state] = top }
+                worth[state] += gains[line][state]
+            }
         }
-        var current = shift
-        for index in heard.indices.dropLast(2) {
-            let run = heard[index...(index + 2)].map(\.shift)
-            let middle = run.sorted()[1]
-            guard abs(middle - current) > 1, run.max()! - run.min()! < 0.8,
-                  let was = found[heard[index].line] else { continue }
-            current = middle
-            anchors[heard[index].line] = max(0, was + current)
+        var path = [worth.indices.max { worth[$0] < worth[$1] }!]
+        for line in found.indices.dropFirst().reversed() { path.append(cameFrom[line][path.last!]) }
+        path.reverse()
+
+        // Each part off by the middle of what its own lines are; three heard at least.
+        var parts: [(shift: TimeInterval, first: Int, last: Int)] = []
+        for run in runs(of: path) {
+            let near = shift(path[run.lowerBound])
+            var offs: [(line: Int, off: TimeInterval)] = []
+            for line in run {
+                let all: [TimeInterval] = candidates.filter { $0.line == line }.map { $0.time - found[line] }
+                let closest = all.min { abs($0 - near) < abs($1 - near) }
+                if let closest, abs(closest - near) < width { offs.append((line, closest)) }
+            }
+            guard offs.count >= 3 else { continue }
+            let middle = offs.map(\.off).sorted()[offs.count / 2]
+            let moved = abs(middle) < wobble ? 0 : middle
+            if let last = parts.last, abs(last.shift - moved) < wobble {
+                parts[parts.count - 1].last = offs.last!.line
+            } else {
+                parts.append((moved, offs.first!.line, offs.last!.line))
+            }
         }
-        // What the top was moved by, which a run there may have corrected.
-        return (anchors, anchors[0]! - top)
+        guard let top = parts.first else { return [:] }
+        var anchors = [0: max(0, found[0] + top.shift)]
+        for (before, after) in zip(parts, parts.dropFirst()) {
+            // Between two parts, the change falls in the longest pause.
+            let line = (before.last + 1...after.first).max { found[$0] - found[$0 - 1] < found[$1] - found[$1 - 1] }!
+            anchors[line] = max(0, found[line] + after.shift)
+        }
+        return anchors
     }
 
-    /// The lyrics' language, or nil when it can't be told.
+    /// The stretches of lines where `path` stays the same.
+    private static func runs(of path: [Int]) -> [Range<Int>] {
+        var runs: [Range<Int>] = []
+        for line in path.indices {
+            if let last = runs.last, path[last.lowerBound] == path[line] {
+                runs[runs.count - 1] = last.lowerBound..<line + 1
+            } else {
+                runs.append(line..<line + 1)
+            }
+        }
+        return runs
+    }
+
+    /// The lyrics' language, or nil when it can't be told. With its main region ("en" becomes
+    /// en-Latn-US): for a bare language iOS answers a region at random, each a model of its own.
     private static func locale(of lines: [LyricsLine]) async -> Locale? {
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(lines.map(\.text).joined(separator: "\n"))
         guard let language = recognizer.dominantLanguage, language != .undetermined else { return nil }
-        return Locale(identifier: language.rawValue)
+        return Locale(identifier: Locale.Language(identifier: language.rawValue).maximalIdentifier)
     }
 
     /// The newer transcriber first; for a language whose model it lacks or can't fetch
     /// (Russian, among others), the dictation one, which knows many more.
     @available(iOS 26.0, macOS 26.0, *)
-    private static func transcribe(_ url: URL, locale language: Locale, hints: [String]) async throws -> [Heard] {
+    private static func transcribe(_ url: URL, locale language: Locale, hints: [String],
+                                   downloading: @escaping @MainActor (Progress?) -> Void) async throws -> [Heard] {
         if let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language) {
+            await makeRoom(for: locale)
             let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [],
                                                 attributeOptions: [.audioTimeRange])
             do {
-                return try await analyze(url, with: transcriber, hints: hints) {
+                return try await analyze(url, with: transcriber, hints: hints, downloading: downloading) {
                     try await collect(transcriber.results.map(\.text))
                 }
             } catch {
@@ -854,19 +991,33 @@ enum LyricsAutoSync {
         guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: language) else {
             throw Failure.language
         }
+        await makeRoom(for: locale)
         let dictation = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [],
                                              reportingOptions: [], attributeOptions: [.audioTimeRange])
-        return try await analyze(url, with: dictation, hints: hints) {
+        return try await analyze(url, with: dictation, hints: hints, downloading: downloading) {
             try await collect(dictation.results.map(\.text))
         }
     }
 
+    /// An app holds five speech languages at most, and one more fails: all are given
+    /// back then, and the ones used again are taken again.
+    @available(iOS 26.0, macOS 26.0, *)
+    private static func makeRoom(for locale: Locale) async {
+        let held = await AssetInventory.reservedLocales
+        guard held.count >= AssetInventory.maximumReservedLocales,
+              !held.contains(where: { $0.identifier == locale.identifier }) else { return }
+        for other in held { await AssetInventory.release(reservedLocale: other) }
+    }
+
     @available(iOS 26.0, macOS 26.0, *)
     private static func analyze(_ url: URL, with module: any SpeechModule, hints: [String],
+                                downloading: @MainActor (Progress?) -> Void,
                                 collecting: @escaping @Sendable () async throws -> [Heard]) async throws -> [Heard] {
         // The language's model, the first time: a download iOS keeps for every app.
         if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+            await downloading(install.progress)
             try await install.downloadAndInstall()
+            await downloading(nil)
         }
         let file = try AVAudioFile(forReading: url)
         let analyzer = SpeechAnalyzer(modules: [module])
@@ -908,11 +1059,11 @@ enum LyricsAutoSync {
             .filter { !$0.isEmpty }
     }
 
-    /// One start per line at most, in the lyrics' order and the song's: of every place a line
-    /// could have been heard — a chorus, several — the set that agrees with itself the most.
-    static func place(_ lines: [[String]], found: [TimeInterval?], in heard: [Heard])
-        -> [Int: (time: TimeInterval, words: [TimeInterval?])] {
-        struct Candidate { let line: Int; let time: TimeInterval; let score: Int; let first: Int; let start: Int }
+    /// Somewhere a line could have been heard: at `time`, `score` of its words in order.
+    struct Candidate { let line: Int; let time: TimeInterval; let score: Int; let first: Int; let start: Int }
+
+    /// Everywhere each line could have been heard: a chorus has several.
+    private static func candidates(_ lines: [[String]], in heard: [Heard]) -> [Candidate] {
         var candidates: [Candidate] = []
         for (line, words) in lines.enumerated() where words.count >= 2 {
             let needed = min(3, words.count)
@@ -933,6 +1084,14 @@ enum LyricsAutoSync {
                 }
             }
         }
+        return candidates
+    }
+
+    /// One start per line at most, in the lyrics' order and the song's: of every place a line
+    /// could have been heard — a chorus, several — the set that agrees with itself the most.
+    static func place(_ lines: [[String]], found: [TimeInterval?], in heard: [Heard])
+        -> [Int: (time: TimeInterval, words: [TimeInterval?])] {
+        var candidates = candidates(lines, in: heard)
         // Timed lyrics are off by one shift, give or take: the one most of the song agrees
         // on. A line heard far from it is a chorus heard at another of its repeats.
         let shifts = candidates.compactMap { c in found[c.line].map { (c.time - $0, c.score) } }

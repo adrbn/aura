@@ -117,7 +117,7 @@ extension View {
         @ViewBuilder destination: @escaping (D) -> C
     ) -> some View {
         navigationDestination(for: data) { value in
-            destination(value).auraSettleTopBar()
+            destination(value).auraSettleTopBar().auraPageEdges()
         }
     }
 
@@ -126,7 +126,7 @@ extension View {
         @ViewBuilder destination: @escaping (D) -> C
     ) -> some View {
         navigationDestination(item: item) { value in
-            destination(value).auraSettleTopBar()
+            destination(value).auraSettleTopBar().auraPageEdges()
         }
     }
 
@@ -135,7 +135,7 @@ extension View {
         @ViewBuilder label: () -> Label
     ) -> some View {
         NavigationLink {
-            destination().auraSettleTopBar()
+            destination().auraSettleTopBar().auraPageEdges()
         } label: {
             label()
         }
@@ -145,7 +145,7 @@ extension View {
         _ titleKey: LocalizedStringKey,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
-        NavigationLink(titleKey) { destination().auraSettleTopBar() }
+        NavigationLink(titleKey) { destination().auraSettleTopBar().auraPageEdges() }
     }
     #endif
 
@@ -238,3 +238,341 @@ extension View {
     func auraSettleTopBar() -> some View { self }
 }
 #endif
+
+// MARK: - Cover pages' bar buttons
+
+extension ToolbarContent {
+    /// On a cover page, the item leaves the bar's shared glass, which turned light over a
+    /// bright cover, and sits on its own dark disc (`coverDisc`).
+    @ToolbarContentBuilder
+    func coverGlass(_ on: Bool) -> some ToolbarContent {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            sharedBackgroundVisibility(on ? .hidden : .automatic)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// A dark glass disc that stays dark whatever is under it.
+    @ViewBuilder
+    func coverDisc(_ on: Bool) -> some View {
+        if on {
+            self
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.black.opacity(0.32)))
+                .background(.ultraThinMaterial, in: Circle())
+                .environment(\.colorScheme, .dark)
+                // White, not the app's accent: red on a dark disc read as a warning.
+                .foregroundStyle(.white)
+                .tint(.white)
+                .contentShape(Circle())
+        } else {
+            self
+        }
+    }
+}
+
+// MARK: - Settings pages
+
+/// A Settings page's title in the app's face, as the first row of its list, like the
+/// Settings tab's own, instead of the system's small title in the bar.
+struct SettingsPageTitle: View {
+    let title: LocalizedStringKey
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View {
+        #if os(iOS)
+        Text(title)
+            .auraDisplay(Pad.titleSize)
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+            .scrollEnter()
+            // The title is on the page itself, not on a card.
+            .environment(\.scrollEnterCards, false)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        #endif
+    }
+}
+
+extension View {
+    /// The bar of a Settings page whose title is in the page (`SettingsPageTitle`): back
+    /// button only, and the sections' names set bolder, as the Settings tab's.
+    func settingsPageBar(_ title: LocalizedStringKey) -> some View {
+        #if os(iOS)
+        // A grouped list leaves a band above its first section, a line's height too much
+        // between the back button and the title.
+        listPageBar(Text(title), top: 0).headerProminence(.increased)
+            .scrollContentBackground(.hidden)
+            .tabRootCanvas(.themeGroupedPageBg)
+            .environment(\.scrollEnterCards, true)
+        #else
+        navigationTitle(title)
+        #endif
+    }
+}
+
+#if os(iOS)
+/// The edge swipe back on pages that hide the system back button for their own (cover pages):
+/// UIKit turns it off with the button. Allowed whenever there is a page to go back to.
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1
+    }
+}
+#endif
+
+#if os(iOS)
+// MARK: - Tab re-tap on a pushed page
+
+extension View {
+    /// A tap on the open tab, from a page pushed inside it, first brings that page back to
+    /// its top; the next tap, or a tap with the page already at its top, goes back one page.
+    /// iOS went straight back to the tab's first page, losing every page on the way.
+    func tabReselectScrollsFirst() -> some View { background(TabReselectHook()) }
+}
+
+private struct TabReselectHook: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> TabReselectHookController { TabReselectHookController() }
+    func updateUIViewController(_ controller: TabReselectHookController, context: Context) {}
+}
+
+private final class TabReselectHookController: UIViewController {
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard let tabs = tabBarController else { return }
+        TabReselectProxy.shared.install(on: tabs)
+    }
+}
+
+/// Stands in as the tab bar's delegate, passing everything on to the one SwiftUI set, and
+/// only answers "don't select" to a re-tap that scrolled a pushed page up instead.
+private final class TabReselectProxy: NSObject, UITabBarControllerDelegate {
+    static let shared = TabReselectProxy()
+    private weak var original: UITabBarControllerDelegate?
+
+    func install(on tabs: UITabBarController) {
+        guard tabs.delegate !== self else { return }
+        original = tabs.delegate
+        tabs.delegate = self
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || (original?.responds(to: selector) ?? false)
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? {
+        (original?.responds(to: selector) ?? false) ? original : nil
+    }
+
+    func tabBarController(_ tabs: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        if tab === tabs.selectedTab, handledOnPushedPage(in: tabs) { return false }
+        return original?.tabBarController?(tabs, shouldSelectTab: tab) ?? true
+    }
+
+    func tabBarController(_ tabs: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        if viewController === tabs.selectedViewController, handledOnPushedPage(in: tabs) { return false }
+        return original?.tabBarController?(tabs, shouldSelect: viewController) ?? true
+    }
+
+    /// Scrolls the page up if it isn't at its top, else goes back one page, as the back
+    /// button would; tap after tap walks back to the tab's first page. There, at its top,
+    /// leaves the tap to the tab (Search empties its field, Home's shelves go back to start).
+    /// iOS's own scroll-up never reached the custom-chromed first pages, Settings among them.
+    private func handledOnPushedPage(in tabs: UITabBarController) -> Bool {
+        guard let selected = tabs.selectedViewController,
+              let nav = Self.navigation(in: selected) else { return false }
+        if let top = nav.topViewController?.view, let scroll = Self.mainScrollView(in: top) {
+            let topY = -scroll.adjustedContentInset.top
+            if scroll.contentOffset.y > topY + 1 {
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: topY), animated: true)
+                return true
+            }
+        }
+        guard nav.viewControllers.count > 1 else { return false }
+        nav.popViewController(animated: true)
+        return true
+    }
+
+    private static func navigation(in controller: UIViewController) -> UINavigationController? {
+        if let nav = controller as? UINavigationController { return nav }
+        for child in controller.children {
+            if let nav = navigation(in: child) { return nav }
+        }
+        return nil
+    }
+
+    /// The page's own vertical scroll view: the first one found from the top of the page
+    /// that is at least half its height, so a sideways shelf inside it isn't taken.
+    private static func mainScrollView(in view: UIView) -> UIScrollView? {
+        var queue: [UIView] = [view]
+        while !queue.isEmpty {
+            let next = queue.removeFirst()
+            if let scroll = next as? UIScrollView, !next.isHidden, next.window != nil,
+               scroll.bounds.height >= view.bounds.height / 2,
+               scroll.contentSize.width <= scroll.bounds.width + 1 {
+                return scroll
+            }
+            queue.append(contentsOf: next.subviews)
+        }
+        return nil
+    }
+}
+#else
+extension View {
+    func tabReselectScrollsFirst() -> some View { self }
+}
+#endif
+
+// MARK: - Key and account pages
+
+/// A key page's result: a tinted band, read not tapped — green when the service took the key,
+/// red when it refused it, grey while it is being asked.
+struct KeyStatusBanner: View {
+    enum State {
+        case checking, valid, refused(String?), warning
+        var isValid: Bool { if case .valid = self { true } else { false } }
+    }
+    let state: State
+    var checkedAt: Date?
+    /// For an account rather than a key: what the band says instead of "Key Valid".
+    var label: LocalizedStringKey?
+    var note: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            switch state {
+            case .checking: ProgressView()
+            case .valid: Circle().fill(.green).frame(width: 12, height: 12)
+            case .refused: Circle().fill(.red).frame(width: 12, height: 12)
+            case .warning: Circle().fill(.orange).frame(width: 12, height: 12)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                if let detail {
+                    Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+    }
+
+    private var title: LocalizedStringKey {
+        if let label { return label }
+        switch state {
+        case .checking: return "Checking the Key"
+        case .valid: return "Key Valid"
+        case .refused: return "Key Refused"
+        case .warning: return "Key Refused"
+        }
+    }
+
+    private var detail: String? {
+        if let note { return note }
+        if case .refused(let reason) = state, let reason { return reason }
+        guard case .valid = state, let checkedAt else { return nil }
+        return String(localized: "Checked at \(checkedAt.formatted(date: .omitted, time: .shortened))")
+    }
+
+    private var tint: Color {
+        switch state {
+        case .checking: return .secondary
+        case .valid: return .green
+        case .refused: return .red
+        case .warning: return .orange
+        }
+    }
+}
+
+/// The key field, alone in its card, with Paste inside it.
+struct KeyField: View {
+    let prompt: LocalizedStringKey
+    @Binding var text: String
+    var onSubmit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SecureField(prompt, text: $text)
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+                .onSubmit(onSubmit)
+            #if !os(tvOS)
+            // Pastes without the system's "Allow Paste" prompt, and saves at once.
+            PasteButton(payloadType: String.self) { strings in
+                guard let pasted = strings.first else { return }
+                Task { @MainActor in
+                    text = pasted
+                    onSubmit()
+                }
+            }
+            .labelStyle(.iconOnly)
+            .buttonBorderShape(.capsule)
+            #endif
+        }
+    }
+}
+
+/// A key page's one filled button, under the field.
+struct KeyPrimaryButton: View {
+    let title: LocalizedStringKey
+    var disabled = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.headline).frame(maxWidth: .infinity).frame(height: 30)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .disabled(disabled)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        #if !os(tvOS)
+        .listRowSeparator(.hidden)
+        #endif
+    }
+}
+
+/// Where to get a key: small, under the button, so it doesn't compete with it.
+struct KeyGetLink: View {
+    let title: LocalizedStringKey
+    let url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            HStack(spacing: 4) {
+                Text(title)
+                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+            }
+            .font(.subheadline)
+            // The app's colour: a Mac link drew in system blue whatever the tint.
+            .foregroundStyle(.tint)
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+        .listRowBackground(Color.clear)
+        #if !os(tvOS)
+        .listRowSeparator(.hidden)
+        #endif
+    }
+}

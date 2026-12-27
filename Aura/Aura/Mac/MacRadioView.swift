@@ -24,12 +24,12 @@ struct MacRadioView: View {
                 subtitle: String(localized: "\(songs.count) songs"),
                 placeholderName: player.radioPlaylistName
             ) {
-                Button { player.playRadioPlaylistFromIndex(0) } label: { Label("Play", systemImage: "play.fill") }
-                    .disabled(songs.isEmpty)
-                Button {
+                MacCircleButton(systemImage: "shuffle", help: "Shuffle") {
                     player.playShuffled(songs, source: source)
                     player.isRadioMode = true
-                } label: { Label("Shuffle", systemImage: "shuffle") }
+                }
+                .disabled(songs.isEmpty)
+                MacPlayPill { player.playRadioPlaylistFromIndex(0) }
                     .disabled(songs.isEmpty)
                 SaveAsPlaylistButton(isSaving: isSaving, isSaved: isSaved, accent: accentColor) {
                     Task { await save() }

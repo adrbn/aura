@@ -9,13 +9,20 @@ struct MacBackground: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Still while another app is in front: drawn thirty times a second behind it, or with the
+    /// window closed, the glow took 6 % of a processor all day.
+    @Environment(\.appearsActive) private var active
+    /// Time spent still, taken off the clock so the glow resumes where it stopped.
+    @State private var pausedAt: Date?
+    @State private var lost: TimeInterval = 0
 
     var body: some View {
+        let paused = reduceMotion || !active
         ZStack(alignment: .top) {
             Color.canvas
-            TimelineView(.animation(minimumInterval: Self.frameInterval, paused: reduceMotion)) { context in
+            TimelineView(.animation(minimumInterval: Self.frameInterval, paused: paused)) { context in
                 GlowField(hue: DayHue.hue(at: Date()),
-                          time: reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate,
+                          time: reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate - lost,
                           isDark: scheme == .dark)
                     // On white the dark-mode strength flooded the page and the sidebar.
                     .opacity(scheme == .dark ? 1 : 0.4)
@@ -25,6 +32,10 @@ struct MacBackground: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        .onChange(of: paused, initial: true) { _, isPaused in
+            if isPaused { pausedAt = pausedAt ?? Date() }
+            else if let start = pausedAt { lost += Date().timeIntervalSince(start); pausedAt = nil }
+        }
     }
 }
 

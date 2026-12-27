@@ -87,7 +87,9 @@ enum CoverPortraits {
             let task = Task<CoverPortrait?, Never> {
                 guard let picture = await image() else { return nil }
                 if let cg = picture.cgImage, CoverImaging.looksBlank(cg) { return nil }
-                let portrait = await Task.detached(priority: .utility) {
+                // Asked for by a cover on screen: at utility priority the analysis waited
+                // behind the launch's other work, 9 s and more, with every mix left flat.
+                let portrait = await Task.detached(priority: .userInitiated) {
                     analyse(picture, artistId: key, subject: subject)
                 }.value
                 if let portrait { cache.setObject(portrait, forKey: key as NSString) }
@@ -215,6 +217,7 @@ struct FramedPortrait: View {
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
         .clipped()
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -236,7 +239,7 @@ enum ArtistPhotos {
     }()
     /// Where Deezer redirects a picture it doesn't have: its grey silhouette, filed under the
     /// MD5 of an empty string. Artists without a photo still list a hash that lands here.
-    private static let silhouette = "d41d8cd98f00b204e9800998ecf8427e"
+    static let silhouette = "d41d8cd98f00b204e9800998ecf8427e"
     /// Photos download three at a time; the lookups before them go through their own lane of
     /// `DeezerPacer`, beside the radar's, the two under Deezer's 50 calls per 5 seconds.
     private static let gate = DownloadGate(limit: 3)
@@ -258,11 +261,15 @@ enum ArtistPhotos {
         case failed
     }
 
+    /// "v2": the first build cached the silhouette as a photo under the old key.
+    static func key(_ name: String) -> String {
+        "dz_artist_v2_\(name.trimmingCharacters(in: .whitespaces).lowercased())"
+    }
+
     static func image(for name: String) async -> UIImage? {
         let folded = name.trimmingCharacters(in: .whitespaces).lowercased()
         guard !folded.isEmpty else { return nil }
-        // "v2": the first build cached the silhouette as a photo under the old key.
-        let key = "dz_artist_v2_\(folded)"
+        let key = key(name)
         if let hit = ArtworkCache.shared.image(for: key) { return hit }
         if unknown.withLock({ $0.contains(folded) }) { return nil }
 
@@ -291,14 +298,18 @@ enum ArtistPhotos {
                 ArtworkCache.shared.store(image, for: key)
                 return image
             } catch {
-                AppLogger.shared.log("⚠️ Artist photo download failed for \(name): \(error.localizedDescription)",
-                                     level: .debug)
+                AppLogger.shared.log("🎨 Artist photo download failed for \(name): \(error.localizedDescription)",
+                                     level: .warning)
                 return nil
             }
         }
     }
 
     private static func lookup(_ name: String) async -> Lookup {
+        if await DeezerWatch.shared.isGone() {
+            guard let entry = await ArtistGallery.entry(for: name) else { return .failed }
+            return (entry["strArtistThumb"] ?? nil).flatMap(URL.init(string:)).map(Lookup.found) ?? .none
+        }
         var components = URLComponents(string: "https://api.deezer.com/search/artist")
         components?.queryItems = [URLQueryItem(name: "q", value: name), URLQueryItem(name: "limit", value: "5")]
         guard let url = components?.url else { return .failed }
@@ -308,6 +319,10 @@ enum ArtistPhotos {
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   let hits = try JSONDecoder().decode(Search.self, from: data).data else {
                 // Over quota, Deezer answers 200 with an error object and no `data`.
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                AppLogger.shared.log("🎨 Deezer turned down \(name) (\(status)): \(String(decoding: data.prefix(120), as: UTF8.self))",
+                                     level: .warning)
+                await DeezerWatch.shared.failed()
                 return .failed
             }
             // An artist without a photo lists an empty hash (".../artist//1000x1000-…") or the
@@ -319,8 +334,9 @@ enum ArtistPhotos {
             guard let picture = match?.picture_xl, let pictureURL = URL(string: picture) else { return .none }
             return .found(pictureURL)
         } catch {
-            AppLogger.shared.log("⚠️ Artist photo lookup failed for \(name): \(error.localizedDescription)",
-                                 level: .debug)
+            AppLogger.shared.log("🎨 Artist photo lookup failed for \(name): \(error.localizedDescription)",
+                                 level: .warning)
+            await DeezerWatch.shared.failed()
             return .failed
         }
     }

@@ -90,7 +90,7 @@ struct MacSearchView: View {
                     row(results.albums) { album in
                         NavigationLink(value: album) {
                             MacCoverTile(coverArt: album.coverArt, title: album.name,
-                                         subtitle: album.artist, placeholderName: album.name)
+                                         subtitle: album.artist?.displayCredit, placeholderName: album.name)
                                 .frame(width: preferences.coverSize.shelfWidth)
                         }
                         .buttonStyle(MacPressStyle())
@@ -123,8 +123,9 @@ struct MacSearchView: View {
                         ForEach(results.songs) { song in
                             // One song and the music around it, as on the phone: the other
                             // hits share a word with it, not a sound.
-                            MacSongRow(song: song, source: .search(query: query))
-                                .simultaneousGesture(TapGesture().onEnded { history.record(.song(song)) })
+                            MacSongRow(song: song, source: .search(query: query)) {
+                                history.record(.song(song))
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,7 +137,7 @@ struct MacSearchView: View {
                 // previews and, in the sideload build, can be had; its releases open their page.
                 if findsShown {
                     if !finds.songs.isEmpty {
-                        header("Songs on Deezer")
+                        header(finds.isApple ? "Songs on Apple Music" : "Songs on Deezer")
                         songColumns {
                             ForEach(finds.songs) { find in
                                 MacDeezerSongRow(find: find) { playPreview(find) }
@@ -144,7 +145,7 @@ struct MacSearchView: View {
                         }
                     }
                     if !finds.releases.isEmpty {
-                        header("Albums on Deezer")
+                        header(finds.isApple ? "Albums on Apple Music" : "Albums on Deezer")
                         songColumns {
                             ForEach(finds.releases) { release in
                                 RadarReleaseRow(release: release) { openRelease(release) }
@@ -305,6 +306,8 @@ struct MacDeezerFinds {
     var releases: [RadarRelease] = []
 
     var isEmpty: Bool { songs.isEmpty && releases.isEmpty }
+    /// Found in Apple's catalogue, Deezer having stopped answering.
+    var isApple: Bool { (songs.first?.id ?? releases.first.flatMap { Int($0.id) } ?? 0) < 0 }
 
     init() {}
 
@@ -370,7 +373,7 @@ private struct MacDeezerSongRow: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(isCurrent ? Color.appAccent : .primary)
                     .lineLimit(1)
-                Text("\(find.hit.artist.name) · \(find.release.title)")
+                Text("\(find.hit.artist.name), \(find.release.title)")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
