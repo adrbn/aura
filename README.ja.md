@@ -13,7 +13,7 @@
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Ko-fi で支援する" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="IPA をダウンロード" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675"><img src="docs/assets/btn-mac.svg" alt="Mac 版をダウンロード" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676"><img src="docs/assets/btn-mac.svg" alt="Mac 版をダウンロード" height="40"></a>
 <br>
 <a href="#できること"><img src="docs/assets/btn-features.svg" alt="機能" height="40"></a>&nbsp;
 <a href="#ソースからビルド"><img src="docs/assets/btn-source.svg" alt="ソースからビルド" height="40"></a>
@@ -52,7 +52,7 @@
 <a name="aura-を入手"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-phone.svg"><img src="docs/assets/readme/ja/get.svg" width="100%" align="top" alt="Aura を入手。 すべて無料で、アカウント不要、アプリ内課金もありません。"></picture>
 <a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-app-store-phone.svg"><img src="docs/assets/readme/ja/get-app-store.svg" width="100%" align="top" alt="App Store. App Store。 対応デバイス。 iPhone、iPad、Apple Watch、CarPlay、Apple TV。 必要なもの。 iOS 18、iPadOS 18、watchOS 11、tvOS 26。 CarPlay。 あり。 Get It（ご自身の slskd 経由の Soulseek）。 なし。 NetEase による歌詞タイミングの確認。"></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-ipa-phone.svg"><img src="docs/assets/readme/ja/get-ipa.svg" width="100%" align="top" alt="最新の IPA. IPA（サイドロード）。 対応デバイス。 iPhone、iPad、Apple Watch。 必要なもの。 iOS 18、iPadOS 18、watchOS 11、サイドロードツール。 CarPlay。 なし：再署名すると Apple の CarPlay エンタイトルメントが外れます。 Get It（ご自身の slskd 経由の Soulseek）。 オプトイン、設定 → Developer Options。 NetEase による歌詞タイミングの確認。 あり。"></picture></a>
-<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-mac-phone.svg"><img src="docs/assets/readme/ja/get-mac.svg" width="100%" align="top" alt="Mac 用 DMG. Mac（プレビュー）。 対応デバイス。 Mac。 必要なもの。 macOS 15、Apple シリコンまたは Intel。 Get It（ご自身の slskd 経由の Soulseek）。 オプトイン、設定 → Developer。 NetEase による歌詞タイミングの確認。 あり。"></picture></a>
+<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-mac-phone.svg"><img src="docs/assets/readme/ja/get-mac.svg" width="100%" align="top" alt="Mac 用 DMG. Mac（プレビュー）。 対応デバイス。 Mac。 必要なもの。 macOS 15、Apple シリコンまたは Intel。 Get It（ご自身の slskd 経由の Soulseek）。 オプトイン、設定 → Developer。 NetEase による歌詞タイミングの確認。 あり。"></picture></a>
 </p>
 
 iOS 15〜17 をお使いの場合は、[rcky844](https://github.com/rcky844) さんが古いデバイス向けの非公式ビルドを公開しています：[ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support)。
@@ -78,7 +78,7 @@ iOS 15〜17 をお使いの場合は、[rcky844](https://github.com/rcky844) さ
 <details>
 <summary><b>Mac アプリをインストール</b></summary>
 
-1. [Mac 版リリース](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.675)（SHA-256 チェックサム記載）から [`Aura-mac-2.0.0-build.675.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) をダウンロードして開きます。
+1. [Mac 版リリース](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676)（SHA-256 チェックサム記載）から [`Aura-mac-2.0.0-build.676.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) をダウンロードして開きます。
 2. **Aura** を **アプリケーション** にドラッグします。
 3. Aura を開きます。アプリは Developer ID で署名され、Apple の公証を受けているので、ほかのアプリと同じように開けます。
 4. サーバのアドレス、ユーザ名、パスワードを入力します。
@@ -216,7 +216,7 @@ Aura はあなたが持っている音楽を再生します。iPhone や iPad �
 | **CarPlay** | あり | なし：再署名すると Apple の CarPlay エンタイトルメントが外れます | – |
 | **Get It（ご自身の slskd 経由の Soulseek）** | なし | オプトイン、設定 → Developer Options | オプトイン、設定 → Developer |
 | **NetEase による歌詞タイミングの確認** | なし | あり | あり |
-| **ダウンロード** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [最新の IPA](https://github.com/adrbn/aura/releases/latest) | [Mac 用 DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
+| **ダウンロード** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [最新の IPA](https://github.com/adrbn/aura/releases/latest) | [Mac 用 DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) |
 
 すべて無料で、アカウント不要、アプリ内課金もありません。
 
