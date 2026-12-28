@@ -38,6 +38,8 @@ final class WatchLink: NSObject {
     /// The latest state, while the one before is still leaving.
     private var waiting: [String: Any]?
     private var isSending = false
+    /// Why the last song asked for couldn't be made ready for the watch.
+    private var unsentReason: String?
     /// Kept for songs: past it, a pause no longer reaches a sleeping watch.
     private nonisolated static let faceReserve = 20
 
@@ -223,27 +225,31 @@ final class WatchLink: NSObject {
 
     /// A small copy of the cover, fetched once per cover and sent with every snapshot after.
     private func loadArtwork(for coverArt: String?) {
-        guard let coverArt, let server = ServerManager.shared.currentServer,
-              let url = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: Int(Self.artworkSize))
-        else { return }
+        guard let coverArt, ServerManager.shared.currentServer != nil else { return }
         Task {
-            guard let (data, _) = try? await ServerTrust.session.data(for: ServerHeaders.request(url)),
-                  let image = UIImage(data: data) else {
+            guard let small = await Self.smallCover(coverArt) else {
                 if artworkId == coverArt, let lastSent { sendToFace(lastSent) }
                 return
-            }
-            let side = Self.artworkSize
-            // At one pixel a point: the renderer would otherwise draw at the phone's scale, three
-            // times the pixels the watch is sent for.
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let small = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-                image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
             }
             guard artworkId == coverArt, let lastSent else { return }
             artwork = small.jpegData(compressionQuality: 0.6)
             tone = try? JSONEncoder().encode(Self.tone(of: small))
             send(lastSent)
+        }
+    }
+
+    private static func smallCover(_ coverArt: String) async -> UIImage? {
+        guard let server = ServerManager.shared.currentServer,
+              let url = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: Int(artworkSize)),
+              let (data, _) = try? await ServerTrust.session.data(for: ServerHeaders.request(url)),
+              let image = UIImage(data: data) else { return nil }
+        let side = artworkSize
+        // At one pixel a point: the renderer would otherwise draw at the phone's scale, three
+        // times the pixels the watch is sent for.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
     }
 
@@ -279,7 +285,8 @@ final class WatchLink: NSObject {
         case .sleep(.minutes(let minutes)): player.startSleepTimer(minutes: minutes)
         case .playOn(let device): LibraryCatalog.play(on: device)
         case .addToPlaylist(let item, let playlist): Task { await LibraryCatalog.add(item, to: playlist) }
-        case .sendToWatch(let item, let has): Task { await sendToWatch(item, has: Set(has)) }
+        case .sendToWatch(let item, let has, let sheets):
+            Task { await sendToWatch(item, has: Set(has), sheets: sheets.map(Set.init)) }
         }
     }
 
@@ -294,17 +301,71 @@ final class WatchLink: NSObject {
     /// lossy file as it is when it's no bigger than the watch's quality asks, any other
     /// converted at that quality — sent by the phone because the watch can't reach a server
     /// behind a VPN.
-    private func sendToWatch(_ item: WatchItem, has: Set<String>) async {
-        let songs = await LibraryCatalog.songs(of: item).filter { !$0.isPreview }.prefix(WatchOffline.songLimit)
+    private func sendToWatch(_ item: WatchItem, has: Set<String>, sheets: Set<String>?) async {
+        let songs = Array(await LibraryCatalog.songs(of: item).filter { !$0.isPreview }.prefix(WatchOffline.songLimit))
         let session = WCSession.default
-        let sending = Set(session.outstandingFileTransfers.compactMap {
-            $0.file.metadata?[WatchOffline.songKey] as? String
-        })
+        let sending = outstanding(sheets: false)
         AppLogger.shared.log("⌚️ Sending \(songs.count) songs of \(item.title) to the watch")
+        // Beside the songs rather than before them: words can take seconds to find.
+        if let sheets { Task { await sendSheets(of: songs.filter { !sheets.contains($0.id) }) } }
+        var isMissing = songs.isEmpty
         for song in songs where !sending.contains(song.id) && !has.contains(song.id) {
-            guard let file = await watchFile(for: song) else { continue }
+            guard let file = await watchFile(for: song) else { isMissing = true; continue }
             session.transferFile(file, metadata: [WatchOffline.songKey: song.id,
                                                   WatchOffline.extensionKey: file.pathExtension])
+        }
+        // The watch is waiting for this very song: it's told, instead of waiting for good.
+        if item.kind == .song, isMissing, !has.contains(item.id) {
+            session.sendMessage([WatchLinkKey.unsent: item.id, WatchLinkKey.reason: unsentReason ?? ""],
+                                replyHandler: nil) { error in
+                AppLogger.shared.log("⌚️ Watch not told: \(error.localizedDescription)")
+            }
+        }
+        unsentReason = nil
+    }
+
+    /// The songs whose file, or whose sheet, is still on its way.
+    private func outstanding(sheets: Bool) -> Set<String> {
+        Set(WCSession.default.outstandingFileTransfers.compactMap {
+            guard let about = $0.file.metadata,
+                  (about[WatchOffline.extensionKey] as? String == WatchOffline.sheetExtension) == sheets
+            else { return nil }
+            return about[WatchOffline.songKey] as? String
+        })
+    }
+
+    /// Each song's cover and words, for the watch to show them away from the phone.
+    private func sendSheets(of songs: [Song]) async {
+        let sending = outstanding(sheets: true)
+        var covers: [String: (data: Data?, tone: WatchTone)] = [:]
+        for song in songs where !sending.contains(song.id) {
+            var sheet = WatchOffline.Sheet(karaoke: AppSettings.shared.betaKaraokeLyrics,
+                                           blursLines: UserDefaults.standard.object(forKey: "lyricsBlurNeighbours") as? Bool)
+            if let id = song.coverArt {
+                if covers[id] == nil, let image = await Self.smallCover(id) {
+                    // Up to a hundred in a row: off the main thread, which draws the app.
+                    covers[id] = await Task.detached(priority: .utility) {
+                        (image.jpegData(compressionQuality: 0.6), Self.tone(of: image))
+                    }.value
+                }
+                sheet.cover = covers[id]?.data
+                sheet.tone = covers[id]?.tone
+            }
+            sheet.lines = await player.findLyricsForWatch(song).map {
+                .init($0, offset: AppSettings.shared.lyricsOffset)
+            }
+            // Nothing found with the network off says nothing about the song: the watch asks again.
+            if player.isEffectivelyOffline, sheet.lines.isEmpty || sheet.cover == nil { continue }
+            do {
+                try FileManager.default.createDirectory(at: Self.transfers, withIntermediateDirectories: true)
+                let file = Self.transfers.appendingPathComponent("\(UUID().uuidString).\(WatchOffline.sheetExtension)")
+                try JSONEncoder().encode(sheet).write(to: file)
+                WCSession.default.transferFile(file, metadata: [WatchOffline.songKey: song.id,
+                                                                WatchOffline.extensionKey: WatchOffline.sheetExtension])
+                AppLogger.shared.log("⌚️ \(song.title): cover \(sheet.cover == nil ? "missing" : "sent"), \(sheet.lines.count) lines")
+            } catch {
+                AppLogger.shared.log("⌚️ \(song.title): cover and words not sent: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -327,6 +388,7 @@ final class WatchLink: NSObject {
             return file
         } catch {
             AppLogger.shared.log("⌚️ \(song.title) not converted for the watch: \(error.localizedDescription)")
+            unsentReason = error.localizedDescription
             return nil
         }
     }
@@ -383,6 +445,7 @@ extension WatchLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
         let reply = UncheckedReply(send: replyHandler)
+        if let build = message[WatchLinkKey.hello] as? String { AppLogger.shared.log("⌚️ Watch app \(build) opened") }
         // The library's questions, answered from the phone's own lists and the server.
         if let data = message[WatchLinkKey.request] as? Data,
            let request = try? JSONDecoder().decode(WatchRequest.self, from: data) {

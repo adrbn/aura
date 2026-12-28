@@ -19,10 +19,22 @@ struct AuraWatchApp: App {
             NavigationStack(path: Bindable(model).path) {
                 NowPlayingPage()
             }
+            .overlay(alignment: .bottom) {
+                if let notice = model.notice { Notice(text: notice).ignoresSafeArea() }
+            }
+            .animation(.smooth(duration: 0.35), value: model.notice == nil)
+            .alert("Couldn't play \"\(model.failedSong ?? "")\"",
+                   isPresented: Binding { model.failedSong != nil } set: { if !$0 { model.failedSong = nil } }) {
+            } message: {
+                Text(verbatim: model.failure)
+            }
             .environment(model)
             .task { model.start() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { model.refresh() }
+                if phase == .active {
+                    model.refresh()
+                    model.playAwaited()
+                }
             }
         }
         .backgroundTask(.watchConnectivity) { await model.receive() }

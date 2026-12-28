@@ -178,6 +178,11 @@ struct AlbumDetailView: View {
                     Button { player.startAlbumRadio(songs: songs) } label: {
                         Label("Start Radio", systemImage: "antenna.radiowaves.left.and.right")
                     }
+                    if !Song.isLocalId(albumId) {
+                        Button { ServerLink.share(albumId) } label: {
+                            Label("Share Link", systemImage: "link")
+                        }
+                    }
                 } label: {
                     Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                 }

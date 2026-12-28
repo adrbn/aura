@@ -3,12 +3,14 @@ import MediaPlayer
 import OSLog
 import SwiftUI
 import UIKit
+import UserNotifications
 import WatchConnectivity
+import WatchKit
 
 private let log = Logger(subsystem: "com.adrbn.aura.watchkitapp", category: "offline")
 
 /// Songs kept on the watch, and the watch's own player for them: what plays when the phone is
-/// left behind, to Bluetooth headphones.
+/// left behind, to Bluetooth headphones or the watch's own speaker.
 ///
 /// The phone sends the files; the watch keeps the collections they came with — their songs and
 /// covers as listed when they were kept — in an index beside them.
@@ -17,6 +19,7 @@ extension WatchModel {
         var collections: [WatchOffline.Collection] = []
         /// File names by song id.
         var files: [String: String] = [:]
+        var coming: [WatchItem]?
     }
 
     nonisolated static let offlineFolder = URL.documentsDirectory.appendingPathComponent("Offline", isDirectory: true)
@@ -30,6 +33,7 @@ extension WatchModel {
               let index = try? JSONDecoder().decode(Index.self, from: data) else { return }
         offline = index.collections
         offlineFiles = index.files
+        coming = index.coming ?? []
         for id in offlineCovers where covers[id] == nil {
             let url = Self.coversFolder.appendingPathComponent("\(id).jpg")
             if let image = UIImage(contentsOfFile: url.path) { covers[id] = image }
@@ -39,7 +43,7 @@ extension WatchModel {
     private func saveOffline() {
         do {
             try FileManager.default.createDirectory(at: Self.offlineFolder, withIntermediateDirectories: true)
-            try JSONEncoder().encode(Index(collections: offline, files: offlineFiles)).write(to: Self.indexURL)
+            try JSONEncoder().encode(Index(collections: offline, files: offlineFiles, coming: coming)).write(to: Self.indexURL)
         } catch {
             log.error("Index not saved: \(error.localizedDescription)")
         }
@@ -73,9 +77,11 @@ extension WatchModel {
 
     func isOnWatch(_ song: WatchItem) -> Bool { offlineFiles[song.id] != nil }
 
-    /// Keeps a collection as listed, and asks the phone for its songs.
-    func keep(_ item: WatchItem, songs: [WatchItem]) {
+    /// Keeps a collection as listed, and asks the phone for its songs. `quietly` for what
+    /// nobody has just asked for: nothing is said, before or after.
+    func keep(_ item: WatchItem, songs: [WatchItem], quietly: Bool = false) {
         let songs = Array(songs.prefix(WatchOffline.songLimit))
+        if !quietly, songs.contains(where: { !isOnWatch($0) }) { announce(item) }
         let kept = WatchOffline.Collection(item: item, songs: songs)
         if let at = offline.firstIndex(where: { $0.item.kind == item.kind && $0.item.id == item.id }) {
             offline[at] = kept
@@ -84,17 +90,72 @@ extension WatchModel {
         }
         saveCovers(for: [item] + songs)
         prune()
-        sendToPhone(.sendToWatch(item, has: songs.map(\.id).filter { offlineFiles[$0] != nil }))
+        ask(for: item, songs: songs)
+    }
+
+    private func ask(for item: WatchItem, songs: [WatchItem]) {
+        sendToPhone(.sendToWatch(item, has: songs.map(\.id).filter { offlineFiles[$0] != nil },
+                                 sheets: songs.map(\.id).filter(hasSheet)))
+    }
+
+    /// Says it's on its way — or that the phone, which sends it, can't be reached — and asks
+    /// to be allowed to say when it's here.
+    private func announce(_ item: WatchItem) {
+        coming.removeAll { $0.kind == item.kind && $0.id == item.id }
+        coming.append(item)
+        let said: LocalizedStringKey = isReachable ? "On its way: \(item.title)" : "Open Aura on your iPhone"
+        notice = said
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if notice == said { notice = nil }
+        }
+        Task {
+            do {
+                _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            } catch {
+                log.error("Notifications not asked for: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// What was asked for and is now all here. With the app in front it shows by itself.
+    private func sayArrived() {
+        for item in coming {
+            guard let kept = collection(item) else { coming.removeAll { $0.id == item.id }; continue }
+            guard arrived(kept) == kept.songs.count else { continue }
+            coming.removeAll { $0.id == item.id }
+            guard WKApplication.shared().applicationState != .active else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = item.title
+            content.body = String(localized: "On This Watch")
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: item.id, content: content, trigger: nil)) { error in
+                if let error { log.error("Not said: \(error.localizedDescription)") }
+            }
+        }
+    }
+
+    /// The phone can't be reached, or can't send this song: said, rather than waited for.
+    func gaveUp(on songId: String, _ reason: String) {
+        guard let song = awaited, song.id == songId else { return }
+        awaited = nil
+        coming.removeAll { $0.id == songId }
+        notice = nil
+        failure = reason
+        failedSong = song.title
     }
 
     /// Each kept collection as the phone lists it now: songs added on the server come, songs
     /// taken off go. Asked when the library first reaches the phone.
     func refreshKept() async {
+        for kept in offline where kept.item.kind == .song && !kept.songs.allSatisfy({ hasSheet($0.id) }) {
+            ask(for: kept.item, songs: kept.songs)
+        }
         for kept in offline where kept.item.kind != .song {
             guard let listing: WatchListing = await ask(.open(kept.item)), !listing.songs.isEmpty else { continue }
             let fresh = Array(listing.songs.prefix(WatchOffline.songLimit))
-            let missing = fresh.contains { offlineFiles[$0.id] == nil }
-            if fresh.map(\.id) != kept.songs.map(\.id) || missing { keep(kept.item, songs: fresh) }
+            let missing = fresh.contains { offlineFiles[$0.id] == nil || !hasSheet($0.id) }
+            if fresh.map(\.id) != kept.songs.map(\.id) || missing { keep(kept.item, songs: fresh, quietly: true) }
         }
     }
 
@@ -110,6 +171,11 @@ extension WatchModel {
         for (id, name) in offlineFiles where !kept.contains(id) {
             try? FileManager.default.removeItem(at: Self.offlineFolder.appendingPathComponent(name))
             offlineFiles[id] = nil
+        }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.offlineFolder.path)) ?? []
+        for name in names where name.hasSuffix(".\(WatchOffline.sheetExtension)")
+            && !kept.contains((name as NSString).deletingPathExtension) {
+            try? FileManager.default.removeItem(at: Self.offlineFolder.appendingPathComponent(name))
         }
         let covers = offlineCovers
         if let names = try? FileManager.default.contentsOfDirectory(atPath: Self.coversFolder.path) {
@@ -131,13 +197,82 @@ extension WatchModel {
         }
     }
 
-    /// A song file the phone sent, already moved into the offline folder.
+    private static func sheetURL(_ songId: String) -> URL {
+        offlineFolder.appendingPathComponent("\(songId).\(WatchOffline.sheetExtension)")
+    }
+
+    private func hasSheet(_ songId: String) -> Bool {
+        FileManager.default.fileExists(atPath: Self.sheetURL(songId).path)
+    }
+
+    /// The cover and the words of the song starting here, asked of the phone when it has none.
+    private func openSheet(of song: WatchItem, asking: Bool = true) {
+        localSheet = (try? Data(contentsOf: Self.sheetURL(song.id)))
+            .flatMap { try? JSONDecoder().decode(WatchOffline.Sheet.self, from: $0) }
+        localCover = localSheet?.cover.flatMap { UIImage(data: $0) }
+        if localSheet == nil, asking {
+            sendToPhone(.sendToWatch(song, has: [song.id], sheets: []))
+        }
+    }
+
+    /// Its cover goes to the lists too, and both to Now Playing when that's the song playing.
+    private func sheetArrived(for songId: String) {
+        if isLocal, localQueue.indices.contains(localIndex), localQueue[localIndex].id == songId {
+            // One it can't read is not asked for again: it would come back the same, for good.
+            openSheet(of: localQueue[localIndex], asking: false)
+            publishLocal()
+        }
+        guard let song = offline.lazy.flatMap(\.songs).first(where: { $0.id == songId }),
+              let id = song.coverArt, covers[id] == nil,
+              let data = try? Data(contentsOf: Self.sheetURL(songId)),
+              let sheet = try? JSONDecoder().decode(WatchOffline.Sheet.self, from: data) else { return }
+        covers[id] = sheet.cover.flatMap { UIImage(data: $0) }
+        saveCovers(for: [song])
+    }
+
+    /// A song file the phone sent, or its sheet, already moved into the offline folder.
     func arrived(songId: String, name: String) {
+        if name.hasSuffix(".\(WatchOffline.sheetExtension)") { return sheetArrived(for: songId) }
         if let old = offlineFiles[songId], old != name {
             try? FileManager.default.removeItem(at: Self.offlineFolder.appendingPathComponent(old))
         }
         offlineFiles[songId] = name
+        sayArrived()
         saveOffline()
+        playAwaited()
+    }
+
+    /// Moves the song playing to the watch: at once when it's kept here, else as soon as the
+    /// phone has sent it.
+    func playHere(_ song: WatchItem) {
+        awaited = song
+        // The cover on screen is the song's: kept with it, whatever the phone sends after.
+        if let id = song.coverArt, id == state?.artworkId, covers[id] == nil { covers[id] = artwork }
+        if isOnWatch(song) { return playAwaited() }
+        keep(song, songs: [song])
+        Task {
+            try? await Task.sleep(for: .seconds(Self.longestWait))
+            forgetOldWait()
+        }
+    }
+
+    /// A song that takes longer still comes, and is announced: it just doesn't start by
+    /// surprise, over what has been playing since.
+    private static let longestWait = 300.0
+
+    private func forgetOldWait() {
+        if awaited != nil, Date().timeIntervalSince(awaitedSince) >= Self.longestWait { awaited = nil }
+    }
+
+    /// Only with the app in front: the system starts no sound from the background, so a song
+    /// that arrives with the wrist down waits for the next look.
+    func playAwaited() {
+        forgetOldWait()
+        guard let song = awaited, isOnWatch(song), WKApplication.shared().applicationState == .active,
+              let kept = offline.first(where: { $0.songs.contains { $0.id == song.id } }) else { return }
+        awaited = nil
+        let position = state?.songId == song.id ? state?.elapsed(at: Date()) ?? 0 : 0
+        playOffline(kept.item, index: kept.songs.firstIndex { $0.id == song.id } ?? 0, from: position)
     }
 
     /// Called before WatchConnectivity deletes the file it received.
@@ -161,9 +296,9 @@ extension WatchModel {
 
     var isLocal: Bool { localPlayer != nil }
 
-    /// Plays a kept collection on the watch. The system asks for headphones first if none are
-    /// connected; nothing plays if that's dismissed.
-    func playOffline(_ item: WatchItem, index: Int = 0, shuffled: Bool = false) {
+    /// Plays a kept collection on the watch. The system asks where to play first if it can't
+    /// tell; nothing plays if that's dismissed.
+    func playOffline(_ item: WatchItem, index: Int = 0, shuffled: Bool = false, from position: TimeInterval = 0) {
         guard let collection = collection(item) else { return }
         var queue = collection.songs.filter(isOnWatch)
         guard !queue.isEmpty else { return }
@@ -180,6 +315,8 @@ extension WatchModel {
                 guard try await session.activate(options: []) else { return }
             } catch {
                 log.error("Audio not started: \(error.localizedDescription)")
+                failure = error.localizedDescription
+                failedSong = queue[start].title
                 return
             }
             // The phone stops, so two players aren't heard at once.
@@ -188,6 +325,7 @@ extension WatchModel {
             localQueue = queue
             localSource = collection.item
             playLocal(at: start)
+            if position > 0 { _ = handleLocal(.seek(position)) }
         }
     }
 
@@ -256,6 +394,7 @@ extension WatchModel {
         player.play()
         localDuration = 0
         songDirection = direction
+        openSheet(of: localQueue[index])
         publishLocal()
         Task {
             let duration = (try? await asset.load(.duration))?.seconds ?? 0
@@ -349,8 +488,12 @@ extension WatchModel {
             .init(songId: localQueue[$0].id, title: localQueue[$0].title, artist: localQueue[$0].subtitle,
                   slot: $0, isQueued: false)
         }
+        next.lyrics = localSheet?.lines ?? []
+        next.karaoke = localSheet?.karaoke ?? false
+        next.blursLines = localSheet?.blursLines
         // The cover first: the watch face takes the one that's there when its song changes.
-        artwork = song.coverArt.flatMap { covers[$0] }
+        artwork = localCover ?? song.coverArt.flatMap { covers[$0] }
+        tone = localSheet?.tone ?? WatchTone()
         state = next
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: song.title,

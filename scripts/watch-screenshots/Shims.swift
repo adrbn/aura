@@ -84,6 +84,8 @@ final class WatchModel {
         return Int64(count * 7_600_000).formatted(.byteCount(style: .file))
     }
     func keep(_ item: WatchItem, songs: [WatchItem]) {}
+    var awaited: WatchItem?
+    func playHere(_ song: WatchItem) {}
     func remove(_ item: WatchItem) {}
     func playOffline(_ item: WatchItem, index: Int = 0, shuffled: Bool = false) {}
 

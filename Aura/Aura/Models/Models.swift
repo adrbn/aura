@@ -413,14 +413,14 @@ final class AppSettings {
     /// The reader's own accent, as sRGB components, used when `appAccentColor` is `.custom`.
     var customAccentRGB: [Double] = AppAccentColor.defaultCustomRGB
 
-    private let settingsKey = "musika_app_settings"
+    static let settingsKey = "musika_app_settings"
     private static let slskdKeychainAccount = "slskd-external-service"
     private static let lastfmKeychainAccount = "lastfm-api-key"
 
     init() { load() }
 
     func load() {
-        if let data = UserDefaults.standard.data(forKey: settingsKey),
+        if let data = UserDefaults.standard.data(forKey: Self.settingsKey),
            let decoded = try? JSONDecoder().decode(SettingsData.self, from: data) {
             tabOrder = decoded.tabOrder
             pinnedPlaylistIds = decoded.pinnedPlaylistIds
@@ -576,7 +576,7 @@ final class AppSettings {
             watchQuality: watchQuality
         )
         if let encoded = try? JSONEncoder().encode(data) {
-            UserDefaults.standard.set(encoded, forKey: settingsKey)
+            UserDefaults.standard.set(encoded, forKey: Self.settingsKey)
         }
         // Password is kept out of the snapshot above — sync it to the Keychain.
         if slskdPassword.isEmpty {
@@ -601,8 +601,8 @@ final class AppSettings {
             pinnedPlaylistOrder.append(playlistId)
         }
         save()
-        // Pins travel between devices; everything else in here is per-device. Hopped onto
-        // the main actor because AppSettings itself is not isolated to one.
+        // Pins always travel between devices; the rest does when `SettingsSync` is on. Hopped
+        // onto the main actor because AppSettings itself is not isolated to one.
         Task { @MainActor in PinSync.shared.push() }
     }
 

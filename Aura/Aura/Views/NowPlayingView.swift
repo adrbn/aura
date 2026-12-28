@@ -9,6 +9,7 @@ struct NowPlayingView: View {
     @AppStorage(PlayerButton.key) private var playerButtons = ""
     /// Off for those who sing along and want the next line sharp (#64).
     @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
+    @AppStorage(LyricsSize.key) private var lyricsScale = LyricsSize.normal
     @State private var serverManager = ServerManager.shared
     @State private var translator = LyricsTranslator.shared
     /// `-queueInline YES` opens on the queue under the artwork header, for checking the layout.
@@ -803,7 +804,7 @@ struct NowPlayingView: View {
     private var optionsBar: some View {
             HStack {
                 Spacer()
-                ForEach(PlayerButton.layout(playerButtons).filter(\.shown).map(\.button)) { button in
+                ForEach(PlayerButton.shown(playerButtons)) { button in
                     optionsButton(button)
                     Spacer()
                 }
@@ -897,11 +898,11 @@ struct NowPlayingView: View {
         return ZStack {
             // The corner scales with the cover: a fixed 12 points rounded the 44-point
             // header copy far more than the hero, eating into square-framed artwork.
-            // A station without a picture gets the cover its row has, drawn from its name.
+            // A song or station without a picture gets the cover its row has, drawn from its name.
             CoverArtAsyncImage(coverArt: song.coverArt ?? song.albumId, size: size,
                                fallbackCoverArt: song.albumId,
-                               placeholderName: song.isStation ? song.title : nil,
-                               placeholderKind: song.isStation ? .station : .generic,
+                               placeholderName: song.title,
+                               placeholderKind: song.isStation ? .station : .song,
                                cornerRadius: 12 * size / max(heroSize, 1))
                 .overlay {
                     // The album's cover: a song's own embedded art is a still, and would hide an animated folder cover.
@@ -1065,7 +1066,7 @@ struct NowPlayingView: View {
     private func lyricFont(isCurrent: Bool) -> Font {
         // Beside the player the lyrics get a column wider than a phone: bigger lines keep
         // the share of it they have on an iPhone.
-        .system(size: lyricsBeside ? 40 : 30, weight: .bold, design: .default)
+        .system(size: (lyricsBeside ? 40 : 30) * lyricsScale, weight: .bold, design: .default)
     }
 
     private func scheduleDragDismiss() {
@@ -1232,7 +1233,7 @@ struct NowPlayingView: View {
                                 if appSettings.translateLyrics,
                                    let translation = translator.lines[line.text], !translation.isEmpty {
                                     Text(translation)
-                                        .font(.system(size: lyricsBeside ? 22 : 17, weight: .semibold))
+                                        .font(.system(size: (lyricsBeside ? 22 : 17) * lyricsScale, weight: .semibold))
                                         .opacity(0.6)
                                         // Gone at once when hidden, so the next line never
                                         // slides over a fading one; shown once there's room.

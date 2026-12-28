@@ -209953,174 +209953,174 @@
         }
       }
     },
-    "Welcome to Aura, the app for your own Navidrome server.": {
+    "Welcome to Aura, the app for the music you own.": {
       "localizations": {
         "ca": {
           "stringUnit": {
             "state": "translated",
-            "value": "Benvingut a Aura, l'app per al teu propi servidor Navidrome."
+            "value": "Benvingut a Aura, l'app per a la música que és teva."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vítej v Auře, aplikaci pro tvůj vlastní server Navidrome."
+            "value": "Vítej v Auře, aplikaci pro hudbu, která je tvoje."
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Velkommen til Aura, appen til din egen Navidrome-server."
+            "value": "Velkommen til Aura, appen til den musik, du ejer."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Willkommen bei Aura, der App für deinen eigenen Navidrome-Server."
+            "value": "Willkommen bei Aura, der App für die Musik, die dir gehört."
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Καλώς ήρθες στο Aura, την εφαρμογή για τον δικό σου διακομιστή Navidrome."
+            "value": "Καλώς ήρθες στο Aura, την εφαρμογή για τη μουσική που σου ανήκει."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bienvenido a Aura, la app para tu propio servidor Navidrome."
+            "value": "Bienvenido a Aura, la app para la música que es tuya."
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tervetuloa Auraan, sovellukseen omalle Navidrome-palvelimellesi."
+            "value": "Tervetuloa Auraan, sovellukseen omistamallesi musiikille."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bienvenue dans Aura, l'app pour votre propre serveur Navidrome."
+            "value": "Bienvenue dans Aura, l'app pour la musique qui est à vous."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Benvenuto in Aura, l'app per il tuo server Navidrome."
+            "value": "Benvenuto in Aura, l'app per la musica che è tua."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auraへようこそ。自分のNavidromeサーバーのためのアプリです。"
+            "value": "Auraへようこそ。自分が持っている音楽のためのアプリです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aura에 오신 것을 환영합니다. 나만의 Navidrome 서버를 위한 앱입니다."
+            "value": "Aura에 오신 것을 환영합니다. 내가 가진 음악을 위한 앱입니다."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Velkommen til Aura, appen for din egen Navidrome-server."
+            "value": "Velkommen til Aura, appen for musikken du eier."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welkom bij Aura, de app voor je eigen Navidrome-server."
+            "value": "Welkom bij Aura, de app voor de muziek die van jou is."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Witaj w Aurze, aplikacji do Twojego własnego serwera Navidrome."
+            "value": "Witaj w Aurze, aplikacji do muzyki, która należy do Ciebie."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bem-vindo ao Aura, o app para o seu próprio servidor Navidrome."
+            "value": "Bem-vindo ao Aura, o app para a música que é sua."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bem-vindo ao Aura, a app para o teu próprio servidor Navidrome."
+            "value": "Bem-vindo ao Aura, a app para a música que é tua."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bun venit în Aura, aplicația pentru propriul tău server Navidrome."
+            "value": "Bun venit în Aura, aplicația pentru muzica ta."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добро пожаловать в Aura — приложение для вашего собственного сервера Navidrome."
+            "value": "Добро пожаловать в Aura — приложение для музыки, которая принадлежит вам."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Välkommen till Aura, appen för din egen Navidrome-server."
+            "value": "Välkommen till Aura, appen för musiken du äger."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ยินดีต้อนรับสู่ Aura แอปสำหรับเซิร์ฟเวอร์ Navidrome ของคุณเอง"
+            "value": "ยินดีต้อนรับสู่ Aura แอปสำหรับเพลงที่เป็นของคุณ"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aura'ya hoş geldin, kendi Navidrome sunucun için uygulama."
+            "value": "Aura'ya hoş geldin, sahip olduğun müzik için uygulama."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вітаємо в Aura — застосунку для вашого власного сервера Navidrome."
+            "value": "Вітаємо в Aura — застосунку для музики, яка належить вам."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "欢迎使用 Aura，为你自己的 Navidrome 服务器打造的应用。"
+            "value": "欢迎使用 Aura，为你拥有的音乐打造的应用。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "歡迎使用 Aura，為你自己的 Navidrome 伺服器打造的 App。"
+            "value": "歡迎使用 Aura，為你擁有的音樂打造的 App。"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chào mừng đến với Aura, ứng dụng dành cho máy chủ Navidrome của riêng bạn."
+            "value": "Chào mừng đến với Aura, ứng dụng dành cho nhạc của riêng bạn."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Selamat datang di Aura, app untuk server Navidrome Anda sendiri."
+            "value": "Selamat datang di Aura, app untuk musik milik Anda."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مرحبًا بك في Aura، التطبيق لخادم Navidrome الخاص بك."
+            "value": "مرحبًا بك في Aura، التطبيق للموسيقى التي تملكها."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "ברוכים הבאים ל‑Aura, היישום לשרת Navidrome שלך."
+            "value": "ברוכים הבאים ל‑Aura, היישום למוזיקה ששייכת לך."
           }
         }
       }
@@ -301316,6 +301316,1210 @@
           "stringUnit": {
             "state": "translated",
             "value": "אפשרויות"
+          }
+        }
+      }
+    },
+    "Text Size": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mida del text"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velikost textu"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekststørrelse"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textgröße"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Μέγεθος κειμένου"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamaño del texto"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekstin koko"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du texte"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimensione testo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字サイズ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "텍스트 크기"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekststørrelse"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekstgrootte"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozmiar tekstu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamanho do texto"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamanho do texto"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mărimea textului"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер текста"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textstorlek"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ขนาดข้อความ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metin Boyutu"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розмір тексту"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字大小"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字大小"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cỡ chữ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukuran Teks"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حجم النص"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גודל הטקסט"
+          }
+        }
+      }
+    },
+    "Copy Link": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia l’enllaç"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopírovat odkaz"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiér link"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link kopieren"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αντιγραφή συνδέσμου"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar enlace"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopioi linkki"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le lien"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia link"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクをコピー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크 복사"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopier lenke"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieer link"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiuj link"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar link"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar link"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiază linkul"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать ссылку"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiera länk"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คัดลอกลิงก์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlantıyı Kopyala"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копіювати посилання"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製連結"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao chép liên kết"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salin Tautan"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخ الرابط"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העתקת קישור"
+          }
+        }
+      }
+    },
+    "Artist Page": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pàgina de l’artista"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stránka interpreta"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunstnerside"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Künstlerseite"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Σελίδα καλλιτέχνη"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página del artista"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artistin sivu"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page artiste"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina artista"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーティストページ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아티스트 페이지"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artistside"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artiestpagina"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona wykonawcy"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página do artista"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página do artista"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina artistului"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница артиста"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artistsida"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หน้าศิลปิน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sanatçı Sayfası"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сторінка виконавця"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "艺人页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "藝人頁面"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang nghệ sĩ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halaman Artis"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صفحة الفنان"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עמוד האמן"
+          }
+        }
+      }
+    },
+    "Sync with iCloud": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronitza amb iCloud"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizovat s iCloudem"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synkroniser med iCloud"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit iCloud synchronisieren"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Συγχρονισμός με iCloud"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar con iCloud"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synkronoi iCloudiin"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchroniser avec iCloud"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizza con iCloud"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudで同期"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud와 동기화"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synkroniser med iCloud"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchroniseer met iCloud"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizuj z iCloud"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar com o iCloud"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar com a iCloud"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizează cu iCloud"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация с iCloud"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synka med iCloud"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ซิงค์กับ iCloud"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud ile Eşzamanla"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронізація з iCloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 iCloud 同步"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "與 iCloud 同步"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đồng bộ với iCloud"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinkronkan dengan iCloud"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المزامنة مع iCloud"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סנכרון עם iCloud"
+          }
+        }
+      }
+    },
+    "Drag to reorder. Switch a section off to hide it from artist pages.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrossega per reordenar. Desactiva una secció per amagar-la de les pàgines d’artista."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pořadí změníte přetažením. Vypnutá sekce se na stránkách interpretů nezobrazí."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Træk for at ændre rækkefølgen. Slå en sektion fra for at skjule den på kunstnersider."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Sortieren ziehen. Schalte einen Bereich aus, um ihn auf Künstlerseiten auszublenden."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Σύρετε για αλλαγή σειράς. Απενεργοποιήστε μια ενότητα για να μην εμφανίζεται στις σελίδες καλλιτεχνών."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastra para reordenar. Desactiva una sección para ocultarla en las páginas de artista."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Järjestä vetämällä. Poista osio käytöstä, niin se ei näy artistien sivuilla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faites glisser pour réorganiser. Désactivez une section pour la masquer des pages artiste."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trascina per riordinare. Disattiva una sezione per nasconderla dalle pagine degli artisti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラッグで並べ替えます。オフにしたセクションはアーティストページに表示されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "드래그하여 순서를 바꾸세요. 섹션을 끄면 아티스트 페이지에서 숨겨집니다."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dra for å endre rekkefølgen. Slå av en seksjon for å skjule den på artistsidene."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep om de volgorde te wijzigen. Zet een onderdeel uit om het op artiestpagina’s te verbergen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przeciągnij, aby zmienić kolejność. Wyłącz sekcję, aby ukryć ją na stronach wykonawców."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arraste para reordenar. Desative uma seção para ocultá-la nas páginas de artista."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arraste para reordenar. Desative uma secção para a ocultar nas páginas de artista."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trage pentru a reordona. Dezactivează o secțiune ca să o ascunzi din paginile artiștilor."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетащите, чтобы изменить порядок. Выключите раздел, чтобы скрыть его на страницах артистов."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dra för att ändra ordning. Stäng av en sektion för att dölja den på artistsidorna."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ลากเพื่อจัดลำดับใหม่ ปิดส่วนใดเพื่อซ่อนจากหน้าศิลปิน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıralamak için sürükleyin. Bir bölümü sanatçı sayfalarında gizlemek için kapatın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетягніть, щоб змінити порядок. Вимкніть розділ, щоб приховати його на сторінках виконавців."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动以重新排序。关闭某个版块后，它不会显示在艺人页面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖移以重新排序。關閉某個區塊後，它不會顯示在藝人頁面。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kéo để sắp xếp lại. Tắt một mục để ẩn mục đó khỏi trang nghệ sĩ."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seret untuk mengurutkan. Matikan sebuah bagian untuk menyembunyikannya dari halaman artis."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسحب لإعادة الترتيب. أوقف تشغيل قسم لإخفائه من صفحات الفنانين."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לגרור כדי לשנות את הסדר. כיבוי של מקטע יסתיר אותו מעמודי האמנים."
+          }
+        }
+      }
+    },
+    "Couldn't create a link. Check that sharing is on in your server's settings.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No s’ha pogut crear l’enllaç. Comprova que la compartició estigui activada al servidor."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkaz se nepodařilo vytvořit. Zkontrolujte, zda je na serveru zapnuté sdílení."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linket kunne ikke oprettes. Tjek, at deling er slået til på din server."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link konnte nicht erstellt werden. Prüfe, ob das Teilen auf deinem Server aktiviert ist."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Δεν δημιουργήθηκε σύνδεσμος. Ελέγξτε αν η κοινή χρήση είναι ενεργή στον διακομιστή σας."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo crear el enlace. Comprueba que tu servidor permita compartir."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkkiä ei voitu luoda. Tarkista, että jakaminen on käytössä palvelimellasi."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de créer le lien. Vérifiez que le partage est activé sur votre serveur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile creare il link. Controlla che la condivisione sia attiva sul tuo server."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクを作成できませんでした。サーバの設定で共有がオンになっているか確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크를 만들 수 없습니다. 서버 설정에서 공유가 켜져 있는지 확인하세요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunne ikke lage lenken. Sjekk at deling er slått på i serveren din."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kan geen link maken. Controleer of delen aanstaat op je server."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się utworzyć linku. Sprawdź, czy udostępnianie jest włączone na serwerze."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível criar o link. Verifique se o compartilhamento está ativado no servidor."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível criar o link. Verifique se a partilha está ativada no servidor."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkul nu a putut fi creat. Verifică dacă partajarea este activată pe server."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось создать ссылку. Проверьте, включён ли общий доступ на сервере."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Länken kunde inte skapas. Kontrollera att delning är på i din server."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "สร้างลิงก์ไม่ได้ ตรวจสอบว่าเปิดการแชร์ในการตั้งค่าเซิร์ฟเวอร์แล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlantı oluşturulamadı. Sunucunuzda paylaşımın açık olduğunu kontrol edin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося створити посилання. Перевірте, чи ввімкнено спільний доступ на сервері."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建链接。请检查服务器设置中是否已开启分享。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法建立連結。請確認伺服器設定中已開啟分享。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể tạo liên kết. Hãy kiểm tra xem máy chủ đã bật chia sẻ chưa."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tautan tidak dapat dibuat. Pastikan berbagi aktif di pengaturan server."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر إنشاء الرابط. تأكد من تفعيل المشاركة في إعدادات خادمك."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן ליצור קישור. יש לוודא שהשיתוף מופעל בהגדרות השרת."
+          }
+        }
+      }
+    },
+    "Your looks, page order, lyrics and mix settings follow you to your other devices. Servers and passwords stay on this one. Settings already in iCloud replace the ones here.": {
+      "localizations": {
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’aspecte, l’ordre de les pàgines i els ajustos de lletres i mixos et segueixen als altres dispositius. Els servidors i les contrasenyes es queden en aquest. Els ajustos que ja són a l’iCloud substitueixen els d’aquí."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhled, pořadí stránek a nastavení textů a mixů se přenesou na vaše další zařízení. Servery a hesla zůstanou jen tady. Nastavení, která už v iCloudu jsou, nahradí ta zdejší."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udseende, sideorden og indstillinger for sangtekster og mix følger med til dine andre enheder. Servere og adgangskoder bliver her. Indstillinger, der allerede er i iCloud, erstatter dem her."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aussehen, Seitenreihenfolge sowie Songtext- und Mix-Einstellungen folgen dir auf deine anderen Geräte. Server und Passwörter bleiben auf diesem. Einstellungen, die schon in iCloud liegen, ersetzen die hier."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Η εμφάνιση, η σειρά των σελίδων και οι ρυθμίσεις στίχων και μιξ σάς ακολουθούν στις άλλες συσκευές σας. Οι διακομιστές και οι κωδικοί μένουν εδώ. Όσες ρυθμίσεις υπάρχουν ήδη στο iCloud αντικαθιστούν τις τοπικές."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El aspecto, el orden de las páginas y los ajustes de letras y mezclas te siguen a tus otros dispositivos. Los servidores y las contraseñas se quedan en este. Los ajustes que ya están en iCloud sustituyen a los de aquí."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ulkoasu, sivujen järjestys sekä sanoitus- ja miksausasetukset seuraavat muille laitteillesi. Palvelimet ja salasanat pysyvät tällä laitteella. iCloudissa jo olevat asetukset korvaavat tämän laitteen asetukset."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’apparence, l’ordre des pages et les réglages des paroles et des mix vous suivent sur vos autres appareils. Les serveurs et les mots de passe restent sur celui-ci. Les réglages déjà présents dans iCloud remplacent ceux d’ici."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’aspetto, l’ordine delle pagine e le impostazioni di testi e mix ti seguono sugli altri dispositivi. I server e le password restano su questo. Le impostazioni già su iCloud sostituiscono quelle presenti qui."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観、ページの並び順、歌詞とミックスの設定をほかのデバイスでも使えます。サーバとパスワードはこのデバイスに残ります。iCloudにすでに設定がある場合は、このデバイスの設定と置き換わります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 스타일, 페이지 순서, 가사 및 믹스 설정이 다른 기기에도 적용됩니다. 서버와 암호는 이 기기에만 남습니다. iCloud에 이미 있는 설정이 이 기기의 설정을 대체합니다."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utseende, siderekkefølge og innstillinger for sangtekster og mikser følger med til de andre enhetene dine. Servere og passord blir her. Innstillinger som allerede er i iCloud, erstatter dem her."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je weergave, paginavolgorde en instellingen voor songteksten en mixen gaan mee naar je andere apparaten. Servers en wachtwoorden blijven op dit apparaat. Instellingen die al in iCloud staan, vervangen die van hier."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wygląd, kolejność stron oraz ustawienia tekstów i miksów przechodzą na inne urządzenia. Serwery i hasła zostają na tym. Ustawienia, które są już w iCloud, zastąpią te tutaj."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A aparência, a ordem das páginas e os ajustes de letras e mixes acompanham você nos outros dispositivos. Servidores e senhas ficam neste. Os ajustes que já estão no iCloud substituem os daqui."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O aspeto, a ordem das páginas e as definições de letras e mixes acompanham-no nos outros dispositivos. Os servidores e as palavras-passe ficam neste. As definições que já estão na iCloud substituem as daqui."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aspectul, ordinea paginilor și reglajele pentru versuri și mixuri te urmează pe celelalte dispozitive. Serverele și parolele rămân aici. Reglajele deja aflate în iCloud le înlocuiesc pe cele de aici."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оформление, порядок страниц, настройки текстов и миксов перейдут на другие ваши устройства. Серверы и пароли останутся на этом. Настройки, уже сохранённые в iCloud, заменят здешние."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utseende, sidordning och inställningar för låttexter och mixar följer med till dina andra enheter. Servrar och lösenord stannar på den här. Inställningar som redan finns i iCloud ersätter de som finns här."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รูปลักษณ์ ลำดับหน้า และการตั้งค่าเนื้อเพลงกับมิกซ์จะตามไปยังอุปกรณ์อื่นของคุณ เซิร์ฟเวอร์และรหัสผ่านจะอยู่ในเครื่องนี้เท่านั้น การตั้งค่าที่มีอยู่แล้วใน iCloud จะแทนที่การตั้งค่าในเครื่องนี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Görünüm, sayfa sırası, şarkı sözü ve miks ayarları diğer aygıtlarınıza da geçer. Sunucular ve parolalar bu aygıtta kalır. iCloud’da zaten bulunan ayarlar buradakilerin yerini alır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вигляд, порядок сторінок, налаштування текстів і міксів перейдуть на інші ваші пристрої. Сервери й паролі залишаться на цьому. Налаштування, які вже є в iCloud, замінять тутешні."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观、页面顺序、歌词和混音设置会同步到你的其他设备。服务器和密码只保留在本设备上。iCloud 中已有的设置会替换本设备的设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外觀、頁面順序、歌詞和混音設定會同步到你的其他裝置。伺服器和密碼只留在這部裝置上。iCloud 中已有的設定會取代這裡的設定。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giao diện, thứ tự trang, cài đặt lời bài hát và bản mix sẽ theo bạn sang các thiết bị khác. Máy chủ và mật khẩu chỉ ở lại thiết bị này. Cài đặt đã có trong iCloud sẽ thay thế cài đặt ở đây."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tampilan, urutan halaman, serta pengaturan lirik dan mix mengikuti Anda ke perangkat lain. Server dan kata sandi tetap di perangkat ini. Pengaturan yang sudah ada di iCloud menggantikan yang ada di sini."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ينتقل المظهر وترتيب الصفحات وإعدادات الكلمات والميكسات إلى أجهزتك الأخرى. تبقى الخوادم وكلمات السر على هذا الجهاز. تحل الإعدادات الموجودة مسبقًا في iCloud محل الإعدادات هنا."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המראה, סדר העמודים והגדרות המילים והמיקסים עוברים איתך למכשירים האחרים. השרתים והסיסמאות נשארים במכשיר הזה. הגדרות שכבר נמצאות ב‑iCloud יחליפו את אלה שכאן."
           }
         }
       }

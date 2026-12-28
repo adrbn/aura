@@ -45,6 +45,20 @@ struct LyricRepeat {
     var starts: [TimeInterval]? = nil
 }
 
+enum LyricsSize {
+    static let key = "lyrics_size"
+    static let normal = 1.0
+    static let all = [0.85, normal, 1.25]
+
+    static func name(_ scale: Double) -> LocalizedStringResource {
+        switch scale {
+        case ..<normal: "Small"
+        case normal: "Medium"
+        default: "Large"
+        }
+    }
+}
+
 enum LyricWordTiming {
     /// Spread a line's duration across its words in proportion to their length.
     ///

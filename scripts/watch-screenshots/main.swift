@@ -343,6 +343,8 @@ MainActor.assumeIsolated {
         WatchDevice(kind: .aura, name: "MacBook Pro", symbol: "macbook", isPlaying: false),
         WatchDevice(kind: .cast, name: "Kitchen", symbol: "hifispeaker.fill", isPlaying: false),
     ]
+    let coming = WatchModel(state: playing, artwork: art, tone: tone)
+    coming.awaited = playing.song
     let sheet = VStack(alignment: .leading, spacing: 28) {
         HStack(alignment: .top, spacing: 28) {
             WatchScreen(label: "Now Playing", model: live, clock: .center, library: true, edgeToEdge: true, dot: 1) { PlayerPage(state: playing) }
@@ -378,6 +380,13 @@ MainActor.assumeIsolated {
             WatchScreen(label: "Lyrics, before the first word", model: waiting, edgeToEdge: true, dot: 2) { LyricsMode(state: before, isCurrent: true) }
             FaceScreen(label: "Watch face", face: watchFace(playing, art))
             FaceScreen(label: "Watch face, nothing playing", face: nil)
+        }
+        HStack(alignment: .top, spacing: 28) {
+            WatchScreen(label: "Play on, the song being sent", model: coming) {
+                DevicesPage(devices: devices)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) { Notice(text: "On its way: \(playing.title)") }
+            }
         }
     }
     .padding(32)

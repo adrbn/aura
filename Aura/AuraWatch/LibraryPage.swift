@@ -533,6 +533,7 @@ private struct OptionRow: View {
     let text: Text
     var color: Color = .white
     var isChecked = false
+    var isBusy = false
     let action: () -> Void
     @Environment(WatchModel.self) private var model
 
@@ -541,6 +542,8 @@ private struct OptionRow: View {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
                     .font(.system(size: 15, weight: .semibold))
+                    .opacity(isBusy ? 0 : 1)
+                    .overlay { if isBusy { ProgressView().controlSize(.mini).tint(.white) } }
                     .frame(width: 22)
                 text
                     .font(.system(size: 15, weight: .medium))
@@ -556,6 +559,24 @@ private struct OptionRow: View {
             .contentShape(.capsule)
         }
         .buttonStyle(Pressable(scale: 0.96))
+    }
+}
+
+/// Said for a moment at the foot of whatever page is open.
+struct Notice: View {
+    let text: LocalizedStringKey
+
+    var body: some View {
+        Label { Text(text).lineLimit(2).minimumScaleFactor(0.8) } icon: { Image(systemName: "arrow.down") }
+            .font(.system(size: 14, weight: .semibold))
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(.black)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(.white, in: .rect(cornerRadius: 20))
+            .padding(.horizontal, 14)
+            .padding(.bottom, 18)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
@@ -600,6 +621,7 @@ struct DevicesPage: View {
                 ForEach(devices ?? [], id: \.self) { device in
                     OptionRow(symbol: device.symbol, text: Text(verbatim: device.name),
                               isChecked: device.isPlaying && !model.isLocal) {
+                        model.awaited = nil
                         model.send(.playOn(device))
                         WKInterfaceDevice.current().play(.success)
                         model.path = []
@@ -614,19 +636,17 @@ struct DevicesPage: View {
         .task { if devices == nil { devices = await model.ask(.devices) ?? [] } }
     }
 
-    /// The watch plays the songs it keeps. One it doesn't is downloaded first.
+    /// The watch plays the songs it keeps. One it doesn't comes first, then plays.
     @ViewBuilder private var watch: some View {
         if let song = model.state?.song {
-            let isHere = model.isOnWatch(song)
-            OptionRow(symbol: isHere ? "applewatch" : "arrow.down", text: Text(verbatim: "Apple Watch"),
-                      isChecked: model.isLocal) {
-                guard !model.isLocal else { return }
-                if let kept = model.offline.first(where: { $0.songs.contains { $0.id == song.id } }), isHere {
-                    model.playOffline(kept.item, index: kept.songs.firstIndex { $0.id == song.id } ?? 0)
-                } else {
-                    model.keep(song, songs: [song])
-                    WKInterfaceDevice.current().play(.success)
-                }
+            let isComing = model.awaited?.id == song.id
+            OptionRow(symbol: model.isOnWatch(song) ? "applewatch" : "arrow.down",
+                      text: isComing ? Text("On its way") : Text(verbatim: "Apple Watch"),
+                      isChecked: model.isLocal, isBusy: isComing) {
+                guard !model.isLocal, !isComing else { return }
+                // Not « done » yet when the song has to come first.
+                WKInterfaceDevice.current().play(model.isOnWatch(song) ? .success : .click)
+                model.playHere(song)
             }
         }
     }

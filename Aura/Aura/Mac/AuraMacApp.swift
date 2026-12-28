@@ -42,6 +42,7 @@ struct AuraMacApp: App {
                 .onOpenURL { AuraURL.open($0) }
                 .task {
                     PinSync.shared.start()
+                    SettingsSync.shared.start()
                     // As the phone opens: the server tried, the queue the phone left picked
                     // up, and the library indexed for search.
                     await serverManager.testConnection()

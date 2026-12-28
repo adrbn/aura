@@ -31,6 +31,8 @@ for page in pages:
     s = re.sub(r"(?:Font)?\.system\(size: (\w+)\)", r"compact(\1)", s)
     s = re.sub(r"(font: |\.font\()\.(%s)\b" % "|".join(sizes), lambda m: m.group(1) + "compact(%s)" % sizes[m.group(2)], s)
     s = s.replace(".progressViewStyle(.circular)", ".progressViewStyle(HarnessRing())").replace(".progressViewStyle(.linear)", ".progressViewStyle(HarnessBar())")
+    # The turning wheel is only drawn on screen too.
+    s = s.replace("ProgressView()", 'Image(systemName: "progress.indicator")')
     # Liquid Glass renders only on screen; the shims draw a likeness of it.
     # macOS has no paged tabs; each page is drawn on its own.
     s = s.replace(".tabViewStyle(.page)", "")

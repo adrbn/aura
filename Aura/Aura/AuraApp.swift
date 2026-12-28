@@ -214,6 +214,7 @@ struct AuraApp: App {
                 // Pinned playlists follow you between devices; start listening for the
                 // Mac's changes before anything can touch them here.
                 PinSync.shared.start()
+                SettingsSync.shared.start()
                 // Looking for other Auras is what makes iOS ask for the local network: on a
                 // first launch it waits for the onboarding, which explains it first.
                 let onboarding = isFirstLaunchFlow || !serverManager.hasLibrary

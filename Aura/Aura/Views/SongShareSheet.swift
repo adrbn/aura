@@ -5,6 +5,38 @@ import UIKit
 
 // MARK: - Song Share Sheet
 
+/// The link the listener's own server makes for a song, an album or a playlist.
+@MainActor enum ServerLink {
+    static let refused = String(localized: "Couldn't create a link. Check that sharing is on in your server's settings.")
+
+    static func make(_ id: String) async -> URL? {
+        guard let server = ServerManager.shared.currentServer else { return nil }
+        do {
+            return try await SubsonicClient.shared.createShare(server: server, id: id)
+        } catch {
+            AppLogger.shared.log("❌ createShare \(id): \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// From a menu: the share sheet on the phone, the clipboard on the Mac.
+    static func share(_ id: String) {
+        Task {
+            guard let url = await make(id) else {
+                ToastManager.shared.show(refused, icon: "link")
+                return
+            }
+            #if os(iOS)
+            StoryShare.present([url])
+            #else
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            ToastManager.shared.show(String(localized: "Link copied"), icon: "link")
+            #endif
+        }
+    }
+}
+
 struct SongShareSheet: View {
     let song: Song
     @Environment(AudioPlayer.self) private var player
@@ -14,6 +46,10 @@ struct SongShareSheet: View {
     @State private var songLinks: SongLinkService.SongLinks?
     @State private var isLoading = true
     @State private var copiedPlatform: String?
+    #if os(iOS)
+    @State private var askingServer = false
+    @State private var serverRefused = false
+    #endif
     @State private var shareURL: URL?
     @State private var isRefreshing = false
 
@@ -96,7 +132,9 @@ struct SongShareSheet: View {
             }
             HStack(alignment: .top, spacing: 0) {
                 ForEach(platforms) { platformButton($0) }
+                if !Song.isLocalId(song.id) { serverButton }
             }
+            .alert(ServerLink.refused, isPresented: $serverRefused) {}
             Button {
                 shareURL = universal
             } label: {
@@ -123,27 +161,10 @@ struct SongShareSheet: View {
     /// A tap copies the link (the song itself, or a search on that service when it has no
     /// exact match): sharing is for sending, not for opening another app. Held, it opens.
     private func platformButton(_ p: Platform) -> some View {
-        let copied = copiedPlatform == p.id
-        return Button {
-            if let link = p.link { copy(link, of: p) }
+        Button {
+            if let link = p.link { copy(link.url, of: p.id) }
         } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle().fill(.white.opacity(0.16))
-                    Image(systemName: copied ? "checkmark" : p.icon)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(copied ? .white : p.color)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .frame(width: 54, height: 54)
-                .opacity(isLoading ? 0.5 : 1)
-                Text(copied ? String(localized: "Link copied") : p.name)
-                    .font(.caption2.weight(.medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            roundLabel(p.name, icon: p.icon, color: p.color, copied: copiedPlatform == p.id, waiting: isLoading)
         }
         .buttonStyle(.plain)
         .disabled(p.link == nil)
@@ -154,6 +175,43 @@ struct SongShareSheet: View {
             }
         }
         .accessibilityLabel(p.name)
+    }
+
+    /// The song on the listener's own server, for someone who has it on no streaming service.
+    /// Made when tapped: each link is a page the server keeps.
+    private var serverButton: some View {
+        Button {
+            askingServer = true
+            Task {
+                if let url = await ServerLink.make(song.id) { copy(url.absoluteString, of: "server") } else { serverRefused = true }
+                askingServer = false
+            }
+        } label: {
+            roundLabel(String(localized: "Server"), icon: "server.rack", color: .white,
+                       copied: copiedPlatform == "server", waiting: askingServer)
+        }
+        .buttonStyle(.plain)
+        .disabled(askingServer)
+    }
+
+    private func roundLabel(_ name: String, icon: String, color: Color, copied: Bool, waiting: Bool) -> some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().fill(.white.opacity(0.16))
+                Image(systemName: copied ? "checkmark" : icon)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(copied ? .white : color)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(width: 54, height: 54)
+            .opacity(waiting ? 0.5 : 1)
+            Text(copied ? String(localized: "Link copied") : name)
+                .font(.caption2.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
     #endif
 
@@ -240,10 +298,10 @@ struct SongShareSheet: View {
     /// Falls back to the web URL if that app isn't installed — `openURL`'s completion
     /// reports whether the system could handle it, so no Info.plist query entry is needed.
 #if os(iOS)
-    private func copy(_ link: SongLinkService.PlatformLink, of p: Platform) {
-        UIPasteboard.general.string = link.url
+    private func copy(_ link: String, of platform: String) {
+        UIPasteboard.general.string = link
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { copiedPlatform = p.id }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { copiedPlatform = platform }
     }
     #endif
 

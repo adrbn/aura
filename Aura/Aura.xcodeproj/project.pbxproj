@@ -15,6 +15,7 @@
 		04DEC0DD19686DB542D3B2CF /* WrappedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000009B /* WrappedView.swift */; };
 		04F7CA033ED93B4CD795E072 /* SongLinkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E179BB18A52978EC7635 /* SongLinkService.swift */; };
 		058106583F471B763E5AE020 /* AppLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000080 /* AppLogger.swift */; };
+		062B872DB69118509320843C /* SettingsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75ECE10589AD0E8C74D4D621 /* SettingsSync.swift */; };
 		06665240EFF5CFD599AC09F2 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F4729DBCE407138E2BDA845 /* WatchLink.swift */; };
 		066AF6F37F59DB097279692E /* AppTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000F3 /* AppTypography.swift */; };
 		08952FFCB03ED037982885B5 /* MacPendingNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C3471C931324BE40DB281A3 /* MacPendingNavigation.swift */; };
@@ -140,6 +141,7 @@
 		7232B8C3D331010529C1A904 /* MacSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A31E6A5950E5B49121F1EDCD /* MacSidebar.swift */; };
 		731BC71AE5234C7BA77C7951 /* TVSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8EBB7BC621A716A454FB4AF /* TVSetupView.swift */; };
 		7433FE3FDE9D7216AAD307CB /* SearchHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000C1 /* SearchHistory.swift */; };
+		74843681DAFF8D4401B20C3B /* SettingsTravelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B234276375E81DDFE1A0C698 /* SettingsTravelTests.swift */; };
 		7529DE0BB0988A378773F250 /* MacSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3ED660F64818D6B1834B987 /* MacSettingsView.swift */; };
 		764B846F20D899E4D4B8FBBD /* SoulseekPick.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000A008 /* SoulseekPick.swift */; };
 		77A9CB5F0B5F8E39FF5CBDAB /* LocalSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B975B6CB466212D4BCB6BB8 /* LocalSearchTests.swift */; };
@@ -276,6 +278,7 @@
 		C6138429A31FE4D8546FB9F1 /* CoverTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000FC /* CoverTemplates.swift */; };
 		C6452DC241C5EED3F6814897 /* LyricsOverrides.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB20C2630F70AD51EC1D03F /* LyricsOverrides.swift */; };
 		C98089C682B3DC5ADD5CE792 /* LyricsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 993444593E7509462E6F7CB1 /* LyricsPage.swift */; };
+		C9A91B2520839F298CE46935 /* SettingsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75ECE10589AD0E8C74D4D621 /* SettingsSync.swift */; };
 		C9DCE00D16EA8A70CE78F6E7 /* AudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000013 /* AudioPlayer.swift */; };
 		CAC7C41023E240442EB1DED4 /* PageTint.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000FE /* PageTint.swift */; };
 		CB0915AA49DFE0752C781019 /* MusicBrainzService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCAA00020000000000000001 /* MusicBrainzService.swift */; };
@@ -630,6 +633,7 @@
 		70E8D497B80833389DCC0B0F /* IconEqualizer.icon */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.iconcomposer.icon; path = IconEqualizer.icon; sourceTree = "<group>"; };
 		74E11774ACA9D88640D0C42F /* TVDetailViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TVDetailViews.swift; sourceTree = "<group>"; };
 		7507C823E9A1C89305C77937 /* MacHomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacHomeView.swift; sourceTree = "<group>"; };
+		75ECE10589AD0E8C74D4D621 /* SettingsSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsSync.swift; sourceTree = "<group>"; };
 		76A8532DB3793B0BFB41DBF6 /* OfflineTabs.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OfflineTabs.swift; sourceTree = "<group>"; };
 		77C503A061781C32F60E5100 /* ArtistLogo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArtistLogo.swift; sourceTree = "<group>"; };
 		79DB214A0ABC49AFAAB83201 /* CoverLoopTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CoverLoopTests.swift; sourceTree = "<group>"; };
@@ -678,6 +682,7 @@
 		AA11BB22CC33DD44EE55F402 /* LyricWordTimingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LyricWordTimingTests.swift; sourceTree = "<group>"; };
 		AAEB2AEB2052627E49050B2F /* UpNextPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UpNextPage.swift; sourceTree = "<group>"; };
 		AC64675BCED89523D6B47E4D /* MacNowPlayingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacNowPlayingView.swift; sourceTree = "<group>"; };
+		B234276375E81DDFE1A0C698 /* SettingsTravelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsTravelTests.swift; sourceTree = "<group>"; };
 		B473B77C7F39B4A0C89FD065 /* LyricsOnServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LyricsOnServer.swift; sourceTree = "<group>"; };
 		B7A1C0DE0000000000000002 /* MacPlaylistSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlaylistSheets.swift; sourceTree = "<group>"; };
 		B83CF62554ECBD1BD3544977 /* SiriAudio.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiriAudio.swift; sourceTree = "<group>"; };
@@ -990,6 +995,7 @@
 				79DB214A0ABC49AFAAB83201 /* CoverLoopTests.swift */,
 				1711874FA58406663AEA1CF0 /* AppleCatalogTests.swift */,
 				E50DC21558E30CF1616B274B /* HeldStreamTests.swift */,
+				B234276375E81DDFE1A0C698 /* SettingsTravelTests.swift */,
 			);
 			name = AuraTests;
 			path = AuraTests;
@@ -1221,6 +1227,7 @@
 				0797DDFEF8C8CDEA72A1B1CA /* AppleCatalog.swift */,
 				5DEEEA261B7F672024BFC8A0 /* ArrivalNotice.swift */,
 				9FCA4BB282518E875D901B5C /* HeldStream.swift */,
+				75ECE10589AD0E8C74D4D621 /* SettingsSync.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -2031,6 +2038,7 @@
 				5FDCC647212EFD1C21BA0C28 /* PlayingMarks.swift in Sources */,
 				56FF3C5037F9E161C6403408 /* AppleCatalog.swift in Sources */,
 				303F253D6F85153F791D44FA /* HeldStream.swift in Sources */,
+				C9A91B2520839F298CE46935 /* SettingsSync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2070,6 +2078,7 @@
 				7FF0438484826C074FA75894 /* AppleCatalogTests.swift in Sources */,
 				DC81AD8F22CB375CF66573F3 /* HeldStreamTests.swift in Sources */,
 				DE403EA288775682549C87C6 /* WatchFace.swift in Sources */,
+				74843681DAFF8D4401B20C3B /* SettingsTravelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2239,6 +2248,7 @@
 				AA10C74080417FA7FF242338 /* AppleCatalog.swift in Sources */,
 				4886F64C2F6D40276E8301E2 /* ArrivalNotice.swift in Sources */,
 				CC47D2357F4295F67DCE8CA7 /* HeldStream.swift in Sources */,
+				062B872DB69118509320843C /* SettingsSync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2354,7 +2364,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AuraWidget/AuraWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWidget/Info.plist;
@@ -2384,7 +2394,7 @@
 				CODE_SIGN_ENTITLEMENTS = Aura/Mac/AuraMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2413,7 +2423,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = AuraWatchFace/AuraWatchFace.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWatchFace/Info.plist;
@@ -2442,7 +2452,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = AuraWatchFace/AuraWatchFace.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWatchFace/Info.plist;
@@ -2473,7 +2483,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Aura/Aura.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = AuraWatch.app;
@@ -2504,7 +2514,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AuraShare/AuraShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraShare/Info.plist;
@@ -2534,7 +2544,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = AuraWatch/AuraWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWatch/Info.plist;
@@ -2566,7 +2576,7 @@
 				CODE_SIGN_ENTITLEMENTS = Aura/Mac/AuraMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2596,7 +2606,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = AuraWatch/AuraWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWatch/Info.plist;
@@ -2645,7 +2655,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = AuraWatchFace/AuraWatchFace.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWatchFace/Info.plist;
@@ -2675,7 +2685,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = AuraWatch/AuraWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWatch/Info.plist;
@@ -2691,8 +2701,8 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 11.0;
@@ -2705,7 +2715,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Aura/TV/Info.plist;
@@ -2732,7 +2742,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AuraShare/AuraShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraShare/Info.plist;
@@ -2759,7 +2769,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AuraShare/AuraShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraShare/Info.plist;
@@ -2929,7 +2939,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Aura/Aura.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2961,7 +2971,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Aura/Aura.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2990,7 +3000,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AuraWidget/AuraWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWidget/Info.plist;
@@ -3017,7 +3027,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AuraWidget/AuraWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AuraWidget/Info.plist;
@@ -3105,7 +3115,7 @@
 				CODE_SIGN_ENTITLEMENTS = Aura/Mac/AuraMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -3133,7 +3143,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Aura/TV/Info.plist;
@@ -3162,7 +3172,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 675;
+				CURRENT_PROJECT_VERSION = 676;
 				DEVELOPMENT_TEAM = 2TWQF4T93E;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Aura/TV/Info.plist;

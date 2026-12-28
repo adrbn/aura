@@ -17,7 +17,7 @@ final class WatchModel: NSObject {
     var state: WatchNowPlaying? { didSet { keepFace(state, artwork) } }
     var artwork: UIImage? { didSet { keepFace(state, artwork) } }
     private(set) var isReachable = false
-    private(set) var tone = WatchTone()
+    var tone = WatchTone()
     /// Which way the last song change went: 1 forward, -1 back. A new song slides in from
     /// that side, as it does on the phone.
     var songDirection = 1
@@ -43,6 +43,16 @@ final class WatchModel: NSObject {
     // Songs kept on the watch, and its own player for them (WatchOffline).
     var offline: [WatchOffline.Collection] = []
     var offlineFiles: [String: String] = [:]
+    /// The song asked to play on the watch while it's still on its way from the phone.
+    var awaited: WatchItem? { didSet { awaitedSince = Date() } }
+    @ObservationIgnored private(set) var awaitedSince = Date.distantPast
+    /// What was asked for by hand and isn't all here yet: said when it is.
+    var coming: [WatchItem] = []
+    /// Said for a moment over whatever page is open.
+    var notice: LocalizedStringKey?
+    /// The song the watch couldn't start, and why.
+    var failedSong: String?
+    var failure = ""
     @ObservationIgnored var localPlayer: AVPlayer?
     @ObservationIgnored var localObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var localQueue: [WatchItem] = []
@@ -50,6 +60,9 @@ final class WatchModel: NSObject {
     @ObservationIgnored var localIndex = 0
     @ObservationIgnored var localDuration: TimeInterval = 0
     @ObservationIgnored var localStarted: Date?
+    /// The cover and the words of the song playing here.
+    @ObservationIgnored var localSheet: WatchOffline.Sheet?
+    @ObservationIgnored var localCover: UIImage?
     @ObservationIgnored private var keptRefreshed = false
 
     var accent: Color {
@@ -105,6 +118,9 @@ final class WatchModel: NSObject {
         guard let data = try? JSONEncoder().encode(command) else { return }
         WCSession.default.sendMessage([WatchLinkKey.command: data], replyHandler: nil) { error in
             log.error("Command not sent: \(error.localizedDescription)")
+            guard case .sendToWatch(let item, _, _) = command else { return }
+            let reason = error.localizedDescription
+            Task { @MainActor in self.gaveUp(on: item.id, reason) }
         }
     }
 
@@ -199,7 +215,8 @@ final class WatchModel: NSObject {
     /// Asks the phone where it's at — on opening, and whenever it comes back in reach.
     func refresh() {
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
-        WCSession.default.sendMessage([WatchLinkKey.hello: true], replyHandler: { reply in
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        WCSession.default.sendMessage([WatchLinkKey.hello: build], replyHandler: { reply in
             let box = UncheckedMessage(content: reply)
             Task { @MainActor in self.apply(box.content) }
         }, errorHandler: { error in
@@ -234,6 +251,9 @@ final class WatchModel: NSObject {
     }
 
     fileprivate func apply(_ message: [String: Any]) {
+        if let songId = message[WatchLinkKey.unsent] as? String {
+            gaveUp(on: songId, message[WatchLinkKey.reason] as? String ?? "")
+        }
         // The watch's own player is what Now Playing shows while it plays.
         guard !isLocal else { return }
         if let data = message[WatchLinkKey.state] as? Data,

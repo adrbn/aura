@@ -9,6 +9,7 @@ struct ArtistDetailView: View {
     @Environment(ServerManager.self) private var serverManager
     @Environment(AudioPlayer.self) private var player
     @Environment(\.appAccentColor) private var accentColor
+    @AppStorage(ArtistSection.key) private var sectionOrder = ""
     @State private var artist: ArtistWithAlbums?
     @State private var topSongs: [Song] = []
     /// Albums credited to this artist by NAME (merges collaboration albums the server
@@ -86,48 +87,7 @@ struct ArtistDetailView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
 
-            if isLoading && topSongs.isEmpty {
-                sectionTitle("Top Songs")
-                ForEach(0..<4, id: \.self) { _ in
-                    SkeletonSongRow()
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                }
-            } else if !topSongs.isEmpty {
-                topSongsTitle
-                ForEach(Array(topSongs.prefix(5).enumerated()), id: \.element.id) { index, song in
-                    SongRowView(song: song, showArtist: song.artistId != artistId && song.involves(artistId), scrollsTitle: true) {
-                        player.playSong(song, fromQueue: topSongs, startIndex: index,
-                                        source: .artist(id: artistId, name: displayName))
-                    }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                }
-            }
-
-            ConcertsSection(artistName: displayName)
-
-            if let latest = latestRelease {
-                sectionTitle("Latest Release")
-                LatestReleaseCard(album: latest) { selectedAlbumId = latest.id }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-            }
-
-            if !albums.isEmpty {
-                // Full albums first, then the singles and EPs, as Apple Music splits them.
-                let longPlays = albums.filter { !$0.isSingleOrEP }
-                let shortPlays = albums.filter(\.isSingleOrEP)
-                if !longPlays.isEmpty { albumRow("Albums", longPlays) }
-                if !shortPlays.isEmpty { albumRow("Singles & EPs", shortPlays) }
-            }
-
-            if let bio { AboutSection(text: bio, page: bioPage) }
-
-            if !similar.isEmpty { SimilarArtistsRow(artists: similar) }
+            ForEach(ArtistSection.shown(sectionOrder)) { section($0) }
 
             ListEndSpacer()
                 .listRowSeparator(.hidden)
@@ -157,6 +117,54 @@ struct ArtistDetailView: View {
                             albumCount: albums.count, songCount: topSongs.count)
         }
         .task { await loadArtist() }
+    }
+
+    /// One of the page's sections, in the order chosen in Settings.
+    @ViewBuilder private func section(_ section: ArtistSection) -> some View {
+        switch section {
+        case .topSongs:
+            if isLoading && topSongs.isEmpty {
+                sectionTitle("Top Songs")
+                ForEach(0..<4, id: \.self) { _ in
+                    SkeletonSongRow()
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                }
+            } else if !topSongs.isEmpty {
+                topSongsTitle
+                ForEach(Array(topSongs.prefix(5).enumerated()), id: \.element.id) { index, song in
+                    SongRowView(song: song, showArtist: song.artistId != artistId && song.involves(artistId), scrollsTitle: true) {
+                        player.playSong(song, fromQueue: topSongs, startIndex: index,
+                                        source: .artist(id: artistId, name: displayName))
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                }
+            }
+        case .concerts:
+            ConcertsSection(artistName: displayName)
+        case .latestRelease:
+            if let latest = latestRelease {
+                sectionTitle("Latest Release")
+                LatestReleaseCard(album: latest) { selectedAlbumId = latest.id }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            }
+        // Full albums and the singles and EPs apart, as Apple Music splits them.
+        case .albums:
+            let longPlays = albums.filter { !$0.isSingleOrEP }
+            if !longPlays.isEmpty { albumRow("Albums", longPlays) }
+        case .singles:
+            let shortPlays = albums.filter(\.isSingleOrEP)
+            if !shortPlays.isEmpty { albumRow("Singles & EPs", shortPlays) }
+        case .about:
+            if let bio { AboutSection(text: bio, page: bioPage) }
+        case .similar:
+            if !similar.isEmpty { SimilarArtistsRow(artists: similar) }
+        }
     }
 
     // MARK: Page colour

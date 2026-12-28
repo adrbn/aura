@@ -183,6 +183,7 @@ struct MacNowPlayingView: View {
 /// but laid out for a wide pane rather than a phone's column.
 struct MacLyricsSheet: View {
     @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
+    @AppStorage(LyricsSize.key) private var lyricsScale = LyricsSize.normal
     @State private var player = AudioPlayer.shared
     @State private var translator = LyricsTranslator.shared
     @State private var settings = AppSettings.shared
@@ -196,7 +197,7 @@ struct MacLyricsSheet: View {
     @State private var browsingTimeout: Task<Void, Never>?
 
     /// The sung line's size, with the pane's height: 48pt in a small window, up to 80.
-    private var lineSize: CGFloat { min(80, max(48, paneHeight * 0.085)) }
+    private var lineSize: CGFloat { min(80, max(48, paneHeight * 0.085)) * lyricsScale }
 
     private var synced: Bool { player.lyrics.contains { $0.time != nil } }
 

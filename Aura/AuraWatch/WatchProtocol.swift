@@ -21,6 +21,9 @@ enum WatchLinkKey {
     /// Songs played on the watch away from the phone (`WatchOffline.Play`), queued with
     /// transferUserInfo so they reach the phone whenever it's next in range.
     static let plays = "plays"
+    /// The id of a song asked for that the phone couldn't send, and why under `reason`.
+    static let unsent = "unsent"
+    static let reason = "reason"
 }
 
 /// Something in the library the watch can list, open or play: a mix, a playlist, an album,
@@ -247,7 +250,8 @@ enum WatchCommand: Codable, Equatable {
     /// The songs of a mix, a playlist, an album or an artist, sent as files to keep on the
     /// watch — at most `WatchOffline.songLimit`, as the watch lists them — but the ones it
     /// already `has`.
-    case sendToWatch(WatchItem, has: [String])
+    /// `sheets`: the songs whose cover and words the watch already keeps.
+    case sendToWatch(WatchItem, has: [String], sheets: [String]? = nil)
 }
 
 /// What the watch keeps to play on its own, without the phone.
@@ -257,6 +261,17 @@ enum WatchOffline {
     /// A transferred file's metadata: which song it is, and the extension it plays by.
     static let songKey = "songId"
     static let extensionKey = "ext"
+    /// The extension of a `Sheet`, sent and kept beside the song's own file.
+    static let sheetExtension = "sheet"
+
+    /// What a kept song shows when it plays without the phone: its cover and its words.
+    struct Sheet: Codable, Sendable {
+        var cover: Data?
+        var tone: WatchTone?
+        var lines: [WatchNowPlaying.Line] = []
+        var karaoke = false
+        var blursLines: Bool?
+    }
 
     /// A collection kept on the watch: the songs it listed when it was kept, and which of
     /// them have arrived.

@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @AppStorage("lyricsBlurNeighbours") private var blurLyricNeighbours = true
+    @AppStorage(LyricsSize.key) private var lyricsScale = LyricsSize.normal
+    @AppStorage(SettingsSync.enabledKey) private var syncsSettings = false
     @AppStorage(AudioPlayer.autoplayKey) private var autoplay = true
     @Environment(ServerManager.self) private var serverManager
     @State private var showAddServer = false
@@ -1006,12 +1008,24 @@ struct SettingsView: View {
             }
 
             auraNavigationLink("Player Buttons") {
-                PlayerButtonsView()
+                ArrangeView("Player Buttons", of: PlayerButton.self,
+                            footer: "Drag to reorder. Switch a button off to hide it from Now Playing.")
+            }
+
+            auraNavigationLink("Artist Page") {
+                ArrangeView("Artist Page", of: ArtistSection.self,
+                            footer: "Drag to reorder. Switch a section off to hide it from artist pages.")
             }
 
             auraNavigationLink("App Icon") {
                 AppIconView()
             }
+        }
+        Section {
+            Toggle("Sync with iCloud", isOn: $syncsSettings)
+                .onChange(of: syncsSettings) { _, on in if on { SettingsSync.shared.turnOn() } }
+        } footer: {
+            Text("Your looks, page order, lyrics and mix settings follow you to your other devices. Servers and passwords stay on this one. Settings already in iCloud replace the ones here.")
         }
     }
 
@@ -1026,6 +1040,9 @@ struct SettingsView: View {
             }
             Toggle("Word-by-Word Highlight", isOn: $appSettings.betaKaraokeLyrics)
             Toggle("Blur Other Lines", isOn: $blurLyricNeighbours)
+            Picker("Text Size", selection: $lyricsScale) {
+                ForEach(LyricsSize.all, id: \.self) { Text(LyricsSize.name($0)).tag($0) }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text("Timing")

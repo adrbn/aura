@@ -168,7 +168,7 @@ struct OnboardingView: View {
             .accessibilityElement(children: .combine)
             .padding(.bottom, 12)
             OnboardingTitle(key: "*Your* music, the streaming way")
-            Text("Welcome to Aura, the app for your own Navidrome server.")
+            Text("Welcome to Aura, the app for the music you own.")
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.64))
                 .fixedSize(horizontal: false, vertical: true)

@@ -180,6 +180,9 @@ struct PlaylistDetailView: View {
                     )) {
                         Label("Keep Downloaded", systemImage: "arrow.down.circle.dotted")
                     }
+                    Button { ServerLink.share(playlistId) } label: {
+                        Label("Share Link", systemImage: "link")
+                    }
                     Divider()
                     if SmartPlaylists.rules(for: playlistId) != nil {
                         Button { showSmartEditor = true } label: {

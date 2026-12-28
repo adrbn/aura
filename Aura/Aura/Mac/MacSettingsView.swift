@@ -324,6 +324,7 @@ private struct MacPlaybackSettings: View {
 
 private struct MacLyricsSettings: View {
     @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
+    @AppStorage(LyricsSize.key) private var lyricsScale = LyricsSize.normal
     @State private var settings = AppSettings.shared
 
     var body: some View {
@@ -333,6 +334,9 @@ private struct MacLyricsSettings: View {
             }
             SettingsRow(title: "Blur Other Lines") {
                 Toggle("", isOn: $blurNeighbours).toggleStyle(.switch).labelsHidden()
+            }
+            SettingsRow(title: "Text Size") {
+                Chips(options: LyricsSize.all, selection: $lyricsScale) { String(localized: LyricsSize.name($0)) }
             }
             SettingsRow(title: "Lyrics Timing", last: true) {
                 HStack(spacing: 10) {
@@ -492,6 +496,7 @@ private struct MacHomeSettings: View {
 }
 
 private struct MacAppearanceSettings: View {
+    @AppStorage(SettingsSync.enabledKey) private var syncsSettings = false
     @State private var settings = AppSettings.shared
     @State private var preferences = MacPreferences.shared
 
@@ -525,8 +530,12 @@ private struct MacAppearanceSettings: View {
             SettingsRow(title: "Cover Size") {
                 Chips(options: MacCoverSize.allCases, selection: $preferences.coverSize) { $0.label }
             }
-            SettingsRow(title: "Hearts on Favorites", last: true) {
+            SettingsRow(title: "Hearts on Favorites") {
                 Toggle("", isOn: $settings.showSongHearts).toggleStyle(.switch).labelsHidden()
+            }
+            SettingsRow(title: "Sync with iCloud", last: true) {
+                Toggle("", isOn: $syncsSettings).toggleStyle(.switch).labelsHidden()
+                    .onChange(of: syncsSettings) { _, on in if on { SettingsSync.shared.turnOn() } }
             }
         }
     }

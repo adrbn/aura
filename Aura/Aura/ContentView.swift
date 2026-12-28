@@ -438,6 +438,12 @@ struct ContentView: View {
         case "album":
             guard let album = try? await SubsonicClient.shared.search3(server: server, query: query).album?.first else { return }
             audioPlayer.pendingAlbumId = album.id
+        // `-shotQuery` holds the id itself.
+        case "playlist": audioPlayer.pendingPlaylistId = query
+        case "mix":
+            // Home only opens a mix it has already drawn.
+            try? await Task.sleep(for: .seconds(6))
+            audioPlayer.pendingMixId = query
         case "radio":
             guard let song = try? await SubsonicClient.shared.search3(server: server, query: query).song?.first
             else { return }

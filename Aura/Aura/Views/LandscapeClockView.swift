@@ -370,6 +370,7 @@ private struct LandscapeLyricLines: View {
     @State private var appSettings = AppSettings.shared
     /// The Now Playing switch: off for those who sing along and want the next line sharp.
     @AppStorage("lyricsBlurNeighbours") private var blurNeighbours = true
+    @AppStorage(LyricsSize.key) private var lyricsScale = LyricsSize.normal
 
     private static let motion = Animation.smooth(duration: 0.5)
     private static let edgeFade: CGFloat = 22
@@ -413,12 +414,12 @@ private struct LandscapeLyricLines: View {
                     words: isSung && appSettings.betaKaraokeLyrics
                         ? LyricWordTiming.timedWords(lines: lines, index: index) : nil,
                     at: player.liveLyricsTime)
-                    .font(.system(size: 42, weight: .bold))
+                    .font(.system(size: 42 * lyricsScale, weight: .bold))
                     .minimumScaleFactor(0.5)   // only a line taller than the screen shrinks
             }
             if appSettings.translateLyrics, let translation = translator.lines[line.text], !translation.isEmpty {
                 Text(translation)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 22 * lyricsScale, weight: .semibold))
                     .opacity(0.6)
             }
         }

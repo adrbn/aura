@@ -1010,6 +1010,7 @@ struct OfflineArtistDetailView: View {
     let artist: OfflineArtist
     @Environment(AudioPlayer.self) private var player
     @Environment(\.appAccentColor) private var accentColor
+    @AppStorage(ArtistSection.key) private var sectionOrder = ""
     @State private var heroScroll = ArtistHeroScroll()
     @State private var pageTint: UIColor?
     /// Their own photo when it is on this iPhone, else a song's cover.
@@ -1065,45 +1066,55 @@ struct OfflineArtistDetailView: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
-            // "Top Songs ›", the whole list a tap away, as online.
-            HStack(spacing: 4) {
-                Text("Top Songs").font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                if topSongs.count > 5 {
-                    Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
-                }
-            }
-            .background {
-                if topSongs.count > 5 {
-                    auraNavigationLink {
-                        ArtistAllSongsView(artistName: artist.name, songs: topSongs)
-                    } label: { EmptyView() }
-                    .opacity(0)
-                }
-            }
-            .scrollEnter()
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 22, leading: 16, bottom: 8, trailing: 16))
-            ForEach(Array(topSongs.prefix(5).enumerated()), id: \.element.id) { index, song in
-                SongRowView(song: song, showArtist: false, scrollsTitle: true) {
-                    player.playSong(song, fromQueue: topSongs, startIndex: index,
-                                    source: .artist(id: artist.id, name: artist.name))
-                }
-                .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
-                                          leading: 16,
-                                          bottom: AppSettings.shared.listDensity.verticalPadding,
-                                          trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            }
-            // Full albums first, then the singles and EPs, each on its shelf, as online.
-            let albums = albums
-            shelf("Albums", albums.filter { !shortPlays.contains($0.id) })
-            shelf("Singles & EPs", albums.filter { shortPlays.contains($0.id) })
+            ForEach(ArtistSection.shown(sectionOrder)) { section($0) }
             ListEndSpacer().clearRow()
         }
         .artistHeroPage($heroScroll, title: artist.name, page: pageColor, tinted: pageTint != nil)
         .environment(\.appAccentColor, CoverHeroKit.highlight(on: pageTint) ?? accentColor)
+    }
+
+    /// The online page's sections that can be made from what's on this iPhone, in its order.
+    @ViewBuilder private func section(_ section: ArtistSection) -> some View {
+        switch section {
+        case .topSongs: topSongsList
+        case .albums: shelf("Albums", albums.filter { !shortPlays.contains($0.id) })
+        case .singles: shelf("Singles & EPs", albums.filter { shortPlays.contains($0.id) })
+        case .concerts, .latestRelease, .about, .similar: EmptyView()
+        }
+    }
+
+    @ViewBuilder private var topSongsList: some View {
+        // "Top Songs ›", the whole list a tap away, as online.
+        HStack(spacing: 4) {
+            Text("Top Songs").font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            if topSongs.count > 5 {
+                Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
+            }
+        }
+        .background {
+            if topSongs.count > 5 {
+                auraNavigationLink {
+                    ArtistAllSongsView(artistName: artist.name, songs: topSongs)
+                } label: { EmptyView() }
+                .opacity(0)
+            }
+        }
+        .scrollEnter()
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 22, leading: 16, bottom: 8, trailing: 16))
+        ForEach(Array(topSongs.prefix(5).enumerated()), id: \.element.id) { index, song in
+            SongRowView(song: song, showArtist: false, scrollsTitle: true) {
+                player.playSong(song, fromQueue: topSongs, startIndex: index,
+                                source: .artist(id: artist.id, name: artist.name))
+            }
+            .listRowInsets(EdgeInsets(top: AppSettings.shared.listDensity.verticalPadding,
+                                      leading: 16,
+                                      bottom: AppSettings.shared.listDensity.verticalPadding,
+                                      trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
     }
 
     @ViewBuilder private func shelf(_ title: LocalizedStringKey, _ albums: [OfflineAlbum]) -> some View {

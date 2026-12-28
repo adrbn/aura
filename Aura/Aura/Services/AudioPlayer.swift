@@ -152,6 +152,8 @@ final class AudioPlayer {
     private var aheadLyrics: AheadLyrics?
     private var aheadLyricsTask: Task<Void, Never>?
     private var aheadGeneration = 0
+    /// Lyrics looked for on behalf of the watch, by fetch: they never show here.
+    private var watchLyrics: [Int: [LyricsLine]] = [:]
     var isShowingQueue = false
     var radioPlaylistSongs: [Song] = []
     var radioPlaylistName: String = ""
@@ -2589,7 +2591,7 @@ final class AudioPlayer {
     /// see `askForRatingAtGoodMoment`.
     @MainActor func requestReviewIfDue() {
         #if os(iOS)
-        guard ServerManager.shared.currentServer?.url.contains("demo.navidrome.org") == false,
+        guard ServerManager.shared.currentServer?.url.contains("demo.navidrome.org") != true,
               UIApplication.shared.connectedScenes.contains(where: { $0.activationState == .foregroundActive })
         else { return }
         // A song heard through with the app open is a good moment too: most listeners
@@ -3331,7 +3333,7 @@ final class AudioPlayer {
         guard defaults.integer(forKey: "reviewPromptPlays") >= 10,
               Date().timeIntervalSince1970 - last > 60 * 86_400,
               !SupportPrompt.shared.askedThisLaunch,
-              ServerManager.shared.currentServer?.url.contains("demo.navidrome.org") == false,
+              ServerManager.shared.currentServer?.url.contains("demo.navidrome.org") != true,
               let scene = UIApplication.shared.connectedScenes
                 .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
         else { return }
@@ -4039,6 +4041,8 @@ final class AudioPlayer {
             } else if generation == self.aheadLyrics?.generation {
                 self.aheadLyrics?.lines = lines
                 self.aheadLyrics?.source = source
+            } else if self.watchLyrics[generation] != nil {
+                self.watchLyrics[generation] = lines
             }
         }
     }
@@ -4060,6 +4064,22 @@ final class AudioPlayer {
                 AppLogger.shared.log("🎤 Lyrics ahead: \(song.title) — \(found ? "found" : "none")")
             }
         }
+    }
+
+    /// The words of any song, playing or not, for the watch to keep beside it.
+    @MainActor
+    func findLyricsForWatch(_ song: Song) async -> [LyricsLine] {
+        if song.id == currentSong?.id, !lyrics.isEmpty { return lyrics }
+        aheadGeneration -= 1
+        let generation = aheadGeneration
+        watchLyrics[generation] = []
+        defer { watchLyrics[generation] = nil }
+        return await resolveLyrics(for: song, generation: generation) ? watchLyrics[generation] ?? [] : []
+    }
+
+    private func lines(of generation: Int) -> [LyricsLine] {
+        if generation == lyricsGeneration { return lyrics }
+        return watchLyrics[generation] ?? aheadLyrics?.lines ?? []
     }
 
     /// Applies a lyrics update on the main actor — unless another fetch has started since
@@ -4091,8 +4111,7 @@ final class AudioPlayer {
         await preferWrittenOutRepeats(for: song, generation: generation)
         await checkVersionIfNeeded(of: song, generation: generation)
         await MainActor.run {
-            let lines = generation == self.lyricsGeneration ? self.lyrics : self.aheadLyrics?.lines
-            DownloadManager.shared.keepLyrics(lines ?? [], for: song.id)
+            DownloadManager.shared.keepLyrics(self.lines(of: generation), for: song.id)
         }
         return true
     }
@@ -4100,9 +4119,7 @@ final class AudioPlayer {
     /// A sheet that sums a repeat up as "x4" can only guess where the later passes fall:
     /// LRCLIB's, when it writes every pass out with its own time, is shown instead.
     private func preferWrittenOutRepeats(for song: Song, generation: Int) async {
-        let lines = await MainActor.run {
-            generation == self.lyricsGeneration ? self.lyrics : (self.aheadLyrics?.lines ?? [])
-        }
+        let lines = await MainActor.run { self.lines(of: generation) }
         guard !isEffectivelyOffline, lines.contains(where: { LyricWordTiming.repeated($0.text) != nil }),
               let artist = song.artist, !artist.isEmpty,
               let result = await lrclibExactMatch(artist: artist, title: song.title, album: song.album ?? "",

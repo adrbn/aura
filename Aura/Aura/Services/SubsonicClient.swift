@@ -228,6 +228,33 @@ actor SubsonicClient {
         return try decodeSubsonic(data: data, key: "playlist", as: Playlist.self)
     }
 
+    /// A page made by the server itself where anyone can listen to this song, album or
+    /// playlist, without an account. Throws when the server has sharing switched off.
+    func createShare(server: ServerConfig, id: String) async throws -> URL {
+        guard let url = buildURL(server: server, endpoint: "createShare", params: ["id": id]) else {
+            throw SubsonicClientError.invalidURL
+        }
+        let data = try await fetchData(from: url)
+        guard let link = try decodeSubsonic(data: data, key: "shares", as: Shares.self).share.first?.url,
+              let shared = URL(string: Self.publicLink(link, server: server)) else {
+            throw SubsonicClientError.decodingError
+        }
+        return shared
+    }
+
+    struct Shares: Decodable {
+        struct Share: Decodable { let url: String }
+        let share: [Share]
+    }
+
+    /// Asked at home, the server writes the link with the home address, which nobody outside
+    /// can open: it goes out with the server's public one.
+    static func publicLink(_ link: String, server: ServerConfig) -> String {
+        func trimmed(_ address: String) -> String { String(address.reversed().drop { $0 == "/" }.reversed()) }
+        guard let home = server.localURL.map(trimmed), !home.isEmpty, link.hasPrefix(home + "/") else { return link }
+        return trimmed(server.url) + link.dropFirst(home.count)
+    }
+
     func search3(server: ServerConfig, query: String, artistCount: Int = 5, albumCount: Int = 10, songCount: Int = 20, songOffset: Int = 0, musicFolderIds: [Int]? = nil) async throws -> SearchResult3 {
         var params: [String: String] = [
             "query": query,

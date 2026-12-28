@@ -120,6 +120,7 @@ struct MacAlbumMenuItems: View {
                 AudioPlayer.shared.startAlbumRadio(songs: songs)
             }
         }
+        Button("Copy Link", systemImage: "link") { ServerLink.share(album.id) }
         Divider()
         MacStarItem(id: album.id, type: .album, fallback: album.isStarred)
         let kept = downloads.downloadedSongs.filter { $0.song.albumId == album.id }
@@ -172,6 +173,7 @@ struct MacPlaylistMenuItems: View {
                              set: { downloads.setKeepDownloaded(playlist.id, $0) })) {
             Label("Keep Downloaded", systemImage: "arrow.down.circle.dotted")
         }
+        Button("Copy Link", systemImage: "link") { ServerLink.share(playlist.id) }
     }
 }
 
