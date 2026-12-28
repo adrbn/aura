@@ -20,7 +20,7 @@
 
 <sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">В App Store</a> под названием <b>Aura: Navidrome Music Player</b> · Бесплатно и с открытым исходным кодом · Нужен свой сервер</sub>
 <br>
-<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 26 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
+<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
 [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [한국어](README.ko.md) · Русский
 
@@ -43,7 +43,7 @@
 <img src="docs/assets/readme/trio.svg" width="100%" align="top" alt="Discovery, Daft Punk. Palaces, Flume. sunset, goldian.">
 <a name="на-каждом-устройстве"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/watch-phone.svg"><img src="docs/assets/readme/ru/watch.svg" width="100%" align="top" alt="На каждом устройстве. Apple Watch. «Исполняется», тексты, «Далее» и медиатека на запястье, громкость на Digital Crown. CarPlay, версия из App Store. Главная с миксами и Radar, альбомы сеткой обложек, ваши плейлисты, все артисты от A до Z, интернет-радиостанции вашего сервера, вкладка «Загружено» и ваши офлайн-плейлисты, которые играют без подключения, и кнопка «Радио», продолжающая песню похожей музыкой."></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/watch-phone.svg"><img src="docs/assets/readme/watch.svg" width="100%" align="top" alt="Apple Watch"></picture>
-<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/mac-phone.svg"><img src="docs/assets/readme/ru/mac.svg" width="100%" align="top" alt="Mac. macOS 26. Из того же кода, что и приложение для iPhone. Вся медиатека в одном окне с боковой панелью; «Далее» как боковая панель, порядок в которой меняется перетаскиванием, с правым кликом для «Воспроизвести далее», «Включить радио», оценки и загрузки; тексты на весь экран; радар, Wrapped, загрузки, эквалайзер и плеер в строке меню."></picture>
+<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/mac-phone.svg"><img src="docs/assets/readme/ru/mac.svg" width="100%" align="top" alt="Mac. macOS 15. Из того же кода, что и приложение для iPhone. Вся медиатека в одном окне с боковой панелью; «Далее» как боковая панель, порядок в которой меняется перетаскиванием, с правым кликом для «Воспроизвести далее», «Включить радио», оценки и загрузки; тексты на весь экран; радар, Wrapped, загрузки, эквалайзер и плеер в строке меню."></picture>
 <img src="docs/assets/readme/mac.svg" width="100%" align="top" alt="Mac">
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/tv-phone.svg"><img src="docs/assets/readme/ru/tv.svg" width="100%" align="top" alt="Apple TV. tvOS 26, в App Store. «Главная» с миксами, «Медиатека» с сортировкой и фильтрами, поиск, страницы альбомов и артистов и «Исполняется» на весь экран поверх размытой обложки, с текстом, который идёт вместе с песней. Через пять секунд без пульта элементы управления исчезают, и на экране остаются только обложка, песня и текст, который можно увеличить с телевизора, iPhone или Mac."></picture>
 <img src="docs/assets/readme/tv.svg" width="100%" align="top" alt="Apple TV">
@@ -52,7 +52,7 @@
 <a name="где-взять-aura"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-phone.svg"><img src="docs/assets/readme/ru/get.svg" width="100%" align="top" alt="Где взять Aura. Всё бесплатно, без учетной записи и без встроенных покупок."></picture>
 <a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-app-store-phone.svg"><img src="docs/assets/readme/ru/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. Работает на. iPhone, iPad, Apple Watch, CarPlay, Apple TV. Требуется. iOS 18, iPadOS 18, watchOS 11, tvOS 26. CarPlay. Да. Get It (Soulseek через ваш собственный slskd). Нет. Проверка тайминга текстов через NetEase."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-ipa-phone.svg"><img src="docs/assets/readme/ru/get-ipa.svg" width="100%" align="top" alt="Последний IPA. IPA (сайдлоад). Работает на. iPhone, iPad, Apple Watch. Требуется. iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада. CarPlay. Нет: переподпись лишает приложение разрешения CarPlay от Apple. Get It (Soulseek через ваш собственный slskd). По желанию, Настройки → Developer Options. Проверка тайминга текстов через NetEase. Да."></picture></a>
-<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-mac-phone.svg"><img src="docs/assets/readme/ru/get-mac.svg" width="100%" align="top" alt="DMG для Mac. Mac (предварительная версия). Работает на. Mac. Требуется. macOS 26, Apple silicon или Intel. Get It (Soulseek через ваш собственный slskd). По желанию, Настройки → Developer. Проверка тайминга текстов через NetEase. Да."></picture></a>
+<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-mac-phone.svg"><img src="docs/assets/readme/ru/get-mac.svg" width="100%" align="top" alt="DMG для Mac. Mac (предварительная версия). Работает на. Mac. Требуется. macOS 15, Apple silicon или Intel. Get It (Soulseek через ваш собственный slskd). По желанию, Настройки → Developer. Проверка тайминга текстов через NetEase. Да."></picture></a>
 </p>
 
 На iOS 15–17? [rcky844](https://github.com/rcky844) поддерживает неофициальную сборку для старых устройств: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
@@ -205,7 +205,7 @@ Aura воспроизводит музыку с вашего собственн�
 
 - **Apple Watch**<br>«Исполняется», тексты, «Далее» и медиатека на запястье, громкость на Digital Crown.
 - **CarPlay (версия из App Store)**<br>Главная с миксами и Radar, альбомы сеткой обложек, ваши плейлисты, все артисты от A до Z, интернет-радиостанции вашего сервера, вкладка «Загружено» и ваши офлайн-плейлисты, которые играют без подключения, и кнопка «Радио», продолжающая песню похожей музыкой.
-- **Mac (macOS 26)**<br>Из того же кода, что и приложение для iPhone. Вся медиатека в одном окне с боковой панелью; «Далее» как боковая панель, порядок в которой меняется перетаскиванием, с правым кликом для «Воспроизвести далее», «Включить радио», оценки и загрузки; тексты на весь экран; радар, Wrapped, загрузки, эквалайзер и плеер в строке меню.
+- **Mac (macOS 15)**<br>Из того же кода, что и приложение для iPhone. Вся медиатека в одном окне с боковой панелью; «Далее» как боковая панель, порядок в которой меняется перетаскиванием, с правым кликом для «Воспроизвести далее», «Включить радио», оценки и загрузки; тексты на весь экран; радар, Wrapped, загрузки, эквалайзер и плеер в строке меню.
 - **Apple TV (tvOS 26, в App Store)**<br>«Главная» с миксами, «Медиатека» с сортировкой и фильтрами, поиск, страницы альбомов и артистов и «Исполняется» на весь экран поверх размытой обложки, с текстом, который идёт вместе с песней. Через пять секунд без пульта элементы управления исчезают, и на экране остаются только обложка, песня и текст, который можно увеличить с телевизора, iPhone или Mac.
 - **iPhone Duo**<br>В раскрытом виде «Исполняется» держит плеер слева, а текст или очередь рядом.
 
@@ -214,7 +214,7 @@ Aura воспроизводит музыку с вашего собственн�
 |  | App Store | IPA (сайдлоад) | Mac (предварительная версия) |
 | --- | --- | --- | --- |
 | **Работает на** | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| **Требуется** | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада | macOS 26, Apple silicon или Intel |
+| **Требуется** | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада | macOS 15, Apple silicon или Intel |
 | **CarPlay** | Да | Нет: переподпись лишает приложение разрешения CarPlay от Apple | – |
 | **Get It (Soulseek через ваш собственный slskd)** | Нет | По желанию, Настройки → Developer Options | По желанию, Настройки → Developer |
 | **Проверка тайминга текстов через NetEase** | Нет | Да | Да |
