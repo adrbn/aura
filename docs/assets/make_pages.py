@@ -31,18 +31,22 @@ def make_sources():
     from PIL import Image
     root = OUT.parent.parent
     pages = root / CAPTURES
-    jobs = [(pages / f"{n}.png", f"page-{n}.jpg", 440, (0, 0, 1206, 2622), 80) for n in COLOR]
-    jobs += [(pages / f"{n}.png", f"band-{n}.webp", 700, (0, 0, 1206, 1760), 78)
+    jobs = [(pages / f"{n}.png", f"page-{n}.jpg", 440, (0, 0, 1206, 2622), 88) for n in COLOR]
+    jobs += [(pages / f"{n}.png", f"band-{n}.jpg", 700, (0, 0, 1206, 1760), 88)
              for n, *_ in SECTIONS if n != "lyrics"]
-    jobs += [(root / "Aura Screenshots 2.0/en/4-lyrics.png", "band-lyrics.webp", 700, (0, 0, 1206, 1760), 78),
-             (pages / "g-wheresun.png", "wide-wing.webp", 1206, (0, 0, 1206, 1206), 80)]
+    jobs += [(root / "Aura Screenshots 2.0/en/4-lyrics.png", "band-lyrics.jpg", 700, (0, 0, 1206, 1760), 88),
+             (pages / "g-wheresun.png", "wide-wing.jpg", 1206, (0, 0, 1206, 1206), 88)]
     jobs += [(OUT / f"{a}.webp", f"wide-{a}.webp", 1240, None, 80) for a in MAC + TV]
     jobs += [(OUT / "shots-watch.webp", f"watch-{k}.webp", 416, (k * 456, 0, k * 456 + 416, 496), 84) for k in range(4)]
     for path, name, w, crop, q in jobs:
         im = Image.open(path).convert("RGB")
         im = im.crop(crop) if crop else im
         im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
-        im.save(SRC / name, "WEBP" if name.endswith("webp") else "JPEG", quality=q, method=6, optimize=True, progressive=True)
+        # 4:4:4 JPEG for the photos: WebP turns the dark fade under a cover into steps.
+        if name.endswith("webp"):
+            im.save(SRC / name, "WEBP", quality=q, method=6)
+        else:
+            im.save(SRC / name, "JPEG", quality=q, subsampling=0, optimize=True, progressive=True)
         print(f"readme-src/{name:24} {(SRC / name).stat().st_size / 1024:5.1f} KB")
 
 
@@ -208,7 +212,7 @@ def section(lang, wide, i):
     name, ground, band, keys = SECTIONS[i]
     title, sentence = BANDS[lang][band] if band is not None else (TEXT[lang]["groups"][3], AROUND[lang])
     items = rows(lang, keys)
-    capture = data_uri(SRC / f"band-{name}.webp")
+    capture = data_uri(SRC / f"band-{name}.jpg")
     if wide:
         W, H, w, bezel = 1000, 600, 360, 9 * 360 / 230
         right = i % 2 == 0
@@ -266,7 +270,7 @@ WATCH_G, MAC_G, TV_G, DUO_G = "#5A2C12", "#3F2A4B", "#1F4E66", "#552230"
 def wing():
     fade = (f'<linearGradient id="t" x2="0" y2="1"><stop stop-color="{SKY}"/><stop offset="1" stop-color="{SKY}" stop-opacity="0"/></linearGradient>'
             f'<linearGradient id="f" x2="0" y2="1"><stop stop-color="{DUSK}" stop-opacity="0"/><stop offset="1" stop-color="{DUSK}"/></linearGradient>')
-    body = (f'{fade}<image href="{data_uri(SRC / "wide-wing.webp")}" width="1000" height="1000"/>'
+    body = (f'{fade}<image href="{data_uri(SRC / "wide-wing.jpg")}" width="1000" height="1000"/>'
             f'<rect x="-9" y="-9" width="1018" height="79" fill="url(#t)"/><rect x="-9" y="860" width="1018" height="150" fill="url(#f)"/>')
     return block(1000, 1000, DUSK, "A playlist with its own photo, edge to edge in Aura", body)
 

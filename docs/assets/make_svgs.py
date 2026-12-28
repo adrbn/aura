@@ -115,20 +115,16 @@ RIM = [(0, "#C9CACF"), (.18, "#75767C"), (.5, "#4C4D52"), (.82, "#7C7D83"), (1, 
 
 
 def shell(uid, x, y, w, h, r, bezel, light, inner):
-    """A device around a screen of (w, h): a lit metal band, black glass, a faint reflection on top."""
+    """A device around a screen of (w, h): a lit metal band, black glass."""
     W, H, R, t = w + 2 * bezel, h + 2 * bezel, r + bezel, 2.6
     stops = "".join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in RIM)
     return (f'<linearGradient id="{uid}rim" x1="0" y1="0" x2=".35" y2="1">{stops}</linearGradient>'
-            f'<linearGradient id="{uid}gl" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff" '
-            f'stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
             f'<rect x="{x}" y="{y}" width="{W}" height="{H}" rx="{R}" fill="url(#{uid}rim)"/>'
             f'<rect x="{x + .6}" y="{y + .6}" width="{W - 1.2}" height="{H - 1.2}" rx="{R - .6}" fill="none" '
             f'stroke="#fff" stroke-opacity=".35" stroke-width=".8"/>'
             f'<rect x="{x + t}" y="{y + t}" width="{W - 2 * t}" height="{H - 2 * t}" rx="{R - t}" fill="#050506"/>'
             f'<clipPath id="{uid}sc"><rect width="{w}" height="{h}" rx="{r}"/></clipPath>'
-            f'<g transform="translate({x + bezel} {y + bezel})"><g clip-path="url(#{uid}sc)">{inner}</g></g>'
-            f'<rect x="{x + t}" y="{y + t}" width="{W - 2 * t}" height="{(H - 2 * t) * .45:.1f}" rx="{R - t}" '
-            f'fill="url(#{uid}gl)"/>')
+            f'<g transform="translate({x + bezel} {y + bezel})"><g clip-path="url(#{uid}sc)">{inner}</g></g>')
 
 
 def watch(uid, x, y, w, h, light, inner, band=34):
