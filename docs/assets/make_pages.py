@@ -5,6 +5,9 @@ wide version and in one for phones. The words come from readme_text.json and pag
 
     python3 docs/assets/make_pages.py            every SVG of readme/, from readme-src/ (standard library only)
     python3 docs/assets/make_pages.py --sources  the small captures of readme-src/ first (Pillow, and the captures)
+
+phone-home.jpg, phone-now-playing.jpg and phone-radio.jpg are not used here: open-source-ios-apps shows them from
+this address, so keep the three files.
 """
 import json
 import re
