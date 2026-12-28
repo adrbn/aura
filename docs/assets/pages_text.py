@@ -179,4 +179,31 @@ NEW = {
     ],
 }
 
-assert all(len(v) == 6 for v in BANDS.values()) and all(len(v) == 7 for v in NEW.values()) and BANDS.keys() == NEW.keys()
+NO_SERVER = {
+    "en": ("No server?|No problem.", "Import songs or whole folders from Files and listen. Add a Navidrome or Subsonic server whenever you like."),
+    "fr": ("Pas de serveur ?|Pas de problème.", "Importez des morceaux ou des dossiers entiers depuis Fichiers, et écoutez. Ajoutez un serveur Navidrome ou Subsonic quand vous voulez."),
+    "es": ("¿Sin servidor?|Sin problema.", "Importa canciones o carpetas enteras desde Archivos y escucha. Añade un servidor Navidrome o Subsonic cuando quieras."),
+    "de": ("Kein Server?|Kein Problem.", "Importiere Songs oder ganze Ordner aus Dateien und hör zu. Einen Navidrome- oder Subsonic-Server fügst du hinzu, wann du willst."),
+    "it": ("Nessun server?|Nessun problema.", "Importa brani o intere cartelle da File e ascolta. Aggiungi un server Navidrome o Subsonic quando vuoi."),
+    "pt-BR": ("Sem servidor?|Sem problema.", "Importe músicas ou pastas inteiras do app Arquivos e ouça. Adicione um servidor Navidrome ou Subsonic quando quiser."),
+    "ja": ("サーバーがない？|大丈夫。", "「ファイル」から曲やフォルダを丸ごと読み込んで、すぐに聴けます。NavidromeやSubsonicのサーバーは、好きなときに追加できます。"),
+    "zh-Hans": ("没有服务器？|没问题。", "从“文件”导入歌曲或整个文件夹，马上就能听。想用的时候，再添加 Navidrome 或 Subsonic 服务器。"),
+    "ko": ("서버가 없나요?|괜찮아요.", "파일 앱에서 노래나 폴더를 통째로 가져와 바로 들으세요. Navidrome이나 Subsonic 서버는 원할 때 추가하면 돼요."),
+    "ru": ("Нет сервера?|Не проблема.", "Импортируйте песни или целые папки из «Файлов» и слушайте. Сервер Navidrome или Subsonic можно добавить в любой момент."),
+}
+
+AROUND = {
+    "en": "Siri, the Lock Screen, landscape, and your other devices.",
+    "fr": "Siri, l’écran verrouillé, le mode paysage, et vos autres appareils.",
+    "es": "Siri, la pantalla bloqueada, el modo horizontal y tus otros dispositivos.",
+    "de": "Siri, der Sperrbildschirm, das Querformat und deine anderen Geräte.",
+    "it": "Siri, la schermata di blocco, l’orientamento orizzontale e gli altri tuoi dispositivi.",
+    "pt-BR": "Siri, a Tela Bloqueada, o modo paisagem e seus outros aparelhos.",
+    "ja": "Siri、ロック画面、横向き、そしてほかのデバイスとも。",
+    "zh-Hans": "Siri、锁定屏幕、横屏，以及你的其他设备。",
+    "ko": "Siri, 잠금 화면, 가로 모드, 그리고 다른 기기까지.",
+    "ru": "Siri, экран блокировки, альбомная ориентация и другие ваши устройства.",
+}
+
+assert all(len(v) == 6 for v in BANDS.values()) and all(len(v) == 7 for v in NEW.values())
+assert BANDS.keys() == NEW.keys() == NO_SERVER.keys() == AROUND.keys()
