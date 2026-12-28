@@ -259,7 +259,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "Read all of this as text"
  },
  "fr": {
   "heads": {
@@ -521,7 +522,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "Tout lire en version texte"
  },
  "es": {
   "heads": {
@@ -780,7 +782,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "Leer todo en versión texto"
  },
  "de": {
   "heads": {
@@ -1039,7 +1042,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "Alles als Text lesen"
  },
  "it": {
   "heads": {
@@ -1298,7 +1302,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "Leggi tutto in versione testo"
  },
  "pt-BR": {
   "heads": {
@@ -1557,7 +1562,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "Ler tudo em versão de texto"
  },
  "ja": {
   "heads": {
@@ -1816,7 +1822,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "すべてテキストで読む"
  },
  "zh-Hans": {
   "heads": {
@@ -2075,7 +2082,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "以文字形式阅读全部内容"
  },
  "ko": {
   "heads": {
@@ -2334,7 +2342,8 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "전체 내용을 텍스트로 읽기"
  },
  "ru": {
   "heads": {
@@ -2593,6 +2602,7 @@
    "maximevaillancourt",
    "giacolees",
    "Anotuas"
-  ]
+  ],
+  "read": "Прочитать всё в виде текста"
  }
 }

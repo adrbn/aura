@@ -143,6 +143,97 @@ in `docs/assets/readme-src/` liegen.
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/de/thanks-phone.svg"><img src="docs/assets/readme/de/thanks.svg" width="100%" align="top" alt="Danke: willvebert, dominak3, nClarke0101, DMcWetty, Dedeham, iSchack, xkd88, eibhei, vieirabiel, LuckyRUS38, robskaar, ofopass, riemannsum41, myedibleenso, julihuber0, kingchamakh91-ctrl, radenman87, starman-jp, fddsmash, bluesimusi, geraud03, ksharizard, sx273, typowastaken, knitz10, loverlf, xndr78, Wai Han, rcky844, AYDJI, joetul, santiagocento, robertoroig, maximevaillancourt, giacolees, Anotuas"></picture>
 </p>
 
+<div align="center">
+<details>
+<summary><img src="docs/assets/readme/de/read.svg" alt="Alles als Text lesen" height="44" align="middle"></summary>
+<div align="left">
+<br>
+
+Aura spielt die Musik auf deinem eigenen Server. Verbinde es mit Navidrome oder einem anderen Server, der die Subsonic-API spricht, und deine Bibliothek ist auf deinem iPhone, deinem iPad, deiner Apple Watch, in CarPlay, auf deinem Mac und auf deinem Apple TV: in Originalqualität gestreamt, mit zeitgenauen Songtexten, Mixen aus dem, was du wirklich spielst, einem Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunterlädst, bleibt auch ohne Empfang da.
+
+> Aura ist ein Client, kein Musikdienst. Verbinde es mit einem Navidrome- oder Subsonic-kompatiblen Server, der dir gehört oder auf den du Zugriff hast. Es spielt deine Bibliothek; es hostet, liefert oder sucht keine Musik für dich.
+
+### Hören
+
+- **Verlustfrei, mit einem echten Equalizer**<br>FLAC und ALAC bleiben verlustfrei, oder 128, 192 oder 320 kbit/s bei langsamer Verbindung. Zehn Bänder von 32 Hz bis 16 kHz, AutoEq-Profile für deine Kopfhörer, eine Kurve zum Ziehen, 15 Voreinstellungen, ReplayGain.
+- **Eine Warteliste, in der du siehst, was kommt**<br>Anstelle des Covers: als Nächstes abspielen, ans Ende anhängen, zum Umsortieren ziehen. Wenn ein Album oder eine Playlist endet, macht die automatische Wiedergabe mit ähnlichen Titeln weiter.
+- **Lückenlose Wiedergabe**<br>Oder Überblenden von 1 bis 12 Sekunden, Zufall, einen oder alle wiederholen, und ein Einschlaftimer, der nach einer festen Zeit oder am Ende des Titels stoppt.
+- **Jedes Format auf deinem Server**<br>WMA, APE, WavPack, DSD und andere wandelt dein Server in MP3 um. Eine eigene Qualität für Mobilfunk und ein Stream-Cache bis zur Größe, die du festlegst.
+- **Für dich gemacht, wie du willst**<br>Jeder Mix ein oder aus, die Genres der Genre-Mixe, und 25, 50 oder 100 Titel pro Mix.
+- **Tempo und Tonhöhe**<br>Von 0,75× bis 2×, die Tonhöhe Halbton für Halbton, wie am Plattenspieler. SharePlay über FaceTime, alle streamen vom selben Server.
+
+### Songtexte
+
+- **Zeitgenaue Songtexte**<br>Wort für Wort, wenn dein Server Zeitangaben pro Wort hat, sonst Zeile für Zeile. Zuerst von deinem Server, dann von LRCLIB. Tippe auf eine Zeile, um dorthin zu springen.
+- **Rechtzeitig bereit**<br>Der Songtext des nächsten Titels wird geladen, bevor er beginnt. Bei einem Duett, einem Remix oder einer anderen Version prüft Aura, ob er zur laufenden Version passt.
+- **Selbst korrigierbar**<br>Verschiebe das Timing, wenn deine Bluetooth-Kopfhörer verzögern, setze die Zeiten eines Songtexts selbst mit einem Tippen pro Zeile, oder lass Aura sie nach Gehör setzen: Es hört den Titel auf dem iPhone und platziert jede Zeile und jedes Wort, auch bei Texten ohne Zeitangaben. Läuft der Text auseinander, verschiebe eine Zeile, ihre Strophe oder alles danach.
+- **Übersetzung**<br>Optional, unter jeder Zeile, mit Googles Gemini und deinem eigenen kostenlosen API-Schlüssel. Gesendet wird nur der Titel, bei dem du auf Übersetzen tippst: seine Zeilen, sein Titel und sein Interpret.
+
+### Deine Bibliothek
+
+- **Für dich gemacht**<br>Mixe nach Tageszeit, Stimmung und Genre, jeder mit eigenem Cover, und Nonstop, ein endloser Mix aus Titeln, die dir gefallen, aus deiner Nähe und noch nicht gehörten. Instant-Mix startet ein Radio von jedem Titel oder Interpreten aus. Wrapped erzählt dein Jahr in achtzehn Slides, aus ListenBrainz, Last.fm oder diesem iPhone, mit einer Karte zum Teilen und einem Link zum Vergleichen mit einem Freund.
+- **Radar**<br>Die Veröffentlichungen dieses Monats von den Interpreten, die du am meisten hörst. Was dein Server hat, läuft ganz; der Rest als 30-Sekunden-Vorschau.
+- **Alles offline**<br>Lade einen Titel, ein Album, eine Playlist oder die ganze Bibliothek herunter, jeweils in eigener Qualität. Ohne Empfang funktionieren Bibliothek, Suche und Wiedergabe weiter.
+- **Eine Suche**<br>Titel, Alben, Interpreten und Playlists, auch mit Tippfehlern, auf dem iPhone über deine ganze Bibliothek, mit artist:, album:, genre: und year: nur einen Tipp entfernt. Füge den Link zu einem Titel aus einem anderen Dienst ein, um ihn hier zu finden, und filtere die Titellisten nach der Sprache der Musik. Auch eine Zeile aus dem Songtext findet ihren Titel.
+- **Playlists nach deinem Geschmack**<br>Als Raster oder Liste, Filter, Cover aus deinen Fotos, Ordner mit Namen wie Ordner/Name, ein Bereich Vorschläge sowie Titel hinzufügen, Rückgängig und Duplikate entfernen, das die erste Kopie jedes Titels behält. Speichere jedes Radio als Playlist; Änderungen gehen an deinen Server.
+- **Bewertungen, Scrobbling und Playlist-Änderungen**<br>Sie gehen an deinen Server und warten auf dem iPhone, solange du offline bist, Favoriten ebenso. Halte eine Playlist heruntergeladen: Ihre neuen Titel laden sich von selbst herunter.
+- **Ordner und intelligente Playlists**<br>Stöbere in deiner Musik und spiele sie so ab, wie sie auf dem Server liegt, und schreibe Playlists als Regeln (Genre, Interpret, Jahre, Bewertung, Wiedergaben, Favoriten, zuletzt hinzugefügt), die Aura füllt. Hörstatistik für jeden Monat oder jedes Jahr.
+- **Mehrere Server**<br>Jeder mit optionaler Adresse fürs Heimnetz und eigenen Headern, und mehrere Musikordner gleichzeitig. Anmeldung mit Passwort oder OpenSubsonic-API-Schlüssel. Server mit eigenem Zertifikat funktionieren auch.
+- **Seiten in der Farbe ihres Covers**<br>Interpretenlogos über Interpretenfotos, animierte Cover, Alben mit mehreren CDs, Sortier-Tags und Sortierungen, die bleiben. Alben, Künstler, Playlists und Mixe öffnen sich auf ihrem Cover, von Rand zu Rand.
+- **Deine eigenen Dateien**<br>Importiere Songs oder ganze Ordner aus Dateien, auch ohne Server.
+
+### Rund ums iPhone
+
+- **iPad**<br>Für den großen Bildschirm angelegt, im Querformat mit Songtext oder Warteliste neben dem Cover, und auch mit dem Widget.
+- **Sperrbildschirm, Kontrollzentrum, Dynamic Island, AirPlay und Google Cast**<br>Mit 15-Sekunden-Sprüngen auf dem Sperrbildschirm, wenn du sie lieber magst, und Widgets für den Home-Bildschirm: eines zeigt, was gerade läuft, eines spielt eine Playlist.
+- **Siri und Kurzbefehle**<br>Einen Interpreten, ein Album, einen Titel, eine Playlist oder ein Genre per Name abspielen, einreihen, liken, überspringen. aura://-Links für Kurzbefehle.
+- **iPhone, Mac und Apple TV spielen aufeinander ab**<br>Im selben WLAN: schicke die Musik von einem zum anderen, steuere sie von jedem aus (Steuerung, Warteliste, Lautstärke) und sieh in einem zweiten Mini-Player, was das andere spielt. Deine AirPods bleiben beim Gerät, das spielt.
+- **Links zum Teilen**<br>Sie öffnen einen Titel in anderen Diensten.
+- **Querformat**<br>Das Cover, der Song und große Tasten. Wische, um den Song zu wechseln, tippe auf die Uhrzeit, um sie zu vergrößern, oder lies den Songtext.
+- **Nach deinem Geschmack**<br>Hell oder dunkel, jede Akzentfarbe, Tabs und Bereiche von Start in deiner Reihenfolge und Layouts für das iPhone Duo.
+- **29 Sprachen**<br>Englisch, Französisch, Italienisch, Spanisch, Katalanisch, Deutsch, Niederländisch, Portugiesisch (Portugal und Brasilien), Schwedisch, Norwegisch, Dänisch, Finnisch, Polnisch, Tschechisch, Rumänisch, Ukrainisch, Russisch, Griechisch, Türkisch, Thailändisch, Japanisch, Koreanisch, Arabisch, Hebräisch, Indonesisch, Vietnamesisch und Chinesisch (vereinfacht und traditionell).
+
+### Aura 2.0
+
+- **Seiten in der Farbe ihres Covers**<br>Alben, Künstler, Playlists und Mixe öffnen auf ihrem Bild, von Rand zu Rand.
+- **Zum Start kein Server nötig**<br>Importiere Titel oder ganze Ordner aus Dateien.
+- **Querformat**<br>Cover, Titel und große Tasten, für den Schreibtisch oder die Autohalterung.
+- **Songtexte nach Gehör getimt**<br>Verschiebe eine Zeile, ihre Strophe oder alles danach.
+- **Ein neuer Player auf der Apple Watch**<br>Songtext und nächste Titel sind einen Wisch entfernt.
+- **Bewegte Cover auf dem Sperrbildschirm**<br>Mit iOS 26.
+- **29 Sprachen**<br>Arabisch, Hebräisch, Indonesisch und Vietnamesisch sind neu.
+
+### Apple Watch, CarPlay, Mac, Apple TV, iPhone Duo
+
+- **Apple Watch**<br>Wird gerade wiedergegeben, Songtexte, Als Nächstes und die Bibliothek am Handgelenk, die Digital Crown für die Lautstärke.
+- **CarPlay (App-Store-Version)**<br>Start mit den Mixen und dem Radar, Alben als Cover-Raster, deine Playlists, alle Interpreten von A bis Z, die Internetradiosender deines Servers, ein Tab Heruntergeladen und deine Offline-Playlists, die ohne Verbindung laufen, und eine Radio-Taste, die den Titel mit ähnlicher Musik fortsetzt.
+- **Mac (macOS 26)**<br>Aus demselben Code wie die iPhone-App. Die ganze Bibliothek in einem Fenster mit Seitenleiste; Als Nächstes als Seitenbereich, den du per Ziehen umsortierst, mit Rechtsklick für Als Nächstes abspielen, Radio starten, Bewertung und Download; Songtexte im Vollbild; Radar, Wrapped, Downloads, der Equalizer und ein Player in der Menüleiste.
+- **Apple TV (tvOS 26, im App Store)**<br>Start mit den Mixen, die Mediathek mit Sortierungen und Filtern, die Suche, Album- und Interpretenseiten und Wird gerade wiedergegeben im Vollbild über dem unscharfen Cover, mit dem Songtext im Takt des Songs. Fünf Sekunden ohne Fernbedienung, und die Steuerung blendet aus: Es bleiben nur Cover, Song und Songtext, der sich vom Fernseher, vom iPhone oder vom Mac aus größer stellen lässt.
+- **iPhone Duo**<br>Aufgeklappt hält Wird gerade wiedergegeben den Player links, mit Songtext oder Warteliste daneben.
+
+### App Store, IPA, Mac
+
+|  | App Store | IPA (Sideload) | Mac (Vorschau) |
+| --- | --- | --- | --- |
+| **Läuft auf** | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
+| **Benötigt** | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, ein Sideloading-Tool | macOS 26, Apple Silicon oder Intel |
+| **CarPlay** | Ja | Nein: Das Neusignieren entfernt Apples CarPlay-Berechtigung | – |
+| **Get It (Soulseek über dein eigenes slskd)** | Nein | Optional, Einstellungen → Developer Options | Optional, Einstellungen → Developer |
+| **NetEase-Prüfung der Songtext-Zeiten** | Nein | Ja | Ja |
+| **Download** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Neueste IPA](https://github.com/adrbn/aura/releases/latest) | [Mac-DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
+
+Alles kostenlos, ohne Konto und ohne In-App-Käufe.
+
+**Datenschutz.** Aura hat kein Konto und keine Analysen und sendet nichts an den Entwickler. Server-Passwörter liegen im Schlüsselbund. Die App spricht mit deinem Server und mit den öffentlichen Diensten, die in der Datenschutzerklärung aufgeführt sind; dort steht genau, was jeder davon erhält.
+
+**Wie KI eingesetzt wurde.** Aura ist ein Ein-Personen-Projekt, gebaut mit Claude Code, dem Programmierassistenten von Anthropic, der den Großteil des Codes nach meinen Beschreibungen geschrieben hat. Ich habe entschieden, was Aura macht und wie es aussieht, die Änderungen gelesen und die Versionen auf meinem eigenen iPhone mit meiner eigenen Bibliothek getestet. Jede Änderung steht in der Commit-Historie, mit einer Nachricht, die sagt, was sie tut und warum.
+
+**Mitmachen und unterstützen.** Fehler und Funktionswünsche: Issues; sie erreichen einen Menschen. Pull Requests sind willkommen, und das Änderungsprotokoll (auf Englisch) sagt, was sich geändert hat und warum. Aura ist kostenlos und bleibt es. Wenn es sich einen Platz auf deinem Home-Bildschirm verdient:
+
+</div>
+</details>
+</div>
+
 <details>
 <summary><b>Wer was gemacht hat</b></summary>
 

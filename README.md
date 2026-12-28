@@ -140,6 +140,97 @@ only): `python3 docs/assets/make_svgs.py && python3 docs/assets/make_pages.py` r
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/thanks-phone.svg"><img src="docs/assets/readme/en/thanks.svg" width="100%" align="top" alt="Thanks: willvebert, dominak3, nClarke0101, DMcWetty, Dedeham, iSchack, xkd88, eibhei, vieirabiel, LuckyRUS38, robskaar, ofopass, riemannsum41, myedibleenso, julihuber0, kingchamakh91-ctrl, radenman87, starman-jp, fddsmash, bluesimusi, geraud03, ksharizard, sx273, typowastaken, knitz10, loverlf, xndr78, Wai Han, rcky844, AYDJI, joetul, santiagocento, robertoroig, maximevaillancourt, giacolees, Anotuas"></picture>
 </p>
 
+<div align="center">
+<details>
+<summary><img src="docs/assets/readme/en/read.svg" alt="Read all of this as text" height="44" align="middle"></summary>
+<div align="left">
+<br>
+
+Aura plays the music on your own server. Point it at Navidrome, or any server that speaks the Subsonic API, and your library is on your iPhone, your iPad, your Apple Watch, in CarPlay, on your Mac and on your Apple TV: streamed in its original quality, with lyrics in time, mixes built from what you actually play, a Radar of new releases from your artists, and everything you download still there with no signal.
+
+> Aura is a client, not a music service. Point it at a Navidrome or Subsonic-compatible server you own or have access to. It plays your library; it doesn't host, provide or find music for you.
+
+### Listening
+
+- **Lossless, with a real equalizer**<br>FLAC and ALAC stay lossless, or 128, 192 or 320 kbps on a slow line. Ten bands from 32 Hz to 16 kHz, AutoEq profiles for your headphones, one curve you drag, 15 presets, ReplayGain.
+- **A queue you can see ahead in**<br>In place of the artwork: play next, add to the end, drag to reorder. When an album or playlist ends, autoplay carries on with similar songs.
+- **Gapless playback**<br>Or a crossfade of 1 to 12 seconds, shuffle, repeat one or all, and a sleep timer that stops after a set time or at the end of the song.
+- **Any format your server holds**<br>WMA, APE, WavPack, DSD and others are turned into MP3 by your server. A separate quality for cellular, and a stream cache up to the size you set.
+- **Made For You, your way**<br>Each mix on or off, the genres its genre mixes use, and 25, 50 or 100 songs per mix.
+- **Speed and pitch**<br>From 0.75× to 2×, and the pitch a semitone at a time, as on a turntable. SharePlay over FaceTime, everyone streaming from the same server.
+
+### Lyrics
+
+- **Lyrics in time**<br>Word by word when your server has per-word timing, line by line otherwise. From your server first, then LRCLIB. Tap a line to jump to it.
+- **Ready on time**<br>The next song's lyrics are fetched before it starts. For a duet, a remix or another version, Aura checks they match the version playing.
+- **Yours to fix**<br>Shift the timing if your Bluetooth headphones lag, time a song's lyrics yourself with one tap per line, or let Aura time them by ear: it listens to the song on the iPhone and places each line and word, even for lyrics that had no timing. If they drift, shift one line, its verse or everything after it.
+- **Translation**<br>Optional, under each line, by Google's Gemini with a free API key of your own. Only the song you tap translate on is sent: its lines, title and artist.
+
+### Your library
+
+- **Made For You**<br>Mixes by time of day, mood and genre, each with its own cover, and Nonstop, an endless mix of liked, nearby and unheard songs. Instant Mix starts a radio from any song or artist. Wrapped tells your year in eighteen slides, from ListenBrainz, Last.fm or this iPhone, with a card to share and a link to compare with a friend.
+- **Radar**<br>This month's releases from the artists you play most. What your server has plays in full; the rest plays as 30-second previews.
+- **Offline, all of it**<br>Download a song, an album, a playlist or the whole library, each at its own quality. With no signal, the library, search and playback keep working.
+- **One search**<br>Songs, albums, artists and playlists, typos forgiven, run on the iPhone over your whole library, with artist:, album:, genre: and year: one tap away. Paste a song link from another service to find it there, and filter the song lists by the language of the music. A line of lyrics finds its song too.
+- **Playlists your way**<br>A grid or a list, filters, covers from your photos, folders named Folder/Name, a Suggestions section and Add Songs, Undo, and Remove Duplicates, which keeps the first copy of each song. Save any radio as a playlist; changes go to your server.
+- **Ratings, scrobbling and playlist edits**<br>Sent to your server, or kept on the iPhone while you're offline, favourites too. Keep a playlist downloaded: its new songs download on their own.
+- **Folders and smart playlists**<br>Browse and play your music as it is stored on the server, and write playlists as rules (genre, artist, years, rating, plays, favourites, recently added) that Aura fills. Listening Stats for any month or year.
+- **Several servers**<br>Each with an optional home-network address and custom headers, and several music folders at once. Sign in with a password or an OpenSubsonic API key. Servers with their own certificate work too.
+- **Pages in the colour of their artwork**<br>Artist logos over artist photos, animated covers, multi-disc albums, sort tags, and sorts that stay put. Albums, artists, playlists and mixes open on their cover, edge to edge.
+- **Your own files**<br>Import songs or whole folders from Files, even without a server.
+
+### Around the iPhone
+
+- **iPad**<br>Laid out for the bigger screen, with the lyrics or the queue beside the artwork in landscape, and the widget too.
+- **Lock Screen, Control Center, Dynamic Island, AirPlay and Google Cast**<br>With 15-second skips on the Lock Screen if you prefer them, and Now Playing and playlist widgets for the Home Screen.
+- **Siri and Shortcuts**<br>Play an artist, album, song, playlist or genre by name, queue, like, skip. aura:// links for Shortcuts.
+- **iPhone, Mac and Apple TV play on each other**<br>Over the same Wi-Fi: send the music from one to another, control it from any of them (transport, queue, volume), and see what the other plays in a second mini player. Your AirPods stay with the device that plays.
+- **Share links**<br>Open a song on other services.
+- **Landscape**<br>The cover, the song and big controls. Swipe to change song, tap the time to enlarge it, or read the lyrics.
+- **Yours to arrange**<br>Light or dark, any accent colour, tabs and Home sections in your order, and iPhone Duo layouts.
+- **29 languages**<br>English, French, Italian, Spanish, Catalan, German, Dutch, Portuguese (Portugal and Brazil), Swedish, Norwegian, Danish, Finnish, Polish, Czech, Romanian, Ukrainian, Russian, Greek, Turkish, Thai, Japanese, Korean, Arabic, Hebrew, Indonesian, Vietnamese, and Chinese (Simplified and Traditional).
+
+### Aura 2.0
+
+- **Pages in the colour of their artwork**<br>Albums, artists, playlists and mixes open on their cover, edge to edge.
+- **No server needed to start**<br>Import songs or whole folders from Files.
+- **Landscape**<br>The cover, the song and large controls, for a desk or a car mount.
+- **Lyrics timed by ear**<br>Move one line, its verse, or everything after it.
+- **A new Apple Watch player**<br>Lyrics and what plays next are one swipe away.
+- **Covers that move on the Lock Screen**<br>Animated artwork, on iOS 26.
+- **29 languages**<br>Arabic, Hebrew, Indonesian and Vietnamese are new.
+
+### Apple Watch, CarPlay, Mac, Apple TV, iPhone Duo
+
+- **Apple Watch**<br>Now Playing, lyrics, Up Next and the library on your wrist, the Digital Crown on the volume.
+- **CarPlay (App Store build)**<br>Home with the mixes and the Radar, albums as cover grids, your playlists, every artist from A to Z, your server's internet radio stations, a Downloaded tab and your offline playlists that play without a connection, and a Radio button that follows the song with similar music.
+- **Mac (macOS 26)**<br>From the same code as the iPhone app. The whole library in one window with a sidebar; Up Next as a side pane you drag to reorder, with a right-click for Play Next, Start Radio, rating and download; lyrics full screen; Radar, Year Wrapped, downloads, the equaliser and a menu bar player.
+- **Apple TV (tvOS 26, on the App Store)**<br>Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac.
+- **iPhone Duo**<br>Open, Now Playing keeps the player on the left with the lyrics or the queue beside it.
+
+### App Store, IPA, Mac
+
+|  | App Store | IPA (sideload) | Mac (preview) |
+| --- | --- | --- | --- |
+| **Runs on** | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
+| **Needs** | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 26, Apple silicon or Intel |
+| **CarPlay** | Yes | No: re-signing drops Apple's CarPlay entitlement | – |
+| **Get It (Soulseek via your own slskd)** | No | Opt-in, Settings → Developer Options | Opt-in, Settings → Developer |
+| **NetEase lyrics-timing check** | No | Yes | Yes |
+| **Download** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Latest IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
+
+All free, with no account and no in-app purchases.
+
+**Privacy.** Aura has no account and no analytics, and sends nothing to the developer. Server passwords are kept in the Keychain. It talks to your server and to the public services listed in the privacy policy, which says exactly what each one receives.
+
+**How AI was used.** Aura is a one-person project, built with Claude Code, Anthropic's coding assistant, which wrote most of the code from my descriptions. I decided what Aura does and how it looks, read the changes, and tested the builds on my own iPhone, playing my own library. Every change is in the commit history, with a message that says what it does and why.
+
+**Contributing and support.** Bugs and feature requests: issues; they reach a person. Pull requests are welcome, and the changelog says what changed and why. Aura is free, and stays free. If it earns a place on your home screen:
+
+</div>
+</details>
+</div>
+
 <details>
 <summary><b>Who did what</b></summary>
 

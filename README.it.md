@@ -142,6 +142,97 @@ piccolo in `docs/assets/readme-src/`.
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/it/thanks-phone.svg"><img src="docs/assets/readme/it/thanks.svg" width="100%" align="top" alt="Grazie: willvebert, dominak3, nClarke0101, DMcWetty, Dedeham, iSchack, xkd88, eibhei, vieirabiel, LuckyRUS38, robskaar, ofopass, riemannsum41, myedibleenso, julihuber0, kingchamakh91-ctrl, radenman87, starman-jp, fddsmash, bluesimusi, geraud03, ksharizard, sx273, typowastaken, knitz10, loverlf, xndr78, Wai Han, rcky844, AYDJI, joetul, santiagocento, robertoroig, maximevaillancourt, giacolees, Anotuas"></picture>
 </p>
 
+<div align="center">
+<details>
+<summary><img src="docs/assets/readme/it/read.svg" alt="Leggi tutto in versione testo" height="44" align="middle"></summary>
+<div align="left">
+<br>
+
+Aura riproduce la musica del tuo server. Collegala a Navidrome, o a qualsiasi server che parli l'API Subsonic, e la tua libreria è sul tuo iPhone, sul tuo iPad, sul tuo Apple Watch, in CarPlay, sul tuo Mac e sulla tua Apple TV: in streaming nella qualità originale, con i testi a tempo, mix creati da ciò che ascolti davvero, un Radar delle nuove uscite dei tuoi artisti, e tutto ciò che scarichi resta lì anche senza segnale.
+
+> Aura è un client, non un servizio musicale. Si collega a un server Navidrome o compatibile con Subsonic che è tuo o a cui hai accesso. Riproduce la tua libreria; non ospita, non fornisce e non cerca musica per te.
+
+### Ascolto
+
+- **Lossless, con un vero equalizzatore**<br>FLAC e ALAC restano lossless, oppure 128, 192 o 320 kbps su una linea lenta. Dieci bande da 32 Hz a 16 kHz, profili AutoEq per le tue cuffie, una sola curva da trascinare, 15 preset, ReplayGain.
+- **Una coda in cui vedi cosa arriva**<br>Al posto della copertina: riproduci successivo, aggiungi in fondo, trascina per riordinare. Quando un album o una playlist finisce, la riproduzione automatica continua con brani simili.
+- **Riproduzione senza pause**<br>O una dissolvenza incrociata da 1 a 12 secondi, casuale, ripeti uno o tutti, e un timer di spegnimento che si ferma dopo un tempo scelto o a fine brano.
+- **Qualsiasi formato del tuo server**<br>WMA, APE, WavPack, DSD e altri vengono convertiti in MP3 dal tuo server. Una qualità a parte per la rete cellulare e una cache di streaming fino alla dimensione che scegli.
+- **Fatto per te, a modo tuo**<br>Ogni mix attivo o no, i generi usati dai mix per genere, e 25, 50 o 100 brani per mix.
+- **Velocità e tonalità**<br>Da 0,75× a 2×, e la tonalità un semitono alla volta, come su un giradischi. SharePlay su FaceTime, tutti in streaming dallo stesso server.
+
+### Testi
+
+- **Testi a tempo**<br>Parola per parola quando il tuo server ha i tempi di ogni parola, riga per riga altrimenti. Prima dal tuo server, poi da LRCLIB. Tocca una riga per saltarci.
+- **Pronti in tempo**<br>Il testo del brano successivo viene recuperato prima che inizi. Per un duetto, un remix o un'altra versione, Aura controlla che corrisponda alla versione in riproduzione.
+- **Da correggere tu**<br>Sposta i tempi se le cuffie Bluetooth sono in ritardo, sincronizza tu il testo di un brano con un tocco per riga, oppure lascia che Aura lo sincronizzi a orecchio: ascolta il brano sull'iPhone e colloca ogni riga e ogni parola, anche per testi senza tempi. Se si sfasa, sposta una riga, la sua strofa o tutto il seguito.
+- **Traduzione**<br>Facoltativa, sotto ogni riga, con Gemini di Google e una tua chiave API gratuita. Viene inviato solo il brano su cui tocchi traduci: le sue righe, il titolo e l'artista.
+
+### La tua libreria
+
+- **Fatto per te**<br>Mix per momento della giornata, umore e genere, ognuno con la sua copertina, e Nonstop, un mix senza fine di brani che ti piacciono, vicini a te e mai ascoltati. Mix istantaneo avvia una radio da qualsiasi brano o artista. Wrapped racconta il tuo anno in diciotto slide, da ListenBrainz, Last.fm o da questo iPhone, con una scheda da condividere e un link per confrontarlo con un amico.
+- **Radar**<br>Le uscite del mese degli artisti che ascolti di più. Ciò che ha il tuo server si ascolta per intero; il resto come anteprime di 30 secondi.
+- **Tutto offline**<br>Scarica un brano, un album, una playlist o l'intera libreria, ognuno nella sua qualità. Senza segnale, libreria, ricerca e riproduzione continuano a funzionare.
+- **Un'unica ricerca**<br>Brani, album, artisti e playlist, anche con errori di battitura, sull'iPhone e su tutta la tua libreria, con artist:, album:, genre: e year: a un tocco. Incolla il link di un brano da un altro servizio per trovarlo qui, e filtra gli elenchi di brani per lingua della musica. Anche una riga del testo trova il suo brano.
+- **Playlist a modo tuo**<br>A griglia o a elenco, filtri, copertine dalle tue foto, cartelle con nomi come Cartella/Nome, una sezione Suggerimenti e Aggiungi brani, Annulla e Rimuovi duplicati, che tiene la prima copia di ogni brano. Salva qualsiasi radio come playlist; le modifiche vanno al tuo server.
+- **Valutazioni, scrobbling e modifiche alle playlist**<br>Vanno al tuo server, e aspettano sull'iPhone mentre sei offline, anche i preferiti. Tieni una playlist scaricata: i suoi nuovi brani si scaricano da soli.
+- **Cartelle e playlist smart**<br>Sfoglia e riproduci la tua musica com'è archiviata sul server, e scrivi playlist come regole (genere, artista, anni, valutazione, riproduzioni, preferiti, aggiunti di recente) che Aura riempie. Statistiche di ascolto per qualsiasi mese o anno.
+- **Più server**<br>Ognuno con un indirizzo facoltativo per la rete di casa e intestazioni personalizzate, e più cartelle musicali insieme. Accesso con password o con una chiave API OpenSubsonic. Funzionano anche i server con un proprio certificato.
+- **Pagine nel colore della loro copertina**<br>Loghi degli artisti sopra le foto degli artisti, copertine animate, album su più dischi, tag di ordinamento, e ordinamenti che restano. Album, artisti, playlist e mix si aprono sulla loro copertina, da bordo a bordo.
+- **I tuoi file**<br>Importa brani o intere cartelle dall'app File, anche senza server.
+
+### Intorno all'iPhone
+
+- **iPad**<br>Pensata per lo schermo grande, con il testo o la coda accanto alla copertina in orizzontale, e anche il widget.
+- **Schermata di blocco, Centro di Controllo, Dynamic Island, AirPlay e Google Cast**<br>Con salti di 15 secondi sulla schermata di blocco se li preferisci, e i widget In riproduzione e Playlist per la schermata Home.
+- **Siri e Comandi Rapidi**<br>Riproduci un artista, un album, un brano, una playlist o un genere per nome, metti in coda, metti mi piace, salta. Link aura:// per Comandi Rapidi.
+- **iPhone, Mac e Apple TV riproducono l'uno sull'altro**<br>Sulla stessa Wi-Fi: manda la musica da uno all'altro, controllala da qualsiasi di essi (controlli, coda, volume) e vedi cosa suona l'altro in un secondo mini player. I tuoi AirPods restano con il dispositivo che suona.
+- **Link di condivisione**<br>Aprono un brano su altri servizi.
+- **Orizzontale**<br>La copertina, il brano e comandi grandi. Scorri per cambiare brano, tocca l'ora per ingrandirla o leggi il testo.
+- **A modo tuo**<br>Chiaro o scuro, qualsiasi colore di accento, pannelli e sezioni della Home nel tuo ordine e layout per l'iPhone Duo.
+- **29 lingue**<br>Inglese, francese, italiano, spagnolo, catalano, tedesco, olandese, portoghese (Portogallo e Brasile), svedese, norvegese, danese, finlandese, polacco, ceco, rumeno, ucraino, russo, greco, turco, thailandese, giapponese, coreano, arabo, ebraico, indonesiano, vietnamita e cinese (semplificato e tradizionale).
+
+### Aura 2.0
+
+- **Pagine del colore della copertina**<br>Album, artisti, playlist e mix si aprono sulla loro immagine, da bordo a bordo.
+- **Nessun server per iniziare**<br>Importa brani o intere cartelle da File.
+- **Orizzontale**<br>La copertina, il brano e comandi grandi, per la scrivania o l’auto.
+- **Testi sincronizzati a orecchio**<br>Sposta una riga, la sua strofa o tutto ciò che segue.
+- **Un nuovo lettore su Apple Watch**<br>Il testo e i brani successivi sono a un gesto.
+- **Copertine animate sulla schermata di blocco**<br>Con iOS 26.
+- **29 lingue**<br>Arabo, ebraico, indonesiano e vietnamita sono nuovi.
+
+### Apple Watch, CarPlay, Mac, Apple TV, iPhone Duo
+
+- **Apple Watch**<br>In riproduzione, testi, A seguire e la libreria al polso, con la Digital Crown sul volume.
+- **CarPlay (versione App Store)**<br>Home con i mix e il Radar, album a griglia di copertine, le tue playlist, tutti gli artisti dalla A alla Z, le stazioni radio internet del tuo server, un pannello Scaricato e le tue playlist offline che suonano senza connessione, e un pulsante Radio che prosegue il brano con musica simile.
+- **Mac (macOS 26)**<br>Dallo stesso codice dell'app per iPhone. Tutta la libreria in una finestra con barra laterale; A seguire come pannello laterale da riordinare trascinando, con il clic destro per Riproduci successivo, Avvia radio, valutazione e download; testi a schermo intero; Radar, Wrapped, download, l'equalizzatore e un player nella barra dei menu.
+- **Apple TV (tvOS 26, su App Store)**<br>Home con i mix, la Libreria con ordinamenti e filtri, la Ricerca, le pagine di album e artista, e In riproduzione a schermo intero sulla copertina sfocata, con il testo che segue il brano. Dopo cinque secondi senza telecomando i controlli svaniscono e restano solo copertina, brano e testo, che si può ingrandire dalla TV, dall'iPhone o dal Mac.
+- **iPhone Duo**<br>Aperto, In riproduzione tiene il player a sinistra con il testo o la coda accanto.
+
+### App Store, IPA, Mac
+
+|  | App Store | IPA (sideload) | Mac (anteprima) |
+| --- | --- | --- | --- |
+| **Funziona su** | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
+| **Richiede** | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, uno strumento di sideload | macOS 26, Apple silicon o Intel |
+| **CarPlay** | Sì | No: rifirmare toglie l'autorizzazione CarPlay di Apple | – |
+| **Get It (Soulseek tramite il tuo slskd)** | No | Facoltativo, Impostazioni → Developer Options | Facoltativo, Impostazioni → Developer |
+| **Controllo NetEase dei tempi dei testi** | No | Sì | Sì |
+| **Download** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Ultimo IPA](https://github.com/adrbn/aura/releases/latest) | [DMG per Mac](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
+
+Tutto gratuito, senza account e senza acquisti in-app.
+
+**Privacy.** Aura non ha account né analisi, e non invia nulla allo sviluppatore. Le password dei server sono conservate nel Portachiavi. L'app parla con il tuo server e con i servizi pubblici elencati nella informativa sulla privacy, che dice esattamente cosa riceve ciascuno.
+
+**Come è stata usata l'IA.** Aura è un progetto di una sola persona, costruito con Claude Code, l'assistente di programmazione di Anthropic, che ha scritto la maggior parte del codice a partire dalle mie descrizioni. Ho deciso io cosa fa Aura e che aspetto ha, ho letto le modifiche e ho testato le versioni sul mio iPhone, con la mia libreria. Ogni modifica è nella cronologia dei commit, con un messaggio che dice cosa fa e perché.
+
+**Contribuire e sostenere.** Bug e richieste di funzioni: issues; le legge una persona. Le pull request sono benvenute, e il registro delle modifiche (in inglese) dice cosa è cambiato e perché. Aura è gratuita, e resterà gratuita. Se si guadagna un posto nella tua schermata Home:
+
+</div>
+</details>
+</div>
+
 <details>
 <summary><b>Chi ha fatto cosa</b></summary>
 

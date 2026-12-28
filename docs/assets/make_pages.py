@@ -340,6 +340,16 @@ def thanks(lang, wide):
     return block(W, y + 64, ink, TEXT[lang]["thanks"], head + sub + names, "foot")
 
 
+def read(lang):
+    """The button that unfolds the whole page as real text: to copy, translate, search, and for search engines."""
+    label = TEXT[lang]["read"]
+    w, h = round(measure(label, 14.5, True) * 1.04 + 62), 40
+    body = (f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="19.5" fill="#121212" stroke="#333"/>'
+            f'<path d="M19 13.5h16M19 20h16M19 26.5h10" fill="none" stroke="{CORAL}" stroke-width="2.2" stroke-linecap="round"/>'
+            f'<text x="44" y="25" font-size="14.5" font-weight="600" fill="#fff">{escape(label)}</text>')
+    return doc(w, h, label, body)
+
+
 # --- everything, in the order of the page -----------------------------------------------------------------------
 def pictures(lang):
     """(name, function of `wide`) for each block of one language."""
@@ -386,6 +396,7 @@ def main():
              "mac.svg": screens(MAC, MAC_G, 1088 / 1600, 14, 5, "Home, then an album, in Aura on a Mac"),
              "tv.svg": screens(TV, TV_G, 9 / 16, 6, 11, "Lyrics, the ambient screen, Home and the Library on an Apple TV")}
     for lang in only or BANDS:
+        files[f"{lang}/read.svg"] = read(lang)
         for name, draw in pictures(lang):
             files[f"{lang}/{name}.svg"] = draw(True)
             files[f"{lang}/{name}-phone.svg"] = draw(False)

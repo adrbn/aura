@@ -137,6 +137,97 @@ open Aura/Aura.xcodeproj
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/thanks-phone.svg"><img src="docs/assets/readme/zh-Hans/thanks.svg" width="100%" align="top" alt="致谢: willvebert, dominak3, nClarke0101, DMcWetty, Dedeham, iSchack, xkd88, eibhei, vieirabiel, LuckyRUS38, robskaar, ofopass, riemannsum41, myedibleenso, julihuber0, kingchamakh91-ctrl, radenman87, starman-jp, fddsmash, bluesimusi, geraud03, ksharizard, sx273, typowastaken, knitz10, loverlf, xndr78, Wai Han, rcky844, AYDJI, joetul, santiagocento, robertoroig, maximevaillancourt, giacolees, Anotuas"></picture>
 </p>
 
+<div align="center">
+<details>
+<summary><img src="docs/assets/readme/zh-Hans/read.svg" alt="以文字形式阅读全部内容" height="44" align="middle"></summary>
+<div align="left">
+<br>
+
+Aura 播放你自己服务器上的音乐。把它连接到 Navidrome，或任何支持 Subsonic API 的服务器，你的资料库就会出现在 iPhone、iPad、Apple Watch、CarPlay、Mac 和 Apple TV 上：以原始音质串流，歌词随歌曲同步，混音来自你真正播放的内容， Radar 列出你的艺人的新发行，下载过的一切在没有信号时依然可用。
+
+> Aura 是客户端，不是音乐服务。 请将它连接到你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器。 它播放你的资料库；它不托管、不提供、也不替你寻找音乐。
+
+### 收听
+
+- **无损，配真正的均衡器**<br>FLAC 和 ALAC 保持无损，网速慢时可选 128、192 或 320 kbps。从 32 Hz 到 16 kHz 的十个频段，适配耳机的 AutoEq 配置，一条可拖动的曲线，15 个预设，ReplayGain。
+- **一份能看到后续内容的待播清单**<br>代替封面显示：接着播放、添加到末尾、拖动排序。专辑或播放列表结束后，自动播放会接上相似的歌曲。
+- **无缝播放**<br>或 1 到 12 秒的淡入淡出，随机播放，单曲或全部重复，以及在设定时间后或歌曲结束时停止的睡眠定时。
+- **服务器上的任何格式**<br>WMA、APE、WavPack、DSD 等由你的服务器转换为 MP3。蜂窝网络可单独设置音质，串流缓存大小由你决定。
+- **为你推荐，随你设置**<br>每个混音可单独开关，风格混音使用哪些风格，每个混音 25、50 或 100 首歌。
+- **速度和音调**<br>速度可在 0.75× 到 2× 之间调节，音调像唱机一样一次调一个半音。通过 FaceTime 使用 SharePlay，所有人从同一台服务器串流。
+
+### 歌词
+
+- **同步歌词**<br>服务器有逐字时间轴时逐字显示，否则逐行显示。先从你的服务器获取，再从 LRCLIB 获取。轻点一行即可跳转。
+- **按时准备好**<br>下一首歌的歌词会在它开始前获取。对于对唱、混音版或其他版本，Aura 会检查歌词是否与正在播放的版本一致。
+- **自己动手修正**<br>蓝牙耳机有延迟时可以平移时间轴，每行轻点一次即可为歌曲歌词自行打轴，或者让 Aura 用耳朵打轴：它在 iPhone 上听歌，放好每一行和每个字，即使原本没有时间轴的歌词也可以。如果时间对不上，可以移动一行、所在段落或之后的全部歌词。
+- **翻译**<br>可选，显示在每行下方，由 Google 的 Gemini 使用你自己的免费 API 密钥完成。只会发送你点了翻译的那首歌：它的歌词、标题和艺人。
+
+### 你的资料库
+
+- **为你推荐**<br>按时段、心情和风格生成的混音，各有自己的封面，还有 Nonstop，一个把喜欢的、附近的和没听过的歌曲连绵不断混在一起的混音。即时混音可以从任何歌曲或艺人开始一个电台。音乐回顾用十八张幻灯片讲述你的一年，数据来自 ListenBrainz、Last.fm 或这台 iPhone，并附上可分享的卡片和与朋友比较的链接。
+- **Radar**<br>你最常听的艺人本月的新发行。服务器上有的完整播放，其余以 30 秒试听播放。
+- **全部离线**<br>下载一首歌、一张专辑、一个播放列表或整个资料库，各自使用自己的音质。没有信号时，资料库、搜索和播放照常工作。
+- **一个搜索**<br>覆盖歌曲、专辑、艺人和播放列表，容忍拼写错误，在 iPhone 上对整个资料库执行，artist:、album:、genre: 和 year: 一点即用。粘贴其他服务的歌曲链接即可在这里找到它，还可以按音乐的语言筛选歌曲列表。输入一句歌词也能找到对应的歌曲。
+- **随你安排的播放列表**<br>网格或列表、筛选、用你的照片做封面、以 文件夹/名称 命名的文件夹、推荐区域，以及添加歌曲、撤销和移除重复项（保留每首歌的第一份）。任何电台都能存为播放列表；更改会同步到你的服务器。
+- **评分、Scrobble 和播放列表编辑**<br>会发送到你的服务器，离线时先保存在 iPhone 上，喜爱也一样。保持一个播放列表处于已下载状态：其中的新歌会自动下载。
+- **文件夹和智能播放列表**<br>按服务器上的存放方式浏览和播放音乐，还能用规则（风格、艺人、年份、评分、播放次数、喜爱、最近添加）编写播放列表，由 Aura 来填充。收听统计可查看任意一个月或一年。
+- **多台服务器**<br>每台都可选设置家庭网络地址和自定义请求头，还能同时使用多个音乐文件夹。可用密码或 OpenSubsonic API 密钥登录。使用自有证书的服务器也能连接。
+- **随封面变色的页面**<br>艺人照片上的艺人标志，动态封面，多碟专辑，排序标签，以及保持不变的排序方式。专辑、艺人、播放列表和混音都以铺满屏幕的封面开场。
+- **你自己的文件**<br>从“文件”导入歌曲或整个文件夹，没有服务器也可以。
+
+### iPhone 周边
+
+- **iPad**<br>为大屏幕设计，横屏时歌词或待播清单显示在封面旁边，也支持小组件。
+- **锁定屏幕、控制中心、灵动岛、AirPlay 和 Google Cast**<br>锁定屏幕上可选 15 秒跳转，以及主屏幕上的正在播放和播放列表小组件。
+- **Siri 和快捷指令**<br>按名称播放艺人、专辑、歌曲、播放列表或风格，加入待播、喜爱、跳过。还有供快捷指令使用的 aura:// 链接。
+- **iPhone、Mac 和 Apple TV 可以互相播放**<br>只要在同一 Wi-Fi 下：把音乐从一台发送到另一台，在任何一台上控制（播放控制、待播清单、音量），并在第二个迷你播放器中看到另一台设备在播放什么。你的 AirPods 留在正在播放的设备上。
+- **分享链接**<br>可在其他服务中打开一首歌。
+- **横屏**<br>封面、歌曲和大按钮。滑动切歌，轻点时间可放大，也可以看歌词。
+- **随你布置**<br>浅色或深色，任意强调色，标签页和主页区域按你的顺序排列，以及 iPhone Duo 布局。
+- **29 种语言**<br>英语、法语、意大利语、西班牙语、加泰罗尼亚语、德语、荷兰语、葡萄牙语（葡萄牙和巴西）、瑞典语、挪威语、丹麦语、芬兰语、波兰语、捷克语、罗马尼亚语、乌克兰语、俄语、希腊语、土耳其语、泰语、日语、韩语、阿拉伯语、希伯来语、印度尼西亚语、越南语和中文（简体和繁体）。
+
+### Aura 2.0
+
+- **页面随封面换色**<br>专辑、艺人、播放列表和合辑都从图片打开，铺满屏幕。
+- **没有服务器也能开始**<br>从“文件”导入歌曲或整个文件夹。
+- **横屏**<br>封面、歌曲和大按钮，适合放在桌上或车载支架上。
+- **凭耳朵校准歌词**<br>移动一行、一段，或之后的全部歌词。
+- **全新的 Apple Watch 播放器**<br>歌词和接下来播放的歌，轻扫即达。
+- **锁定屏幕上会动的封面**<br>需要 iOS 26。
+- **29 种语言**<br>新增阿拉伯语、希伯来语、印尼语和越南语。
+
+### Apple Watch, CarPlay, Mac, Apple TV, iPhone Duo
+
+- **Apple Watch**<br>正在播放、歌词、待播和资料库都在手腕上，用 Digital Crown 调节音量。
+- **CarPlay (App Store 版本)**<br>带混音和 Radar 的主页，以封面网格显示的专辑，你的播放列表，从 A 到 Z 的所有艺人， 服务器上的网络电台，已下载标签页和无需连接即可播放的离线播放列表，以及一个按当前歌曲继续播放相似音乐的电台按钮。
+- **Mac (macOS 26)**<br>与 iPhone 应用同一套代码。整个资料库在一个带边栏的窗口中；待播是一个可拖动排序的侧边面板， 右键可接着播放、开始电台、评分和下载；全屏歌词；雷达、音乐回顾、下载、均衡器和菜单栏播放器。
+- **Apple TV (tvOS 26，已登陆 App Store)**<br>带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。
+- **iPhone Duo**<br>展开时，正在播放把播放器放在左侧，旁边显示歌词或待播清单。
+
+### App Store, IPA, Mac
+
+|  | App Store | IPA（侧载） | Mac（预览版） |
+| --- | --- | --- | --- |
+| **运行于** | iPhone、iPad、Apple Watch、CarPlay、Apple TV | iPhone、iPad、Apple Watch | Mac |
+| **需要** | iOS 18、iPadOS 18、watchOS 11、tvOS 26 | iOS 18、iPadOS 18、watchOS 11，一个侧载工具 | macOS 26，Apple 芯片或 Intel |
+| **CarPlay** | 有 | 无：重新签名会丢失 Apple 的 CarPlay 授权 | – |
+| **Get It（通过你自己的 slskd 使用 Soulseek）** | 无 | 需手动开启，设置 → Developer Options | 需手动开启，设置 → Developer |
+| **NetEase 歌词时间轴检查** | 无 | 有 | 有 |
+| **下载** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [最新 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.675/Aura-mac-2.0.0-build.675.dmg) |
+
+全部免费，无需账户，没有 App 内购买。
+
+**隐私。**Aura 没有账户，没有分析统计，也不向开发者发送任何内容。服务器密码保存在钥匙串中。 它只与你的服务器以及隐私政策中列出的公共服务通信， 隐私政策准确说明了每项服务会收到什么。
+
+**AI 的使用方式。**Aura 是一个人的项目，借助 Anthropic 的编程助手 Claude Code 构建，大部分代码由它根据我的描述编写。 Aura 做什么、长什么样由我决定，我阅读每一处更改，并在自己的 iPhone 上播放自己的资料库来测试各个版本。 每一处更改都在提交历史中，附有说明其内容和原因的信息。
+
+**参与与支持。**错误和功能请求：issues；会有真人阅读。欢迎提交 pull request， 更新日志（英文）说明了改了什么以及为什么。Aura 免费，并将一直免费。如果它值得在你的主屏幕上占一个位置：
+
+</div>
+</details>
+</div>
+
 <details>
 <summary><b>每个人的贡献</b></summary>
 
