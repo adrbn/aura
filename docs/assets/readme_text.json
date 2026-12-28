@@ -138,8 +138,8 @@
     "Now Playing, lyrics, Up Next and the library on your wrist, the Digital Crown on the volume. CarPlay in the App Store build."
    ]
   ],
-  "intro": "Aura plays the music on your own server. Point it at Navidrome, or any server that speaks the Subsonic API, and your library is on your iPhone, your iPad, your Apple Watch, in CarPlay, on your Mac and on your Apple TV: streamed in its original quality, with lyrics in time, mixes built from what you actually play, a Radar of new releases from your artists, and everything you download still there with no signal.",
-  "note": "Aura is a client, not a music service. Point it at a Navidrome or Subsonic-compatible server you own or have access to. It plays your library; it doesn't host, provide or find music for you.",
+  "intro": "Aura plays the music you own. Import songs from Files on your iPhone or iPad and listen, no server needed. Or point it at Navidrome, or any server that speaks the Subsonic API, and your library is on your iPhone, your iPad, your Apple Watch, in CarPlay, on your Mac and on your Apple TV: streamed in its original quality, with lyrics in time, mixes built from what you actually play, a Radar of new releases from your artists, and everything you download still there with no signal.",
+  "note": "Aura is a player, not a music service. It plays your own files, or the library of a Navidrome or Subsonic-compatible server you own or have access to. It doesn't host, provide or find music for you.",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -401,8 +401,8 @@
     "En cours de lecture, les paroles, la file d'attente et la bibliothèque au poignet, la Digital Crown sur le volume. CarPlay dans la version App Store."
    ]
   ],
-  "intro": "Aura lit la musique de votre propre serveur. Branchez-le sur Navidrome, ou sur n'importe quel serveur qui parle l'API Subsonic, et votre bibliothèque est dans votre iPhone, votre iPad, sur votre Apple Watch, dans CarPlay, sur votre Mac et sur votre Apple TV : en qualité d'origine, avec les paroles en rythme, des mix tirés de ce que vous écoutez vraiment, un Radar des sorties de vos artistes, et tout ce que vous avez téléchargé toujours là quand le réseau tombe.",
-  "note": "Aura est un client, pas un service de musique. Il se branche sur un serveur Navidrome ou compatible Subsonic qui est à vous, ou auquel vous avez accès. Il lit votre bibliothèque ; il n'héberge pas de musique, n'en fournit pas et n'en cherche pas pour vous.",
+  "intro": "Aura lit la musique qui est à vous. Importez des morceaux depuis Fichiers sur votre iPhone ou votre iPad et écoutez, sans serveur. Ou branchez-le sur Navidrome, ou sur n'importe quel serveur qui parle l'API Subsonic, et votre bibliothèque est dans votre iPhone, votre iPad, sur votre Apple Watch, dans CarPlay, sur votre Mac et sur votre Apple TV : en qualité d'origine, avec les paroles en rythme, des mix tirés de ce que vous écoutez vraiment, un Radar des sorties de vos artistes, et tout ce que vous avez téléchargé toujours là quand le réseau tombe.",
+  "note": "Aura est un lecteur, pas un service de musique. Il lit vos propres fichiers, ou la bibliothèque d'un serveur Navidrome ou compatible Subsonic qui est à vous, ou auquel vous avez accès. Il n'héberge pas de musique, n'en fournit pas et n'en cherche pas pour vous.",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -664,8 +664,8 @@
     "Reproduciendo, letras, A continuación y la biblioteca en tu muñeca, con la Digital Crown en el volumen. CarPlay en la versión del App Store."
    ]
   ],
-  "intro": "Aura reproduce la música de tu propio servidor. Conéctalo a Navidrome, o a cualquier servidor que hable la API de Subsonic, y tu biblioteca estará en tu iPhone, tu iPad, tu Apple Watch, en CarPlay, en tu Mac y en tu Apple TV: en su calidad original, con letras a tiempo, mixes hechos con lo que de verdad escuchas, un Radar de los lanzamientos de tus artistas, y todo lo que descargues sigue ahí aunque no haya cobertura.",
-  "note": "Aura es un cliente, no un servicio de música. Se conecta a un servidor Navidrome o compatible con Subsonic que sea tuyo o al que tengas acceso. Reproduce tu biblioteca; no aloja, no proporciona ni busca música por ti.",
+  "intro": "Aura reproduce la música que es tuya. Importa canciones desde Archivos en tu iPhone o iPad y escucha, sin servidor. O conéctalo a Navidrome, o a cualquier servidor que hable la API de Subsonic, y tu biblioteca estará en tu iPhone, tu iPad, tu Apple Watch, en CarPlay, en tu Mac y en tu Apple TV: en su calidad original, con letras a tiempo, mixes hechos con lo que de verdad escuchas, un Radar de los lanzamientos de tus artistas, y todo lo que descargues sigue ahí aunque no haya cobertura.",
+  "note": "Aura es un reproductor, no un servicio de música. Reproduce tus propios archivos, o la biblioteca de un servidor Navidrome o compatible con Subsonic que sea tuyo o al que tengas acceso. No aloja, no proporciona ni busca música por ti.",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -924,8 +924,8 @@
     "Wird gerade wiedergegeben, Songtexte, Als Nächstes und die Bibliothek am Handgelenk, die Digital Crown für die Lautstärke. CarPlay in der App-Store-Version."
    ]
   ],
-  "intro": "Aura spielt die Musik auf deinem eigenen Server. Verbinde es mit Navidrome oder einem anderen Server, der die Subsonic-API spricht, und deine Bibliothek ist auf deinem iPhone, deinem iPad, deiner Apple Watch, in CarPlay, auf deinem Mac und auf deinem Apple TV: in Originalqualität gestreamt, mit zeitgenauen Songtexten, Mixen aus dem, was du wirklich spielst, einem Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunterlädst, bleibt auch ohne Empfang da.",
-  "note": "Aura ist ein Client, kein Musikdienst. Verbinde es mit einem Navidrome- oder Subsonic-kompatiblen Server, der dir gehört oder auf den du Zugriff hast. Es spielt deine Bibliothek; es hostet, liefert oder sucht keine Musik für dich.",
+  "intro": "Aura spielt die Musik, die dir gehört. Importiere Titel aus „Dateien“ auf deinem iPhone oder iPad und hör zu, ganz ohne Server. Oder verbinde es mit Navidrome oder einem anderen Server, der die Subsonic-API spricht, und deine Bibliothek ist auf deinem iPhone, deinem iPad, deiner Apple Watch, in CarPlay, auf deinem Mac und auf deinem Apple TV: in Originalqualität gestreamt, mit zeitgenauen Songtexten, Mixen aus dem, was du wirklich spielst, einem Radar mit neuen Veröffentlichungen deiner Interpreten, und alles, was du herunterlädst, bleibt auch ohne Empfang da.",
+  "note": "Aura ist ein Player, kein Musikdienst. Es spielt deine eigenen Dateien oder die Bibliothek eines Navidrome- oder Subsonic-kompatiblen Servers, der dir gehört oder auf den du Zugriff hast. Es hostet, liefert oder sucht keine Musik für dich.",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -1184,8 +1184,8 @@
     "In riproduzione, testi, A seguire e la libreria al polso, con la Digital Crown sul volume. CarPlay nella versione App Store."
    ]
   ],
-  "intro": "Aura riproduce la musica del tuo server. Collegala a Navidrome, o a qualsiasi server che parli l'API Subsonic, e la tua libreria è sul tuo iPhone, sul tuo iPad, sul tuo Apple Watch, in CarPlay, sul tuo Mac e sulla tua Apple TV: in streaming nella qualità originale, con i testi a tempo, mix creati da ciò che ascolti davvero, un Radar delle nuove uscite dei tuoi artisti, e tutto ciò che scarichi resta lì anche senza segnale.",
-  "note": "Aura è un client, non un servizio musicale. Si collega a un server Navidrome o compatibile con Subsonic che è tuo o a cui hai accesso. Riproduce la tua libreria; non ospita, non fornisce e non cerca musica per te.",
+  "intro": "Aura riproduce la musica che è tua. Importa brani da File sul tuo iPhone o iPad e ascolta, senza server. Oppure collegala a Navidrome, o a qualsiasi server che parli l'API Subsonic, e la tua libreria è sul tuo iPhone, sul tuo iPad, sul tuo Apple Watch, in CarPlay, sul tuo Mac e sulla tua Apple TV: in streaming nella qualità originale, con i testi a tempo, mix creati da ciò che ascolti davvero, un Radar delle nuove uscite dei tuoi artisti, e tutto ciò che scarichi resta lì anche senza segnale.",
+  "note": "Aura è un lettore, non un servizio musicale. Riproduce i tuoi file, o la libreria di un server Navidrome o compatibile con Subsonic che è tuo o a cui hai accesso. Non ospita, non fornisce e non cerca musica per te.",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -1444,8 +1444,8 @@
     "Tocando agora, letras, A seguir e a biblioteca no pulso, com a Digital Crown no volume. CarPlay na versão da App Store."
    ]
   ],
-  "intro": "O Aura toca a música do seu próprio servidor. Conecte-o ao Navidrome, ou a qualquer servidor que fale a API do Subsonic, e sua biblioteca fica no seu iPhone, no seu iPad, no seu Apple Watch, no CarPlay, no seu Mac e na sua Apple TV: em streaming na qualidade original, com letras no tempo certo, mixes feitos com o que você realmente toca, um Radar dos lançamentos dos seus artistas, e tudo o que você baixa continua lá mesmo sem sinal.",
-  "note": "O Aura é um cliente, não um serviço de música. Conecte-o a um servidor Navidrome ou compatível com Subsonic que seja seu ou ao qual você tenha acesso. Ele toca sua biblioteca; não hospeda, não fornece e não procura música para você.",
+  "intro": "O Aura toca a música que é sua. Importe músicas do app Arquivos no seu iPhone ou iPad e ouça, sem servidor. Ou conecte-o ao Navidrome, ou a qualquer servidor que fale a API do Subsonic, e sua biblioteca fica no seu iPhone, no seu iPad, no seu Apple Watch, no CarPlay, no seu Mac e na sua Apple TV: em streaming na qualidade original, com letras no tempo certo, mixes feitos com o que você realmente toca, um Radar dos lançamentos dos seus artistas, e tudo o que você baixa continua lá mesmo sem sinal.",
+  "note": "O Aura é um player, não um serviço de música. Ele toca os seus próprios arquivos, ou a biblioteca de um servidor Navidrome ou compatível com Subsonic que seja seu ou ao qual você tenha acesso. Não hospeda, não fornece e não procura música para você.",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -1704,8 +1704,8 @@
     "再生中、歌詞、次はこちら、ライブラリを手首で。音量は Digital Crown で。CarPlay は App Store 版で使えます。"
    ]
   ],
-  "intro": "Aura はあなた自身のサーバにある音楽を再生します。Navidrome、または Subsonic API に対応したサーバを指定すれば、 ライブラリが iPhone、iPad、Apple Watch、CarPlay、Mac、Apple TV で使えます。元の音質のままストリーミングし、歌詞は曲に合わせて表示され、 実際に再生した曲からミックスを作り、Radar でお気に入りのアーティストの新作を知らせ、ダウンロードしたものは電波がなくても残ります。",
-  "note": "Aura はクライアントであり、音楽サービスではありません。 ご自身が所有する、またはアクセス権のある Navidrome または Subsonic 互換サーバに接続します。ライブラリを再生するだけで、音楽をホストしたり、提供したり、探したりはしません。",
+  "intro": "Aura はあなたが持っている音楽を再生します。iPhone や iPad の「ファイル」から曲を読み込めば、サーバがなくても聴けます。Navidrome、または Subsonic API に対応したサーバを指定すれば、ライブラリが iPhone、iPad、Apple Watch、CarPlay、Mac、Apple TV で使えます。元の音質のままストリーミングし、歌詞は曲に合わせて表示され、 実際に再生した曲からミックスを作り、Radar でお気に入りのアーティストの新作を知らせ、ダウンロードしたものは電波がなくても残ります。",
+  "note": "Aura はプレーヤーであり、音楽サービスではありません。 ご自身のファイル、またはご自身が所有する、もしくはアクセス権のある Navidrome や Subsonic 互換サーバのライブラリを再生します。音楽をホストしたり、提供したり、探したりはしません。",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -1964,8 +1964,8 @@
     "正在播放、歌词、待播和资料库都在手腕上，用 Digital Crown 调节音量。CarPlay 在 App Store 版本中提供。"
    ]
   ],
-  "intro": "Aura 播放你自己服务器上的音乐。把它连接到 Navidrome，或任何支持 Subsonic API 的服务器，你的资料库就会出现在 iPhone、iPad、Apple Watch、CarPlay、Mac 和 Apple TV 上：以原始音质串流，歌词随歌曲同步，混音来自你真正播放的内容， Radar 列出你的艺人的新发行，下载过的一切在没有信号时依然可用。",
-  "note": "Aura 是客户端，不是音乐服务。 请将它连接到你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器。 它播放你的资料库；它不托管、不提供、也不替你寻找音乐。",
+  "intro": "Aura 播放你拥有的音乐。在 iPhone 或 iPad 上从“文件”导入歌曲即可收听，无需服务器。也可以把它连接到 Navidrome，或任何支持 Subsonic API 的服务器，你的资料库就会出现在 iPhone、iPad、Apple Watch、CarPlay、Mac 和 Apple TV 上：以原始音质串流，歌词随歌曲同步，混音来自你真正播放的内容， Radar 列出你的艺人的新发行，下载过的一切在没有信号时依然可用。",
+  "note": "Aura 是播放器，不是音乐服务。 它播放你自己的文件，或你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器上的资料库。它不托管、不提供、也不替你寻找音乐。",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -2224,8 +2224,8 @@
     "지금 재생 중, 가사, 다음 재생, 보관함을 손목에서, 음량은 Digital Crown으로. CarPlay는 App Store 빌드에서 지원해요."
    ]
   ],
-  "intro": "Aura는 내 서버에 있는 음악을 재생해요. Navidrome이나 Subsonic API를 지원하는 서버에 연결하면 보관함이 iPhone, iPad, Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스트리밍하고, 가사는 곡에 맞춰 흐르고, 실제로 재생한 곡으로 믹스를 만들고, Radar가 내 아티스트의 신보를 알려 주며, 다운로드한 것은 신호가 없어도 그대로 남아 있어요.",
-  "note": "Aura는 클라이언트이지 음악 서비스가 아니에요. 직접 소유하거나 접근 권한이 있는 Navidrome 또는 Subsonic 호환 서버에 연결하세요. Aura는 보관함을 재생할 뿐, 음악을 호스팅하거나 제공하거나 대신 찾아 주지 않아요.",
+  "intro": "Aura는 내가 가진 음악을 재생해요. iPhone이나 iPad의 파일 앱에서 곡을 가져오면 서버 없이도 들을 수 있어요. Navidrome이나 Subsonic API를 지원하는 서버에 연결하면 보관함이 iPhone, iPad, Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스트리밍하고, 가사는 곡에 맞춰 흐르고, 실제로 재생한 곡으로 믹스를 만들고, Radar가 내 아티스트의 신보를 알려 주며, 다운로드한 것은 신호가 없어도 그대로 남아 있어요.",
+  "note": "Aura는 플레이어이지 음악 서비스가 아니에요. 내 파일을 재생하거나, 직접 소유하거나 접근 권한이 있는 Navidrome 또는 Subsonic 호환 서버의 보관함을 재생해요. 음악을 호스팅하거나 제공하거나 대신 찾아 주지 않아요.",
   "devices": {
    "carplay": [
     "CarPlay",
@@ -2484,8 +2484,8 @@
     "«Исполняется», тексты, «Далее» и медиатека на запястье, громкость на Digital Crown. CarPlay в версии из App Store."
    ]
   ],
-  "intro": "Aura воспроизводит музыку с вашего собственного сервера. Подключите её к Navidrome или к любому серверу с API Subsonic, и ваша медиатека будет на iPhone, iPad, Apple Watch, в CarPlay, на Mac и на Apple TV: в исходном качестве, с текстами в такт, миксами из того, что вы на самом деле слушаете, разделом Radar с новыми релизами ваших артистов, а всё загруженное остаётся с вами даже без сети.",
-  "note": "Aura — это клиент, а не музыкальный сервис. Подключите её к серверу Navidrome или совместимому с Subsonic, который принадлежит вам или к которому у вас есть доступ. Она воспроизводит вашу медиатеку; она не хранит, не предоставляет и не ищет для вас музыку.",
+  "intro": "Aura играет вашу музыку. Импортируйте песни из приложения «Файлы» на iPhone или iPad и слушайте без сервера. Или подключите её к Navidrome или к любому серверу с API Subsonic, и ваша медиатека будет на iPhone, iPad, Apple Watch, в CarPlay, на Mac и на Apple TV: в исходном качестве, с текстами в такт, миксами из того, что вы на самом деле слушаете, разделом Radar с новыми релизами ваших артистов, а всё загруженное остаётся с вами даже без сети.",
+  "note": "Aura — это плеер, а не музыкальный сервис. Она воспроизводит ваши собственные файлы или медиатеку сервера Navidrome или совместимого с Subsonic, который принадлежит вам или к которому у вас есть доступ. Она не хранит, не предоставляет и не ищет для вас музыку.",
   "devices": {
    "carplay": [
     "CarPlay",

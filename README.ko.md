@@ -18,7 +18,7 @@
 <a href="#주요-기능"><img src="docs/assets/btn-features.svg" alt="기능" height="40"></a>&nbsp;
 <a href="#소스에서-빌드"><img src="docs/assets/btn-source.svg" alt="소스에서 빌드" height="40"></a>
 
-<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store에서</a> <b>Aura: Navidrome Music Player</b>(으)로 제공 · 무료 오픈 소스 · 서버는 직접 준비</sub>
+<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store에서</a> <b>Aura: Navidrome Music Player</b>(으)로 제공 · 무료 오픈 소스 · 서버가 있어도, 없어도</sub>
 <br>
 <sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
@@ -29,7 +29,7 @@
 <p><img src="docs/assets/readme/columns.svg" width="100%" align="top" alt="나란히 놓인 Aura의 네 페이지. 플레이리스트, 앨범, 레이더가 각각 커버의 색으로 물들어 있음"></p>
 
 <p>
-<a name="주요-기능"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/intro-phone.svg"><img src="docs/assets/readme/ko/intro.svg" width="100%" align="top" alt="Aura는 내 서버에 있는 음악을 재생해요. Navidrome이나 Subsonic API를 지원하는 서버에 연결하면 보관함이 iPhone, iPad, Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스트리밍하고, 가사는 곡에 맞춰 흐르고, 실제로 재생한 곡으로 믹스를 만들고, Radar가 내 아티스트의 신보를 알려 주며, 다운로드한 것은 신호가 없어도 그대로 남아 있어요. Aura는 클라이언트이지 음악 서비스가 아니에요. 직접 소유하거나 접근 권한이 있는 Navidrome 또는 Subsonic 호환 서버에 연결하세요. Aura는 보관함을 재생할 뿐, 음악을 호스팅하거나 제공하거나 대신 찾아 주지 않아요."></picture>
+<a name="주요-기능"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/intro-phone.svg"><img src="docs/assets/readme/ko/intro.svg" width="100%" align="top" alt="Aura는 내가 가진 음악을 재생해요. iPhone이나 iPad의 파일 앱에서 곡을 가져오면 서버 없이도 들을 수 있어요. Navidrome이나 Subsonic API를 지원하는 서버에 연결하면 보관함이 iPhone, iPad, Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스트리밍하고, 가사는 곡에 맞춰 흐르고, 실제로 재생한 곡으로 믹스를 만들고, Radar가 내 아티스트의 신보를 알려 주며, 다운로드한 것은 신호가 없어도 그대로 남아 있어요. Aura는 플레이어이지 음악 서비스가 아니에요. 내 파일을 재생하거나, 직접 소유하거나 접근 권한이 있는 Navidrome 또는 Subsonic 호환 서버의 보관함을 재생해요. 음악을 호스팅하거나 제공하거나 대신 찾아 주지 않아요."></picture>
 <a name="모든-기능"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/section-1-phone.svg"><img src="docs/assets/readme/ko/section-1.svg" width="100%" align="top" alt="앨범은 커버로 열립니다. 화면 끝에서 끝까지, 페이지 전체가 커버의 색으로 물듭니다. 아트워크 색으로 물드는 페이지. 아티스트 사진 위의 아티스트 로고, 움직이는 커버, 여러 디스크 앨범, 정렬 태그, 그리고 그대로 유지되는 정렬. 앨범, 아티스트, 플레이리스트, 믹스는 화면을 가득 채운 커버로 열립니다. 하나의 검색. 곡, 앨범, 아티스트, 재생목록을 오타까지 감안해 찾아요. 검색은 iPhone에서 보관함 전체를 대상으로 실행되고, artist:, album:, genre:, year:를 한 번의 탭으로 쓸 수 있어요. 다른 서비스의 곡 링크를 붙여 넣으면 여기서 찾아 주고, 곡 목록을 음악의 언어로 필터링할 수 있어요. 가사 한 줄로도 곡을 찾아요. 폴더와 스마트 재생목록. 서버에 저장된 그대로 음악을 둘러보고 재생하고, 규칙(장르, 아티스트, 연도, 평점, 재생 횟수, 즐겨찾기, 최근 추가)으로 재생목록을 쓰면 Aura가 채워요. 감상 통계는 어떤 달이나 해든 볼 수 있어요."></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/section-2-phone.svg"><img src="docs/assets/readme/ko/section-2.svg" width="100%" align="top" alt="내 서버에서 무손실로. 원본 FLAC과 ALAC 파일을 Navidrome이나 Subsonic 서버에서 그대로 재생합니다. 무손실, 제대로 된 이퀄라이저까지. FLAC과 ALAC은 무손실 그대로, 느린 회선에서는 128, 192, 320kbps. 32Hz부터 16kHz까지 10개 밴드, 헤드폰에 맞춘 AutoEq 프로필, 드래그하는 곡선 하나, 프리셋 15개, ReplayGain. 앞으로 나올 곡이 보이는 대기열. 아트워크 자리에: 다음에 재생, 맨 끝에 추가, 드래그로 순서 변경. 앨범이나 재생목록이 끝나면 자동 재생이 비슷한 곡으로 이어 가요. 끊김 없는 재생. 또는 1초에서 12초의 크로스페이드, 셔플, 한 곡 반복과 전체 반복, 정한 시간이 지나거나 곡이 끝나면 멈추는 취침 타이머. 서버에 있는 모든 형식. WMA, APE, WavPack, DSD 등은 서버가 MP3로 변환해요. 셀룰러용 음질을 따로 정할 수 있고, 스트림 캐시는 정한 크기까지 사용해요. 속도와 음높이. 속도는 0.75×에서 2×까지, 음높이는 턴테이블처럼 반음씩. FaceTime으로 SharePlay를 하면 모두가 같은 서버에서 스트리밍해요. 여러 서버. 각각 선택적인 홈 네트워크 주소와 사용자 지정 헤더로 쓸 수 있고, 여러 음악 폴더를 동시에 사용할 수 있어요. 비밀번호나 OpenSubsonic API 키로 로그인할 수 있어요. 자체 인증서를 쓰는 서버도 지원합니다."></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/no-server-phone.svg"><img src="docs/assets/readme/ko/no-server.svg" width="100%" align="top" alt="서버가 없나요? 괜찮아요. 파일 앱에서 노래나 폴더를 통째로 가져와 바로 들으세요. Navidrome이나 Subsonic 서버는 원할 때 추가하면 돼요."></picture>
@@ -145,9 +145,9 @@ open Aura/Aura.xcodeproj
 <div align="left">
 <br>
 
-Aura는 내 서버에 있는 음악을 재생해요. Navidrome이나 Subsonic API를 지원하는 서버에 연결하면 보관함이 iPhone, iPad, Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스트리밍하고, 가사는 곡에 맞춰 흐르고, 실제로 재생한 곡으로 믹스를 만들고, Radar가 내 아티스트의 신보를 알려 주며, 다운로드한 것은 신호가 없어도 그대로 남아 있어요.
+Aura는 내가 가진 음악을 재생해요. iPhone이나 iPad의 파일 앱에서 곡을 가져오면 서버 없이도 들을 수 있어요. Navidrome이나 Subsonic API를 지원하는 서버에 연결하면 보관함이 iPhone, iPad, Apple Watch, CarPlay, Mac, Apple TV에 들어와요. 원래 음질 그대로 스트리밍하고, 가사는 곡에 맞춰 흐르고, 실제로 재생한 곡으로 믹스를 만들고, Radar가 내 아티스트의 신보를 알려 주며, 다운로드한 것은 신호가 없어도 그대로 남아 있어요.
 
-> Aura는 클라이언트이지 음악 서비스가 아니에요. 직접 소유하거나 접근 권한이 있는 Navidrome 또는 Subsonic 호환 서버에 연결하세요. Aura는 보관함을 재생할 뿐, 음악을 호스팅하거나 제공하거나 대신 찾아 주지 않아요.
+> Aura는 플레이어이지 음악 서비스가 아니에요. 내 파일을 재생하거나, 직접 소유하거나 접근 권한이 있는 Navidrome 또는 Subsonic 호환 서버의 보관함을 재생해요. 음악을 호스팅하거나 제공하거나 대신 찾아 주지 않아요.
 
 ### 듣기
 

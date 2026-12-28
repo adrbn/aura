@@ -18,7 +18,7 @@
 <a href="#功能"><img src="docs/assets/btn-features.svg" alt="功能" height="40"></a>&nbsp;
 <a href="#从源代码构建"><img src="docs/assets/btn-source.svg" alt="从源代码构建" height="40"></a>
 
-<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store 上架</a>，名称为 <b>Aura: Navidrome Music Player</b> · 免费且开源 · 自带服务器</sub>
+<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store 上架</a>，名称为 <b>Aura: Navidrome Music Player</b> · 免费且开源 · 有没有服务器都能用</sub>
 <br>
 <sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
@@ -29,7 +29,7 @@
 <p><img src="docs/assets/readme/columns.svg" width="100%" align="top" alt="并排的四个 Aura 页面：播放列表、专辑和雷达，各自呈现封面的颜色"></p>
 
 <p>
-<a name="功能"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/intro-phone.svg"><img src="docs/assets/readme/zh-Hans/intro.svg" width="100%" align="top" alt="Aura 播放你自己服务器上的音乐。 把它连接到 Navidrome，或任何支持 Subsonic API 的服务器，你的资料库就会出现在 iPhone、iPad、Apple Watch、CarPlay、Mac 和 Apple TV 上：以原始音质串流，歌词随歌曲同步，混音来自你真正播放的内容， Radar 列出你的艺人的新发行，下载过的一切在没有信号时依然可用。 Aura 是客户端，不是音乐服务。 请将它连接到你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器。 它播放你的资料库；它不托管、不提供、也不替你寻找音乐。"></picture>
+<a name="功能"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/intro-phone.svg"><img src="docs/assets/readme/zh-Hans/intro.svg" width="100%" align="top" alt="Aura 播放你拥有的音乐。 在 iPhone 或 iPad 上从“文件”导入歌曲即可收听，无需服务器。也可以把它连接到 Navidrome，或任何支持 Subsonic API 的服务器，你的资料库就会出现在 iPhone、iPad、Apple Watch、CarPlay、Mac 和 Apple TV 上：以原始音质串流，歌词随歌曲同步，混音来自你真正播放的内容， Radar 列出你的艺人的新发行，下载过的一切在没有信号时依然可用。 Aura 是播放器，不是音乐服务。 它播放你自己的文件，或你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器上的资料库。它不托管、不提供、也不替你寻找音乐。"></picture>
 <a name="全部功能"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/section-1-phone.svg"><img src="docs/assets/readme/zh-Hans/section-1.svg" width="100%" align="top" alt="专辑从封面打开。 封面铺满屏幕，整个页面随之换色。 随封面变色的页面。 艺人照片上的艺人标志，动态封面，多碟专辑，排序标签，以及保持不变的排序方式。专辑、艺人、播放列表和混音都以铺满屏幕的封面开场。 一个搜索。 覆盖歌曲、专辑、艺人和播放列表，容忍拼写错误，在 iPhone 上对整个资料库执行，artist:、album:、genre: 和 year: 一点即用。粘贴其他服务的歌曲链接即可在这里找到它，还可以按音乐的语言筛选歌曲列表。输入一句歌词也能找到对应的歌曲。 文件夹和智能播放列表。 按服务器上的存放方式浏览和播放音乐，还能用规则（风格、艺人、年份、评分、播放次数、喜爱、最近添加）编写播放列表，由 Aura 来填充。收听统计可查看任意一个月或一年。"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/section-2-phone.svg"><img src="docs/assets/readme/zh-Hans/section-2.svg" width="100%" align="top" alt="无损音质，来自你自己的服务器。 原始 FLAC 和 ALAC 文件，来自 Navidrome 或任何 Subsonic 服务器。 无损，配真正的均衡器。 FLAC 和 ALAC 保持无损，网速慢时可选 128、192 或 320 kbps。从 32 Hz 到 16 kHz 的十个频段，适配耳机的 AutoEq 配置，一条可拖动的曲线，15 个预设，ReplayGain。 一份能看到后续内容的待播清单。 代替封面显示：接着播放、添加到末尾、拖动排序。专辑或播放列表结束后，自动播放会接上相似的歌曲。 无缝播放。 或 1 到 12 秒的淡入淡出，随机播放，单曲或全部重复，以及在设定时间后或歌曲结束时停止的睡眠定时。 服务器上的任何格式。 WMA、APE、WavPack、DSD 等由你的服务器转换为 MP3。蜂窝网络可单独设置音质，串流缓存大小由你决定。 速度和音调。 速度可在 0.75× 到 2× 之间调节，音调像唱机一样一次调一个半音。通过 FaceTime 使用 SharePlay，所有人从同一台服务器串流。 多台服务器。 每台都可选设置家庭网络地址和自定义请求头，还能同时使用多个音乐文件夹。可用密码或 OpenSubsonic API 密钥登录。使用自有证书的服务器也能连接。"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/no-server-phone.svg"><img src="docs/assets/readme/zh-Hans/no-server.svg" width="100%" align="top" alt="没有服务器？ 没问题。 从“文件”导入歌曲或整个文件夹，马上就能听。想用的时候，再添加 Navidrome 或 Subsonic 服务器。"></picture>
@@ -143,9 +143,9 @@ open Aura/Aura.xcodeproj
 <div align="left">
 <br>
 
-Aura 播放你自己服务器上的音乐。把它连接到 Navidrome，或任何支持 Subsonic API 的服务器，你的资料库就会出现在 iPhone、iPad、Apple Watch、CarPlay、Mac 和 Apple TV 上：以原始音质串流，歌词随歌曲同步，混音来自你真正播放的内容， Radar 列出你的艺人的新发行，下载过的一切在没有信号时依然可用。
+Aura 播放你拥有的音乐。在 iPhone 或 iPad 上从“文件”导入歌曲即可收听，无需服务器。也可以把它连接到 Navidrome，或任何支持 Subsonic API 的服务器，你的资料库就会出现在 iPhone、iPad、Apple Watch、CarPlay、Mac 和 Apple TV 上：以原始音质串流，歌词随歌曲同步，混音来自你真正播放的内容， Radar 列出你的艺人的新发行，下载过的一切在没有信号时依然可用。
 
-> Aura 是客户端，不是音乐服务。 请将它连接到你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器。 它播放你的资料库；它不托管、不提供、也不替你寻找音乐。
+> Aura 是播放器，不是音乐服务。 它播放你自己的文件，或你拥有或有权访问的 Navidrome 或兼容 Subsonic 的服务器上的资料库。它不托管、不提供、也不替你寻找音乐。
 
 ### 收听
 

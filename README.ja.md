@@ -18,7 +18,7 @@
 <a href="#できること"><img src="docs/assets/btn-features.svg" alt="機能" height="40"></a>&nbsp;
 <a href="#ソースからビルド"><img src="docs/assets/btn-source.svg" alt="ソースからビルド" height="40"></a>
 
-<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store で配信中</a>、名前は <b>Aura: Navidrome Music Player</b> · 無料でオープンソース · サーバはご自身で用意</sub>
+<sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store で配信中</a>、名前は <b>Aura: Navidrome Music Player</b> · 無料でオープンソース · サーバがあっても、なくても</sub>
 <br>
 <sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
@@ -29,7 +29,7 @@
 <p><img src="docs/assets/readme/columns.svg" width="100%" align="top" alt="Aura の 4 つのページ。プレイリスト、アルバム、レーダーが、それぞれのアートワークの色に染まっている"></p>
 
 <p>
-<a name="できること"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/intro-phone.svg"><img src="docs/assets/readme/ja/intro.svg" width="100%" align="top" alt="Aura はあなた自身のサーバにある音楽を再生します。 Navidrome、または Subsonic API に対応したサーバを指定すれば、 ライブラリが iPhone、iPad、Apple Watch、CarPlay、Mac、Apple TV で使えます。元の音質のままストリーミングし、歌詞は曲に合わせて表示され、 実際に再生した曲からミックスを作り、Radar でお気に入りのアーティストの新作を知らせ、ダウンロードしたものは電波がなくても残ります。 Aura はクライアントであり、音楽サービスではありません。 ご自身が所有する、またはアクセス権のある Navidrome または Subsonic 互換サーバに接続します。ライブラリを再生するだけで、音楽をホストしたり、提供したり、探したりはしません。"></picture>
+<a name="できること"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/intro-phone.svg"><img src="docs/assets/readme/ja/intro.svg" width="100%" align="top" alt="Aura はあなたが持っている音楽を再生します。 iPhone や iPad の「ファイル」から曲を読み込めば、サーバがなくても聴けます。Navidrome、または Subsonic API に対応したサーバを指定すれば、ライブラリが iPhone、iPad、Apple Watch、CarPlay、Mac、Apple TV で使えます。元の音質のままストリーミングし、歌詞は曲に合わせて表示され、 実際に再生した曲からミックスを作り、Radar でお気に入りのアーティストの新作を知らせ、ダウンロードしたものは電波がなくても残ります。 Aura はプレーヤーであり、音楽サービスではありません。 ご自身のファイル、またはご自身が所有する、もしくはアクセス権のある Navidrome や Subsonic 互換サーバのライブラリを再生します。音楽をホストしたり、提供したり、探したりはしません。"></picture>
 <a name="すべての機能"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/section-1-phone.svg"><img src="docs/assets/readme/ja/section-1.svg" width="100%" align="top" alt="アルバムはジャケットで開く。 画面の端から端まで。ページ全体がその色に染まります。 アートワークの色に染まるページ。 アーティストの写真の上に重なるアーティストロゴ、アニメーションするカバー、複数ディスクのアルバム、ソート用タグ、そのまま保たれる並び順。アルバム、アーティスト、プレイリスト、ミックスは、画面いっぱいのジャケットから始まります。 ひとつの検索。 曲、アルバム、アーティスト、プレイリストを横断し、入力ミスも許容します。検索は iPhone 上でライブラリ全体に対して行い、artist:、album:、genre:、year: をワンタップで使えます。他のサービスの曲のリンクを貼り付けるとここで見つけられ、曲のリストを音楽の言語で絞り込めます。歌詞の一行からでも曲を見つけられます。 フォルダとスマートプレイリスト。 サーバに保存されているとおりに音楽を見て再生でき、ルール（ジャンル、アーティスト、年、評価、再生回数、お気に入り、最近追加）でプレイリストを書けば Aura が埋めます。再生統計は月でも年でも見られます。"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/section-2-phone.svg"><img src="docs/assets/readme/ja/section-2.svg" width="100%" align="top" alt="サーバーからロスレスで。 元の FLAC や ALAC のまま、Navidrome や Subsonic 対応サーバーから再生。 ロスレス、本格的なイコライザ付き。 FLAC と ALAC はロスレスのまま、回線が遅いときは 128、192、320 kbps。32 Hz から 16 kHz までの 10 バンド、ヘッドホンに合わせる AutoEq プロファイル、ドラッグで動かす 1 本のカーブ、15 のプリセット、ReplayGain。 先が見える再生待ち。 アートワークの代わりに表示：次に再生、最後に追加、ドラッグで並べ替え。アルバムやプレイリストが終わると、自動再生が似た曲を続けます。 ギャップレス再生。 または 1 秒から 12 秒のクロスフェード、シャッフル、1 曲リピートと全曲リピート、指定時間後または曲の終わりで止まるスリープタイマー。 サーバにあるあらゆる形式。 WMA、APE、WavPack、DSD などはサーバが MP3 に変換します。モバイル通信用の別の音質設定と、指定したサイズまでのストリームキャッシュ。 速度とピッチ。 速度は 0.75× から 2× まで、ピッチはターンテーブルのように半音ずつ。FaceTime での SharePlay では、全員が同じサーバからストリーミングします。 複数のサーバ。 それぞれ自宅ネットワーク用のアドレスとカスタムヘッダを任意で設定でき、複数のミュージックフォルダを同時に使えます。パスワードまたは OpenSubsonic の API キーでサインインできます。独自の証明書を使うサーバにも対応。"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/no-server-phone.svg"><img src="docs/assets/readme/ja/no-server.svg" width="100%" align="top" alt="サーバーがない？大丈夫。 「ファイル」から曲やフォルダを丸ごと読み込んで、すぐに聴けます。NavidromeやSubsonicのサーバーは、好きなときに追加できます。"></picture>
@@ -145,9 +145,9 @@ open Aura/Aura.xcodeproj
 <div align="left">
 <br>
 
-Aura はあなた自身のサーバにある音楽を再生します。Navidrome、または Subsonic API に対応したサーバを指定すれば、 ライブラリが iPhone、iPad、Apple Watch、CarPlay、Mac、Apple TV で使えます。元の音質のままストリーミングし、歌詞は曲に合わせて表示され、 実際に再生した曲からミックスを作り、Radar でお気に入りのアーティストの新作を知らせ、ダウンロードしたものは電波がなくても残ります。
+Aura はあなたが持っている音楽を再生します。iPhone や iPad の「ファイル」から曲を読み込めば、サーバがなくても聴けます。Navidrome、または Subsonic API に対応したサーバを指定すれば、ライブラリが iPhone、iPad、Apple Watch、CarPlay、Mac、Apple TV で使えます。元の音質のままストリーミングし、歌詞は曲に合わせて表示され、 実際に再生した曲からミックスを作り、Radar でお気に入りのアーティストの新作を知らせ、ダウンロードしたものは電波がなくても残ります。
 
-> Aura はクライアントであり、音楽サービスではありません。 ご自身が所有する、またはアクセス権のある Navidrome または Subsonic 互換サーバに接続します。ライブラリを再生するだけで、音楽をホストしたり、提供したり、探したりはしません。
+> Aura はプレーヤーであり、音楽サービスではありません。 ご自身のファイル、またはご自身が所有する、もしくはアクセス権のある Navidrome や Subsonic 互換サーバのライブラリを再生します。音楽をホストしたり、提供したり、探したりはしません。
 
 ### 聴く
 
