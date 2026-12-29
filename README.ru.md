@@ -13,7 +13,7 @@
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Поддержите меня на Ko-fi" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="Скачать IPA" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676"><img src="docs/assets/btn-mac.svg" alt="Скачать для Mac" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679"><img src="docs/assets/btn-mac.svg" alt="Скачать для Mac" height="40"></a>
 <br>
 <a href="#возможности"><img src="docs/assets/btn-features.svg" alt="Возможности" height="40"></a>&nbsp;
 <a href="#сборка-из-исходников"><img src="docs/assets/btn-source.svg" alt="Сборка из исходников" height="40"></a>
@@ -52,7 +52,7 @@
 <a name="где-взять-aura"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-phone.svg"><img src="docs/assets/readme/ru/get.svg" width="100%" align="top" alt="Где взять Aura. Всё бесплатно, без учетной записи и без встроенных покупок."></picture>
 <a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-app-store-phone.svg"><img src="docs/assets/readme/ru/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. Работает на. iPhone, iPad, Apple Watch, CarPlay, Apple TV. Требуется. iOS 18, iPadOS 18, watchOS 11, tvOS 26. CarPlay. Да. Get It (Soulseek через ваш собственный slskd). Нет. Проверка тайминга текстов через NetEase."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-ipa-phone.svg"><img src="docs/assets/readme/ru/get-ipa.svg" width="100%" align="top" alt="Последний IPA. IPA (сайдлоад). Работает на. iPhone, iPad, Apple Watch. Требуется. iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада. CarPlay. Нет: переподпись лишает приложение разрешения CarPlay от Apple. Get It (Soulseek через ваш собственный slskd). По желанию, Настройки → Developer Options. Проверка тайминга текстов через NetEase. Да."></picture></a>
-<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-mac-phone.svg"><img src="docs/assets/readme/ru/get-mac.svg" width="100%" align="top" alt="DMG для Mac. Mac (предварительная версия). Работает на. Mac. Требуется. macOS 15, Apple silicon или Intel. Get It (Soulseek через ваш собственный slskd). По желанию, Настройки → Developer. Проверка тайминга текстов через NetEase. Да."></picture></a>
+<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ru/get-mac-phone.svg"><img src="docs/assets/readme/ru/get-mac.svg" width="100%" align="top" alt="DMG для Mac. Mac (предварительная версия). Работает на. Mac. Требуется. macOS 15, Apple silicon или Intel. Get It (Soulseek через ваш собственный slskd). По желанию, Настройки → Developer. Проверка тайминга текстов через NetEase. Да."></picture></a>
 </p>
 
 На iOS 15–17? [rcky844](https://github.com/rcky844) поддерживает неофициальную сборку для старых устройств: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
@@ -78,7 +78,7 @@ OpenSubsonic используются, если сервер их предлаг
 <details>
 <summary><b>Установка приложения для Mac</b></summary>
 
-1. Скачайте [`Aura-mac-2.0.0-build.676.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) из [релиза для Mac](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676), где указана контрольная сумма SHA-256, и откройте его.
+1. Скачайте [`Aura-mac-2.0.0-build.679.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) из [релиза для Mac](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679), где указана контрольная сумма SHA-256, и откройте его.
 2. Перетащите **Aura** в **Программы**.
 3. Откройте Aura. Приложение подписано Developer ID и заверено Apple, поэтому открывается как любое другое.
 4. Введите адрес сервера, имя пользователя и пароль.
@@ -218,7 +218,7 @@ Aura играет вашу музыку. Импортируйте песни и�
 | **CarPlay** | Да | Нет: переподпись лишает приложение разрешения CarPlay от Apple | – |
 | **Get It (Soulseek через ваш собственный slskd)** | Нет | По желанию, Настройки → Developer Options | По желанию, Настройки → Developer |
 | **Проверка тайминга текстов через NetEase** | Нет | Да | Да |
-| **Скачать** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Последний IPA](https://github.com/adrbn/aura/releases/latest) | [DMG для Mac](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) |
+| **Скачать** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Последний IPA](https://github.com/adrbn/aura/releases/latest) | [DMG для Mac](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) |
 
 Всё бесплатно, без учетной записи и без встроенных покупок.
 

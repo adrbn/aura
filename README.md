@@ -13,7 +13,7 @@ lossless streaming, lyrics that light up word by word, mixes built from your own
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Support me on Ko-fi" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="Download IPA" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676"><img src="docs/assets/btn-mac.svg" alt="Download for Mac" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679"><img src="docs/assets/btn-mac.svg" alt="Download for Mac" height="40"></a>
 <br>
 <a href="#what-it-does"><img src="docs/assets/btn-features.svg" alt="Features" height="40"></a>&nbsp;
 <a href="#build-from-source"><img src="docs/assets/btn-source.svg" alt="Build from source" height="40"></a>
@@ -52,7 +52,7 @@ English · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](RE
 <a name="get-aura"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-phone.svg"><img src="docs/assets/readme/en/get.svg" width="100%" align="top" alt="Get Aura. All free, with no account and no in-app purchases."></picture>
 <a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-app-store-phone.svg"><img src="docs/assets/readme/en/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. Runs on. iPhone, iPad, Apple Watch, CarPlay, Apple TV. Needs. iOS 18, iPadOS 18, watchOS 11, tvOS 26. CarPlay. Yes. Get It (Soulseek via your own slskd). No. NetEase lyrics-timing check."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-ipa-phone.svg"><img src="docs/assets/readme/en/get-ipa.svg" width="100%" align="top" alt="Latest IPA. IPA (sideload). Runs on. iPhone, iPad, Apple Watch. Needs. iOS 18, iPadOS 18, watchOS 11, a sideloading tool. CarPlay. No: re-signing drops Apple&#x27;s CarPlay entitlement. Get It (Soulseek via your own slskd). Opt-in, Settings → Developer Options. NetEase lyrics-timing check. Yes."></picture></a>
-<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-mac-phone.svg"><img src="docs/assets/readme/en/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac (preview). Runs on. Mac. Needs. macOS 15, Apple silicon or Intel. Get It (Soulseek via your own slskd). Opt-in, Settings → Developer. NetEase lyrics-timing check. Yes."></picture></a>
+<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-mac-phone.svg"><img src="docs/assets/readme/en/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac (preview). Runs on. Mac. Needs. macOS 15, Apple silicon or Intel. Get It (Soulseek via your own slskd). Opt-in, Settings → Developer. NetEase lyrics-timing check. Yes."></picture></a>
 </p>
 
 On iOS 15 to 17? [rcky844](https://github.com/rcky844) keeps an unofficial build for older devices: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
@@ -78,7 +78,7 @@ the signature expires after 7 days and the sideloading tool has to refresh it; t
 <details>
 <summary><b>Install the Mac app</b></summary>
 
-1. Download [`Aura-mac-2.0.0-build.676.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) from the [Mac release](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676), which lists its SHA-256 checksum, and open it.
+1. Download [`Aura-mac-2.0.0-build.679.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) from the [Mac release](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679), which lists its SHA-256 checksum, and open it.
 2. Drag **Aura** onto **Applications**.
 3. Open Aura. The app is signed with a Developer ID and notarized by Apple, so it opens like any other app.
 4. Enter your server's address, username and password.
@@ -217,7 +217,7 @@ Aura plays the music you own. Import songs from Files on your iPhone or iPad and
 | **CarPlay** | Yes | No: re-signing drops Apple's CarPlay entitlement | – |
 | **Get It (Soulseek via your own slskd)** | No | Opt-in, Settings → Developer Options | Opt-in, Settings → Developer |
 | **NetEase lyrics-timing check** | No | Yes | Yes |
-| **Download** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Latest IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) |
+| **Download** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [Latest IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) |
 
 All free, with no account and no in-app purchases.
 

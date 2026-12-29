@@ -13,7 +13,7 @@
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Ko-fi에서 후원하기" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="IPA 다운로드" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676"><img src="docs/assets/btn-mac.svg" alt="Mac용 다운로드" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679"><img src="docs/assets/btn-mac.svg" alt="Mac용 다운로드" height="40"></a>
 <br>
 <a href="#주요-기능"><img src="docs/assets/btn-features.svg" alt="기능" height="40"></a>&nbsp;
 <a href="#소스에서-빌드"><img src="docs/assets/btn-source.svg" alt="소스에서 빌드" height="40"></a>
@@ -52,7 +52,7 @@
 <a name="aura-받기"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-phone.svg"><img src="docs/assets/readme/ko/get.svg" width="100%" align="top" alt="Aura 받기. 모두 무료이고, 계정도 앱 내 구입도 없어요."></picture>
 <a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-app-store-phone.svg"><img src="docs/assets/readme/ko/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. 지원 기기. iPhone, iPad, Apple Watch, CarPlay, Apple TV. 요구 사항. iOS 18, iPadOS 18, watchOS 11, tvOS 26. CarPlay. 지원. Get It(내 slskd를 통한 Soulseek). 미지원. NetEase 가사 타이밍 확인."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-ipa-phone.svg"><img src="docs/assets/readme/ko/get-ipa.svg" width="100%" align="top" alt="최신 IPA. IPA(사이드로드). 지원 기기. iPhone, iPad, Apple Watch. 요구 사항. iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구. CarPlay. 미지원: 재서명하면 Apple의 CarPlay 권한이 빠져요. Get It(내 slskd를 통한 Soulseek). 선택 사용, 설정 → Developer Options. NetEase 가사 타이밍 확인. 지원."></picture></a>
-<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-mac-phone.svg"><img src="docs/assets/readme/ko/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac(미리 보기). 지원 기기. Mac. 요구 사항. macOS 15, Apple 실리콘 또는 Intel. Get It(내 slskd를 통한 Soulseek). 선택 사용, 설정 → Developer. NetEase 가사 타이밍 확인. 지원."></picture></a>
+<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-mac-phone.svg"><img src="docs/assets/readme/ko/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac(미리 보기). 지원 기기. Mac. 요구 사항. macOS 15, Apple 실리콘 또는 Intel. Get It(내 slskd를 통한 Soulseek). 선택 사용, 설정 → Developer. NetEase 가사 타이밍 확인. 지원."></picture></a>
 </p>
 
 iOS 15~17을 쓰고 있다면 [rcky844](https://github.com/rcky844) 님이 구형 기기용 비공식 빌드를 관리합니다: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
@@ -78,7 +78,7 @@ iOS 15~17을 쓰고 있다면 [rcky844](https://github.com/rcky844) 님이 구�
 <details>
 <summary><b>Mac 앱 설치하기</b></summary>
 
-1. [Mac 릴리스](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676)(SHA-256 체크섬 포함)에서 [`Aura-mac-2.0.0-build.676.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg)를 다운로드해 여세요.
+1. [Mac 릴리스](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679)(SHA-256 체크섬 포함)에서 [`Aura-mac-2.0.0-build.679.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg)를 다운로드해 여세요.
 2. **Aura**를 **응용 프로그램**으로 드래그하세요.
 3. Aura를 여세요. 앱은 Developer ID로 서명되고 Apple의 공증을 받았기 때문에 다른 앱처럼 열려요.
 4. 서버 주소, 사용자 이름, 암호를 입력하세요.
@@ -216,7 +216,7 @@ Aura는 내가 가진 음악을 재생해요. iPhone이나 iPad의 파일 앱에
 | **CarPlay** | 지원 | 미지원: 재서명하면 Apple의 CarPlay 권한이 빠져요 | – |
 | **Get It(내 slskd를 통한 Soulseek)** | 미지원 | 선택 사용, 설정 → Developer Options | 선택 사용, 설정 → Developer |
 | **NetEase 가사 타이밍 확인** | 미지원 | 지원 | 지원 |
-| **다운로드** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [최신 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) |
+| **다운로드** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [최신 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) |
 
 모두 무료이고, 계정도 앱 내 구입도 없어요.
 

@@ -13,7 +13,7 @@ streaming sem perdas, letras que se acendem palavra por palavra, mixes feitos co
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="Me apoie no Ko-fi" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="Baixar o IPA" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676"><img src="docs/assets/btn-mac.svg" alt="Baixar para Mac" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679"><img src="docs/assets/btn-mac.svg" alt="Baixar para Mac" height="40"></a>
 <br>
 <a href="#o-que-ele-faz"><img src="docs/assets/btn-features.svg" alt="Recursos" height="40"></a>&nbsp;
 <a href="#compilar-a-partir-do-código"><img src="docs/assets/btn-source.svg" alt="Compilar a partir do código" height="40"></a>
@@ -52,7 +52,7 @@ streaming sem perdas, letras que se acendem palavra por palavra, mixes feitos co
 <a name="baixe-o-aura"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pt-BR/get-phone.svg"><img src="docs/assets/readme/pt-BR/get.svg" width="100%" align="top" alt="Baixe o Aura. Tudo gratuito, sem conta e sem compras dentro do app."></picture>
 <a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pt-BR/get-app-store-phone.svg"><img src="docs/assets/readme/pt-BR/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. Funciona em. iPhone, iPad, Apple Watch, CarPlay, Apple TV. Requer. iOS 18, iPadOS 18, watchOS 11, tvOS 26. CarPlay. Sim. Get It (Soulseek pelo seu próprio slskd). Não. Verificação de tempo das letras pela NetEase."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pt-BR/get-ipa-phone.svg"><img src="docs/assets/readme/pt-BR/get-ipa.svg" width="100%" align="top" alt="IPA mais recente. IPA (sideload). Funciona em. iPhone, iPad, Apple Watch. Requer. iOS 18, iPadOS 18, watchOS 11, uma ferramenta de sideload. CarPlay. Não: assinar de novo remove a permissão de CarPlay da Apple. Get It (Soulseek pelo seu próprio slskd). Opcional, Ajustes → Developer Options. Verificação de tempo das letras pela NetEase. Sim."></picture></a>
-<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pt-BR/get-mac-phone.svg"><img src="docs/assets/readme/pt-BR/get-mac.svg" width="100%" align="top" alt="DMG para Mac. Mac (prévia). Funciona em. Mac. Requer. macOS 15, Apple silicon ou Intel. Get It (Soulseek pelo seu próprio slskd). Opcional, Ajustes → Developer. Verificação de tempo das letras pela NetEase. Sim."></picture></a>
+<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pt-BR/get-mac-phone.svg"><img src="docs/assets/readme/pt-BR/get-mac.svg" width="100%" align="top" alt="DMG para Mac. Mac (prévia). Funciona em. Mac. Requer. macOS 15, Apple silicon ou Intel. Get It (Soulseek pelo seu próprio slskd). Opcional, Ajustes → Developer. Verificação de tempo das letras pela NetEase. Sim."></picture></a>
 </p>
 
 No iOS 15 a 17? [rcky844](https://github.com/rcky844) mantém uma versão não oficial para aparelhos antigos: [ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support).
@@ -79,7 +79,7 @@ do Aura.
 <details>
 <summary><b>Instalar o app para Mac</b></summary>
 
-1. Baixe [`Aura-mac-2.0.0-build.676.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) da [versão para Mac](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676), que informa seu checksum SHA-256, e abra-o.
+1. Baixe [`Aura-mac-2.0.0-build.679.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) da [versão para Mac](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679), que informa seu checksum SHA-256, e abra-o.
 2. Arraste o **Aura** para **Aplicativos**.
 3. Abra o Aura. O app é assinado com um Developer ID e notarizado pela Apple, então abre como qualquer outro app.
 4. Digite o endereço do seu servidor, seu usuário e sua senha.
@@ -219,7 +219,7 @@ O Aura toca a música que é sua. Importe músicas do app Arquivos no seu iPhone
 | **CarPlay** | Sim | Não: assinar de novo remove a permissão de CarPlay da Apple | – |
 | **Get It (Soulseek pelo seu próprio slskd)** | Não | Opcional, Ajustes → Developer Options | Opcional, Ajustes → Developer |
 | **Verificação de tempo das letras pela NetEase** | Não | Sim | Sim |
-| **Download** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [IPA mais recente](https://github.com/adrbn/aura/releases/latest) | [DMG para Mac](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) |
+| **Download** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [IPA mais recente](https://github.com/adrbn/aura/releases/latest) | [DMG para Mac](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) |
 
 Tudo gratuito, sem conta e sem compras dentro do app.
 

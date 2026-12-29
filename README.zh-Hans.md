@@ -13,7 +13,7 @@
 <a href="https://ko-fi.com/adrbn"><img src="docs/assets/kofi-support.png" alt="在 Ko-fi 上支持我" height="48"></a>
 <br><br>
 <a href="https://github.com/adrbn/aura/releases/latest"><img src="docs/assets/btn-download.svg" alt="下载 IPA" height="40"></a>&nbsp;
-<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676"><img src="docs/assets/btn-mac.svg" alt="下载 Mac 版" height="40"></a>
+<a href="https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679"><img src="docs/assets/btn-mac.svg" alt="下载 Mac 版" height="40"></a>
 <br>
 <a href="#功能"><img src="docs/assets/btn-features.svg" alt="功能" height="40"></a>&nbsp;
 <a href="#从源代码构建"><img src="docs/assets/btn-source.svg" alt="从源代码构建" height="40"></a>
@@ -52,7 +52,7 @@
 <a name="获取-aura"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-phone.svg"><img src="docs/assets/readme/zh-Hans/get.svg" width="100%" align="top" alt="获取 Aura。 全部免费，无需账户，没有 App 内购买。"></picture>
 <a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-app-store-phone.svg"><img src="docs/assets/readme/zh-Hans/get-app-store.svg" width="100%" align="top" alt="App Store. App Store。 运行于。 iPhone、iPad、Apple Watch、CarPlay、Apple TV。 需要。 iOS 18、iPadOS 18、watchOS 11、tvOS 26。 CarPlay。 有。 Get It（通过你自己的 slskd 使用 Soulseek）。 无。 NetEase 歌词时间轴检查。"></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-ipa-phone.svg"><img src="docs/assets/readme/zh-Hans/get-ipa.svg" width="100%" align="top" alt="最新 IPA. IPA（侧载）。 运行于。 iPhone、iPad、Apple Watch。 需要。 iOS 18、iPadOS 18、watchOS 11，一个侧载工具。 CarPlay。 无：重新签名会丢失 Apple 的 CarPlay 授权。 Get It（通过你自己的 slskd 使用 Soulseek）。 需手动开启，设置 → Developer Options。 NetEase 歌词时间轴检查。 有。"></picture></a>
-<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-mac-phone.svg"><img src="docs/assets/readme/zh-Hans/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac（预览版）。 运行于。 Mac。 需要。 macOS 15，Apple 芯片或 Intel。 Get It（通过你自己的 slskd 使用 Soulseek）。 需手动开启，设置 → Developer。 NetEase 歌词时间轴检查。 有。"></picture></a>
+<a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-mac-phone.svg"><img src="docs/assets/readme/zh-Hans/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac（预览版）。 运行于。 Mac。 需要。 macOS 15，Apple 芯片或 Intel。 Get It（通过你自己的 slskd 使用 Soulseek）。 需手动开启，设置 → Developer。 NetEase 歌词时间轴检查。 有。"></picture></a>
 </p>
 
 还在用 iOS 15 至 17？[rcky844](https://github.com/rcky844) 维护着一个面向旧设备的非官方版本：[ancient-ios-support](https://github.com/rcky844/aura/tree/ancient-ios-support)。
@@ -78,7 +78,7 @@
 <details>
 <summary><b>安装 Mac 应用</b></summary>
 
-1. 从 [Mac 版发布](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.676)（列有 SHA-256 校验和）下载 [`Aura-mac-2.0.0-build.676.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) 并打开。
+1. 从 [Mac 版发布](https://github.com/adrbn/aura/releases/tag/v2.0.0-build.679)（列有 SHA-256 校验和）下载 [`Aura-mac-2.0.0-build.679.dmg`](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) 并打开。
 2. 把 **Aura** 拖到 **应用程序**。
 3. 打开 Aura。应用使用 Developer ID 签名并经过 Apple 公证，所以和其他应用一样可以直接打开。
 4. 输入服务器地址、用户名和密码。
@@ -214,7 +214,7 @@ Aura 播放你拥有的音乐。在 iPhone 或 iPad 上从“文件”导入歌�
 | **CarPlay** | 有 | 无：重新签名会丢失 Apple 的 CarPlay 授权 | – |
 | **Get It（通过你自己的 slskd 使用 Soulseek）** | 无 | 需手动开启，设置 → Developer Options | 需手动开启，设置 → Developer |
 | **NetEase 歌词时间轴检查** | 无 | 有 | 有 |
-| **下载** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [最新 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.676/Aura-mac-2.0.0-build.676.dmg) |
+| **下载** | [App Store](https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github) | [最新 IPA](https://github.com/adrbn/aura/releases/latest) | [Mac DMG](https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg) |
 
 全部免费，无需账户，没有 App 内购买。
 
