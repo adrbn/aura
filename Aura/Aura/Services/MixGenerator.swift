@@ -138,10 +138,18 @@ struct MixCache {
 
     /// Scoped per server too: mix ids repeat across servers ("now", "chill", "genre_rock"),
     /// so one global dictionary let saving a mix on one server un-mark it on another.
-    func setSavedSignature(_ signature: String, mixId: String, for serverId: UUID?) {
+    func setSavedSignature(_ signature: String, playlistId: String? = nil, mixId: String, for serverId: UUID?) {
         var sigs = signatures(for: serverId)
         sigs[mixId] = signature
         defaults.set(sigs, forKey: key("signatures", serverId))
+        var ids = defaults.dictionary(forKey: key("playlists", serverId)) ?? [:]
+        ids[mixId] = playlistId
+        defaults.set(ids, forKey: key("playlists", serverId))
+    }
+
+    /// The playlist a mix was last saved as. Nil when it was saved before this was kept.
+    func savedPlaylistId(mixId: String, for serverId: UUID?) -> String? {
+        defaults.dictionary(forKey: key("playlists", serverId))?[mixId] as? String
     }
 
     // MARK: Served
@@ -163,7 +171,7 @@ struct MixCache {
     /// mixes don't outlive it — the same tidy-up `removeServer` already does for the
     /// server's Keychain password.
     func removeAll(for serverId: UUID?) {
-        for name in ["contents", "date", "bucket", "signatures", "served"] {
+        for name in ["contents", "date", "bucket", "signatures", "playlists", "served"] {
             defaults.removeObject(forKey: key(name, serverId))
         }
     }
@@ -692,8 +700,21 @@ final class MixGenerator {
     }
 
     /// Record that the current version of this mix has been saved as a playlist.
-    func markSavedAsPlaylist(_ mix: Mix) {
-        cache.setSavedSignature(signature(for: mix), mixId: mix.id, for: loadedServerId)
+    func markSavedAsPlaylist(_ mix: Mix, playlistId: String) {
+        cache.setSavedSignature(signature(for: mix), playlistId: playlistId, mixId: mix.id, for: loadedServerId)
+    }
+
+    /// The playlist this mix was saved as, for its button to open. Nil once it is gone from
+    /// the server: the mix can then be saved again.
+    func savedPlaylist(of mix: Mix, server: ServerConfig) async throws -> Playlist? {
+        Self.savedPlaylist(id: cache.savedPlaylistId(mixId: mix.id, for: loadedServerId), title: mix.title,
+                           in: try await SubsonicClient.shared.getPlaylists(server: server))
+    }
+
+    static func savedPlaylist(id: String?, title: String, in playlists: [Playlist]) -> Playlist? {
+        if let id { return playlists.first { $0.id == id } }
+        // Saved before the id was kept: the latest under the mix's name and a day.
+        return playlists.filter { $0.name.hasPrefix("\(title), ") }.max { ($0.changed ?? "") < ($1.changed ?? "") }
     }
 }
 

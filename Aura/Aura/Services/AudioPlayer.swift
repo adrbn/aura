@@ -2780,7 +2780,19 @@ final class AudioPlayer {
         var ahead = Array(userQueue.lazy.filter { !$0.isPreview }.prefix(count))
         ahead += queue.dropFirst(queueIndex + 1).lazy.filter { !$0.isPreview }.prefix(count - ahead.count)
         if ahead.isEmpty, count > 0, goesRound, let first = queue.first, !first.isPreview { ahead = [first] }
-        return ahead
+        return Self.fitting(ahead, cacheMB: AppSettings.shared.cacheMaxSize,
+                            bitRate: AppSettings.shared.effectiveStreamingQuality.bitRate)
+    }
+
+    /// As many of these as half the cache holds, two at least: long lossless songs in a small
+    /// one pushed out the very next to play.
+    static func fitting(_ songs: [Song], cacheMB: Int, bitRate: Int?) -> [Song] {
+        var room = cacheMB * 500_000
+        return songs.enumerated().prefix { index, song in
+            // kbps to bytes a second; the file as it is when nothing converts it.
+            room -= bitRate.map { $0 * 125 * (song.duration ?? 240) } ?? song.size ?? 30_000_000
+            return index < 2 || room >= 0
+        }.map(\.element)
     }
 
     /// Begin caching the next track in queue when the current song is near completion
@@ -3573,17 +3585,17 @@ final class AudioPlayer {
 
     /// Saves the radio as a playlist — the one of the same name, if there is one. The id of
     /// the playlist saved, nil when it couldn't be.
-    func saveRadioPlaylist() async -> String? {
+    func saveRadioPlaylist() async -> Playlist? {
         guard !radioPlaylistSongs.isEmpty,
               let server = ServerManager.shared.currentServer else { return nil }
         do {
             let songIds = radioPlaylistSongs.map { $0.id }
             // Check if a playlist with the same name already exists to avoid duplicates
             let playlists = try await SubsonicClient.shared.getPlaylists(server: server)
-            let existingId = playlists.first(where: { $0.name == radioPlaylistName })?.id
+            let existing = playlists.first(where: { $0.name == radioPlaylistName })
             let saved = try await SubsonicClient.shared.createPlaylist(server: server, name: radioPlaylistName,
-                                                                       songIds: songIds, playlistId: existingId)
-            return existingId ?? saved.id
+                                                                       songIds: songIds, playlistId: existing?.id)
+            return existing ?? saved
         } catch {
             AppLogger.shared.log("❌ Failed to save radio playlist: \(error.localizedDescription)")
             return nil

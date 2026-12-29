@@ -290,7 +290,7 @@ private struct MacPlaybackSettings: View {
         }
         SettingsCard {
             SettingsRow(title: "Songs Loaded Ahead", last: true) {
-                Chips(options: [0, 1, 2], selection: $settings.songsLoadedAhead) { "\($0)" }
+                Chips(options: [0, 1, 2, 5], selection: $settings.songsLoadedAhead) { "\($0)" }
             }
         }
         SettingsCard(title: "Sound") {

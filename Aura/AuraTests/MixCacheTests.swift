@@ -170,6 +170,29 @@ struct MixCacheTests {
         }
     }
 
+    @Test("a saved mix leads to its playlist, until that one is deleted")
+    func savedMixFindsItsPlaylist() throws {
+        try withDefaults { defaults in
+            let cache = MixCache(defaults: defaults)
+            cache.setSavedSignature("sig", playlistId: "p1", mixId: "now", for: serverA)
+            #expect(cache.savedPlaylistId(mixId: "now", for: serverA) == "p1")
+            #expect(cache.savedPlaylistId(mixId: "now", for: serverB) == nil)
+            cache.removeAll(for: serverA)
+            #expect(cache.savedPlaylistId(mixId: "now", for: serverA) == nil)
+        }
+        func playlist(_ id: String, _ name: String, _ changed: String) -> Playlist {
+            Playlist(id: id, name: name, songCount: 1, duration: nil, coverArt: nil, owner: nil,
+                     created: nil, changed: changed, comment: nil, public: nil)
+        }
+        let all = [playlist("p1", "Energy Mix, Dec 28", "2026-12-28"), playlist("p2", "Energy Mix, Dec 29", "2026-12-29"),
+                   playlist("p3", "Energy Mix for Later", "2026-12-30")]
+        #expect(MixGenerator.savedPlaylist(id: "p1", title: "Energy Mix", in: all)?.id == "p1")
+        #expect(MixGenerator.savedPlaylist(id: "gone", title: "Energy Mix", in: all) == nil)
+        // Saved before Aura kept the id: the latest one under the mix's name.
+        #expect(MixGenerator.savedPlaylist(id: nil, title: "Energy Mix", in: all)?.id == "p2")
+        #expect(MixGenerator.savedPlaylist(id: nil, title: "Chill Mix", in: all) == nil)
+    }
+
     // MARK: Removing a server
 
     @Test("removing a server takes its mixes with it")

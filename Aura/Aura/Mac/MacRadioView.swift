@@ -6,7 +6,8 @@ struct MacRadioRoute: Hashable {}
 
 struct MacRadioView: View {
     @State private var player = AudioPlayer.shared
-    @State private var isSaved = false
+    @State private var savedPlaylist: Playlist?
+    private var isSaved: Bool { savedPlaylist != nil }
     @State private var isSaving = false
     @Environment(\.appAccentColor) private var accentColor
 
@@ -32,14 +33,14 @@ struct MacRadioView: View {
                 MacPlayPill { player.playRadioPlaylistFromIndex(0) }
                     .disabled(songs.isEmpty)
                 SaveAsPlaylistButton(isSaving: isSaving, isSaved: isSaved, accent: accentColor) {
-                    Task { await save() }
+                    if let savedPlaylist { player.pendingPlaylistId = savedPlaylist.id } else { Task { await save() } }
                 }
                 .minimumScaleFactor(0.8)
                 .frame(width: 180)
                 .disabled(songs.isEmpty || isAwaitingSongs)
                 Button {
                     player.refreshRadioQueue()
-                    isSaved = false   // new songs, a new version to save
+                    savedPlaylist = nil   // new songs, a new version to save
                 } label: { Label("Refresh Songs", systemImage: "arrow.trianglehead.2.clockwise") }
                     .labelStyle(.iconOnly)
                     .help("Refresh Songs")
@@ -53,6 +54,7 @@ struct MacRadioView: View {
             }
         }
         .navigationTitle(player.radioPlaylistName)
+        .onChange(of: player.radioPlaylistName) { savedPlaylist = nil }
         // A row double-clicked plays with the radio's source: keep it going as a radio, as
         // the phone's rows do.
         .onChange(of: player.playbackSource) { _, playing in
@@ -65,16 +67,16 @@ struct MacRadioView: View {
         guard !isSaving, !songs.isEmpty else { return }
         isSaving = true
         defer { isSaving = false }
-        guard let playlistId = await player.saveRadioPlaylist() else {
+        guard let saved = await player.saveRadioPlaylist() else {
             ToastManager.shared.show(String(localized: "Couldn’t save radio"), icon: "exclamationmark.triangle.fill")
             return
         }
-        isSaved = true
+        savedPlaylist = saved
         ToastManager.shared.show(String(localized: "Saved to your playlists"))
         let spec = RadioCoverSpec(songs: songs,
                                   fallbackName: player.radioPlaylistName.replacingOccurrences(of: "Radio: ", with: ""))
         guard let cover = await spec.jpeg(), let server = ServerManager.shared.currentServer else { return }
-        await PlaylistCovers.upload(cover, playlistId: playlistId, server: server)
+        await PlaylistCovers.upload(cover, playlistId: saved.id, server: server)
     }
 }
 

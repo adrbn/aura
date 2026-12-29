@@ -18,6 +18,9 @@ struct MixDetailView: View {
     @Environment(\.appAccentColor) private var accentColor
     @State private var isSaving = false
     @State private var isSaved = false
+    /// The playlist it was saved as, and that playlist once its button opens it.
+    @State private var savedPlaylist: Playlist?
+    @State private var openedPlaylist: Playlist?
     /// The cover's colour, once its photo is in.
     @State private var tint: UIColor?
     @State private var radarService = RadarService.shared
@@ -122,7 +125,15 @@ struct MixDetailView: View {
             }
         }
         .auraSettledNavigationDestination(item: $openedRelease) { RadarReleaseView(release: $0) }
-        .task(id: shown.songs.map(\.id)) { isSaved = MixGenerator.shared.isSavedAsPlaylist(shown) }
+        .auraSettledNavigationDestination(item: $openedPlaylist) { PlaylistDetailView(playlistId: $0.id, seed: $0) }
+        .task(id: shown.songs.map(\.id)) {
+            isSaved = MixGenerator.shared.isSavedAsPlaylist(shown)
+            guard isSaved, let server = ServerManager.shared.currentServer else { return savedPlaylist = nil }
+            do {
+                savedPlaylist = try await MixGenerator.shared.savedPlaylist(of: shown, server: server)
+                isSaved = savedPlaylist != nil
+            } catch { AppLogger.shared.log("⚠️ Saved mix not looked up: \(error.localizedDescription)") }
+        }
         .task {
             if mix.kind == .radar {
                 await radarService.refreshIfNeeded()
@@ -206,9 +217,11 @@ struct MixDetailView: View {
                     .disabled(!canPlay)
                 // Not on the radar or Discover Daily: previews aren't server songs.
                 if !shown.songs.isEmpty && mix.kind != .radar && mix.kind != .discoverDaily {
-                    CoverHeroKit.circle(isSaved ? "checkmark" : "text.badge.plus") { Task { await save() } }
-                        .disabled(isSaving || isSaved)
-                        .accessibilityLabel(isSaved ? Text("Saved") : Text("Save as Playlist"))
+                    CoverHeroKit.circle(isSaved ? "checkmark" : "text.badge.plus") {
+                        if isSaved { openedPlaylist = savedPlaylist } else { Task { await save() } }
+                    }
+                    .disabled(isSaving || isSaved && savedPlaylist == nil)
+                    .accessibilityLabel(isSaved ? Text("View Saved Playlist") : Text("Save as Playlist"))
                 } else {
                     // Radar and Discover Daily are previews: no playlist to save them in,
                     // but they queue like any song.
@@ -228,17 +241,19 @@ struct MixDetailView: View {
         do {
             // Avoid duplicates: update an existing playlist with the same name.
             let existing = try await SubsonicClient.shared.getPlaylists(server: server)
-            let existingId = existing.first(where: { $0.name == name })?.id
-            let saved = try await SubsonicClient.shared.createPlaylist(
-                server: server, name: name, songIds: shown.songs.map { $0.id }, playlistId: existingId
+            let known = existing.first(where: { $0.name == name })
+            let created = try await SubsonicClient.shared.createPlaylist(
+                server: server, name: name, songIds: shown.songs.map { $0.id }, playlistId: known?.id
             )
-            MixGenerator.shared.markSavedAsPlaylist(shown)
+            let saved = known ?? created
+            MixGenerator.shared.markSavedAsPlaylist(shown, playlistId: saved.id)
+            savedPlaylist = saved
             isSaved = true
             // The button turns to a check: that says it, with a tap felt, no pill.
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             // The mix's cover goes along, photo in, instead of the server's collage of its songs.
             if let cover = await EditorialMixCover.jpeg(of: shown) {
-                await PlaylistCovers.upload(cover, playlistId: existingId ?? saved.id, server: server)
+                await PlaylistCovers.upload(cover, playlistId: saved.id, server: server)
             }
         } catch {
             AppLogger.shared.log("❌ Failed to save mix: \(error.localizedDescription)")

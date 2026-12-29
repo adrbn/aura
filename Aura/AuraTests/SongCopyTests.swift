@@ -5,6 +5,24 @@ import Testing
 
 /// A server that takes every request and never answers, so a copy stays under way.
 @Suite(.serialized) struct SongCopyTests {
+    /// Five long lossless songs in a small cache would push out the very next one to play.
+    @Test func songsAheadFitInHalfTheCache() throws {
+        func songs(_ megabytes: Int) throws -> [Song] {
+            try (0..<5).map {
+                try JSONDecoder().decode(Song.self, from: Data(
+                    #"{"id":"\#($0)","title":"t","duration":240,"size":\#(megabytes * 1_000_000)}"#.utf8))
+            }
+        }
+        let flac = try songs(30), hiRes = try songs(200)
+        #expect(AudioPlayer.fitting(flac, cacheMB: 2048, bitRate: nil).count == 5)
+        #expect(AudioPlayer.fitting(flac, cacheMB: 256, bitRate: nil).map(\.id) == (0..<4).map(String.init))
+        // Two at least, as before, however large they are.
+        #expect(AudioPlayer.fitting(hiRes, cacheMB: 512, bitRate: nil).count == 2)
+        // Converted to 320 kbps they are 10 MB each, whatever the file weighs on the server.
+        #expect(AudioPlayer.fitting(hiRes, cacheMB: 512, bitRate: 320).count == 5)
+        #expect(AudioPlayer.fitting([], cacheMB: 512, bitRate: nil).isEmpty)
+    }
+
     @Test func copiesRunOneAtATimeAndStopWithTheSkip() async throws {
         let listener = try NWListener(using: .tcp, on: .any)
         let held = Held()

@@ -85,6 +85,8 @@ struct MacMixDetailView: View {
     @State private var player = AudioPlayer.shared
     @State private var isSaving = false
     @State private var isSaved = false
+    /// The playlist it was saved as, which its button opens.
+    @State private var savedPlaylist: Playlist?
     @Environment(\.appAccentColor) private var accentColor
 
     var body: some View {
@@ -102,8 +104,9 @@ struct MacMixDetailView: View {
                 // previews aren't server songs.
                 if !mix.songs.isEmpty && mix.kind != .radar && mix.kind != .discoverDaily {
                     SaveAsPlaylistButton(isSaving: isSaving, isSaved: isSaved, accent: accentColor) {
-                        Task { await save() }
+                        if isSaved { AudioPlayer.shared.pendingPlaylistId = savedPlaylist?.id } else { Task { await save() } }
                     }
+                    .disabled(isSaved && savedPlaylist == nil)
                     .minimumScaleFactor(0.8)
                     .frame(width: 180)
                 }
@@ -112,7 +115,14 @@ struct MacMixDetailView: View {
             MacSongTable(songs: mix.songs, source: .mix(id: mix.id, name: mix.title))
         }
         .navigationTitle(mix.title)
-        .task(id: mix.songs.map(\.id)) { isSaved = MixGenerator.shared.isSavedAsPlaylist(mix) }
+        .task(id: mix.songs.map(\.id)) {
+            isSaved = MixGenerator.shared.isSavedAsPlaylist(mix)
+            guard isSaved, let server = ServerManager.shared.currentServer else { return savedPlaylist = nil }
+            do {
+                savedPlaylist = try await MixGenerator.shared.savedPlaylist(of: mix, server: server)
+                isSaved = savedPlaylist != nil
+            } catch { AppLogger.shared.log("⚠️ Saved mix not looked up: \(error.localizedDescription)") }
+        }
     }
 
     /// Saved under the mix's name and the day, over a playlist of that name if there is one,
@@ -124,15 +134,17 @@ struct MacMixDetailView: View {
         let name = "\(mix.title), \(Date().formatted(.dateTime.month(.abbreviated).day()))"
         do {
             let existing = try await SubsonicClient.shared.getPlaylists(server: server)
-            let existingId = existing.first(where: { $0.name == name })?.id
-            let saved = try await SubsonicClient.shared.createPlaylist(
-                server: server, name: name, songIds: mix.songs.map { $0.id }, playlistId: existingId
+            let known = existing.first(where: { $0.name == name })
+            let created = try await SubsonicClient.shared.createPlaylist(
+                server: server, name: name, songIds: mix.songs.map { $0.id }, playlistId: known?.id
             )
-            MixGenerator.shared.markSavedAsPlaylist(mix)
+            let saved = known ?? created
+            MixGenerator.shared.markSavedAsPlaylist(mix, playlistId: saved.id)
+            savedPlaylist = saved
             isSaved = true
             ToastManager.shared.show(String(localized: "Saved “\(mix.title)” to your playlists"))
             if let cover = await EditorialMixCover.jpeg(of: mix) {
-                await PlaylistCovers.upload(cover, playlistId: existingId ?? saved.id, server: server)
+                await PlaylistCovers.upload(cover, playlistId: saved.id, server: server)
             }
         } catch {
             AppLogger.shared.log("❌ Failed to save mix: \(error.localizedDescription)")

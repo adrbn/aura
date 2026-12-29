@@ -371,7 +371,7 @@ final class AppSettings {
     var landscapeClockEnabled: Bool = true
     /// The Lock Screen's side buttons go back and forward 15 seconds instead of changing song.
     var lockScreenSkip: Bool = false
-    /// How many of the next songs are fetched whole while one plays, 0 to 2: fewer on a small
+    /// How many of the next songs are fetched whole while one plays, 0 to 5: fewer on a small
     /// data plan, more where the network comes and goes.
     var songsLoadedAhead: Int = 2
     /// The mini player rides in the tab bar (iOS 26.1+), folding in between the first tab

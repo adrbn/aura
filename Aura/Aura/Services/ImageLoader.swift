@@ -1011,7 +1011,9 @@ struct CoverArtAsyncImage: View {
     }
 
     var body: some View {
-        Group {
+        // A stack, not a `Group`: a group hands the caller's transition to the picture, so in Now
+        // Playing one read back just after opening slid in from the right, as for a new song.
+        ZStack {
             if let img = resolvedImage {
                 // Filled, as the small covers are: a cover a little off square (a scanned
                 // sleeve) left the rounded corners on empty space and showed square ones.

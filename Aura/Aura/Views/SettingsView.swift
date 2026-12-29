@@ -512,6 +512,7 @@ struct SettingsView: View {
                     Text("None").tag(0)
                     Text(verbatim: "1").tag(1)
                     Text(verbatim: "2").tag(2)
+                    Text(verbatim: "5").tag(5)
                 }
 
                 // Lossless never converts, so the format only matters below it.

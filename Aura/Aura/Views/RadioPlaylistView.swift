@@ -4,7 +4,11 @@ import SwiftUI
 struct RadioPlaylistView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(\.appAccentColor) private var accentColor
-    @State private var isSaved = false
+    /// The playlist it was saved as, and that playlist once its button opens it.
+    @State private var savedPlaylist: Playlist?
+    @State private var savedIds: [String] = []
+    @State private var openedPlaylist: Playlist?
+    private var isSaved: Bool { savedPlaylist != nil }
     @State private var isSaving = false
     /// The radio cover's colour: its seed artist's photo.
     @State private var tint: (seed: String, color: UIColor)?
@@ -96,16 +100,28 @@ struct RadioPlaylistView: View {
         .onAppear {
             // Saved before, same songs: keep showing it saved when the page comes back.
             let ids = player.radioPlaylistSongs.map(\.id)
-            isSaved = !ids.isEmpty && OfflinePlaylistsStore.shared.playlists.contains {
+            guard savedPlaylist == nil || ids != savedIds else { return }
+            savedIds = ids
+            let kept = OfflinePlaylistsStore.shared.playlists.first {
                 $0.name == player.radioPlaylistName && $0.songs.map(\.id) == ids
             }
+            savedPlaylist = ids.isEmpty ? nil : kept?.asPlaylist
         }
+        // Another radio begun over this page.
+        .onChange(of: player.radioPlaylistName) { savedPlaylist = nil }
+        .task {
+            // Back from that playlist, deleted there: the radio can be saved again.
+            guard let id = savedPlaylist?.id, let server = ServerManager.shared.currentServer,
+                  let all = try? await SubsonicClient.shared.getPlaylists(server: server) else { return }
+            if savedPlaylist?.id == id, !all.contains(where: { $0.id == id }) { savedPlaylist = nil }
+        }
+        .auraSettledNavigationDestination(item: $openedPlaylist) { PlaylistDetailView(playlistId: $0.id, seed: $0) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         player.refreshRadioQueue()
-                        isSaved = false   // refreshed songs → offer saving the new version again
+                        savedPlaylist = nil   // refreshed songs → offer saving the new version again
                     } label: {
                         Label("Refresh Songs", systemImage: "arrow.trianglehead.2.clockwise")
                     }
@@ -170,11 +186,13 @@ struct RadioPlaylistView: View {
                     .disabled(songs.isEmpty)
                     // Greyed until there is a song: a disabled button otherwise looks the same.
                     .opacity(songs.isEmpty ? 0.4 : 1)
-                CoverHeroKit.circle(isSaved ? "checkmark" : "text.badge.plus") { Task { await save() } }
+                CoverHeroKit.circle(isSaved ? "checkmark" : "text.badge.plus") {
+                    if let savedPlaylist { openedPlaylist = savedPlaylist } else { Task { await save() } }
+                }
                     // Would save a one-song playlist out of a radio still being built.
-                    .disabled(songs.isEmpty || player.isFetchingRadioSongs || isSaving || isSaved)
+                    .disabled(songs.isEmpty || player.isFetchingRadioSongs || isSaving)
                     .opacity(songs.isEmpty || player.isFetchingRadioSongs ? 0.4 : 1)
-                    .accessibilityLabel(isSaved ? Text("Saved") : Text("Save as Playlist"))
+                    .accessibilityLabel(isSaved ? Text("View Saved Playlist") : Text("Save as Playlist"))
             }
         }
     }
@@ -184,17 +202,18 @@ struct RadioPlaylistView: View {
         guard !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
-        guard let playlistId = await player.saveRadioPlaylist() else {
+        savedIds = player.radioPlaylistSongs.map(\.id)
+        guard let saved = await player.saveRadioPlaylist() else {
             ToastManager.shared.show(String(localized: "Couldn’t save radio"), icon: "exclamationmark.triangle.fill")
             return
         }
-        isSaved = true
+        savedPlaylist = saved
         // The button turns to a check: that says it, with a tap felt, no pill.
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         let spec = RadioCoverSpec(songs: player.radioPlaylistSongs,
                                   fallbackName: player.radioPlaylistName.replacingOccurrences(of: "Radio: ", with: ""))
         guard let cover = await spec.jpeg(), let server = ServerManager.shared.currentServer else { return }
-        await PlaylistCovers.upload(cover, playlistId: playlistId, server: server)
+        await PlaylistCovers.upload(cover, playlistId: saved.id, server: server)
     }
 }
 #endif
@@ -275,7 +294,7 @@ struct NonstopView: View {
 #endif
 
 /// Save as Playlist, saying what it is doing: it breathes while the playlist is written, then
-/// stays as Saved until there is a new version to save.
+/// stays as Saved, and opens that playlist, until there is a new version to save.
 struct SaveAsPlaylistButton: View {
     let isSaving: Bool
     let isSaved: Bool
@@ -308,7 +327,8 @@ struct SaveAsPlaylistButton: View {
             .animation(.easeInOut(duration: 0.25), value: isSaving)
         }
         .buttonStyle(.borderless)
-        .disabled(isSaving || isSaved)
+        .disabled(isSaving)
+        .help(isSaved ? Text("View Saved Playlist") : Text("Save as Playlist"))
         .onChange(of: isSaving, initial: true) { _, saving in
             guard saving else { breathing = false; return }
             withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { breathing = true }
