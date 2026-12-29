@@ -48,6 +48,17 @@ enum CoverPortraits {
     /// Reads under way, so two covers leading with the same artist share one.
     private static let inFlight = OSAllocatedUnfairLock(initialState: [String: Task<CoverPortrait?, Never>]())
     private static let context = CIContext()
+    /// Vision holds its thread, and its text reader waits there for a Swift task of its own. On
+    /// Swift's shared threads, one per core, a few photos at once left that task none to run on
+    /// and froze the whole app, "Connecting…" included. Reads get threads of their own.
+    private static let reader: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 3
+        // Asked for by a cover on screen: at utility priority the analysis waited behind the
+        // launch's other work, 9 s and more, with every mix left flat.
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
 
     static func cached(_ key: String, subject: Bool) -> CoverPortrait? {
         guard let hit = cache.object(forKey: key as NSString) else { return nil }
@@ -78,8 +89,8 @@ enum CoverPortraits {
         }
     }
 
-    private static func read(key: String, subject: Bool,
-                             image: @escaping @Sendable () async -> UIImage?) async -> CoverPortrait? {
+    static func read(key: String, subject: Bool,
+                     image: @escaping @Sendable () async -> UIImage?) async -> CoverPortrait? {
         if let hit = cached(key, subject: subject) { return hit }
         let flightKey = "\(key)|\(subject)"
         let task = inFlight.withLock { tasks -> Task<CoverPortrait?, Never> in
@@ -87,11 +98,11 @@ enum CoverPortraits {
             let task = Task<CoverPortrait?, Never> {
                 guard let picture = await image() else { return nil }
                 if let cg = picture.cgImage, CoverImaging.looksBlank(cg) { return nil }
-                // Asked for by a cover on screen: at utility priority the analysis waited
-                // behind the launch's other work, 9 s and more, with every mix left flat.
-                let portrait = await Task.detached(priority: .userInitiated) {
-                    analyse(picture, artistId: key, subject: subject)
-                }.value
+                let portrait = await withCheckedContinuation { done in
+                    reader.addOperation {
+                        done.resume(returning: analyse(picture, artistId: key, subject: subject))
+                    }
+                }
                 if let portrait { cache.setObject(portrait, forKey: key as NSString) }
                 return portrait
             }

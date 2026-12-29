@@ -313,6 +313,7 @@
 		DEABC7016E77EFB943EC9127 /* WrappedExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F0DA308B12AEA03A7EC3662 /* WrappedExtras.swift */; };
 		DF00AD8E1B03C8CD52B09E3B /* LibraryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA1BF8EC267E322EA33E1E4 /* LibraryPage.swift */; };
 		DF51855EEBA2A5858C66DCA7 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5631602763221C8F4A47D9BD /* InfoPlist.xcstrings */; };
+		E007C1CA9C245D550CD2E925 /* CoverPortraitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF8BD9F5C1EDCA546A3E01DB /* CoverPortraitTests.swift */; };
 		E10000010000000000000001 /* AuraApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000001 /* AuraApp.swift */; };
 		E10000010000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000002 /* ContentView.swift */; };
 		E10000010000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000003 /* Assets.xcassets */; };
@@ -695,6 +696,7 @@
 		AA11BB22CC33DD44EE55F402 /* LyricWordTimingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LyricWordTimingTests.swift; sourceTree = "<group>"; };
 		AAEB2AEB2052627E49050B2F /* UpNextPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UpNextPage.swift; sourceTree = "<group>"; };
 		AC64675BCED89523D6B47E4D /* MacNowPlayingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacNowPlayingView.swift; sourceTree = "<group>"; };
+		AF8BD9F5C1EDCA546A3E01DB /* CoverPortraitTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CoverPortraitTests.swift; sourceTree = "<group>"; };
 		B234276375E81DDFE1A0C698 /* SettingsTravelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsTravelTests.swift; sourceTree = "<group>"; };
 		B473B77C7F39B4A0C89FD065 /* LyricsOnServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LyricsOnServer.swift; sourceTree = "<group>"; };
 		B7A1C0DE0000000000000002 /* MacPlaylistSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlaylistSheets.swift; sourceTree = "<group>"; };
@@ -1019,6 +1021,7 @@
 				C04CED48A5F86183FEA6B524 /* WatchCoverTests.swift */,
 				1710D3F838BC50EB332BF708 /* WatchRemoteTests.swift */,
 				D380752FA682EEDEB292627B /* WatchAccentTests.swift */,
+				AF8BD9F5C1EDCA546A3E01DB /* CoverPortraitTests.swift */,
 			);
 			name = AuraTests;
 			path = AuraTests;
@@ -2109,6 +2112,7 @@
 				8485F83534FF8ED02FB8665F /* WatchCoverTests.swift in Sources */,
 				B2DF8C06BBF0D258ADD82478 /* WatchRemoteTests.swift in Sources */,
 				C09A7741C5E3A35CC4B8AA59 /* WatchAccentTests.swift in Sources */,
+				E007C1CA9C245D550CD2E925 /* CoverPortraitTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
