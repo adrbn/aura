@@ -20,7 +20,7 @@
 
 <sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store에서</a> <b>Aura: Navidrome Music Player</b>(으)로 제공 · 무료 오픈 소스 · 서버가 있어도, 없어도</sub>
 <br>
-<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
+<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 18 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
 [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · 한국어 · [Русский](README.ru.md)
 
@@ -45,12 +45,12 @@
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/watch-phone.svg"><img src="docs/assets/readme/watch.svg" width="100%" align="top" alt="Apple Watch"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/mac-phone.svg"><img src="docs/assets/readme/ko/mac.svg" width="100%" align="top" alt="Mac. macOS 15. iPhone 앱과 같은 코드로 만들었어요. 사이드바가 있는 창 하나에 보관함 전체가 들어 있어요. 다음 재생은 드래그로 순서를 바꾸는 사이드 패널이고, 오른쪽 클릭으로 다음에 재생, 라디오 시작, 평점, 다운로드를 할 수 있어요. 전체 화면 가사, Radar, Wrapped, 다운로드, 이퀄라이저, 메뉴 막대 플레이어도 있어요."></picture>
 <img src="docs/assets/readme/mac.svg" width="100%" align="top" alt="Mac">
-<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/tv-phone.svg"><img src="docs/assets/readme/ko/tv.svg" width="100%" align="top" alt="Apple TV. tvOS 26, App Store에서. 믹스가 있는 홈, 정렬과 필터가 있는 보관함, 검색, 앨범과 아티스트 페이지, 그리고 흐린 앨범 커버 위에 전체 화면으로 뜨는 지금 재생 중. 가사는 노래에 맞춰 흘러가요. 리모컨을 5초 동안 만지지 않으면 컨트롤이 사라지고 커버, 노래, 가사만 남고, 가사는 TV, iPhone, Mac에서 더 크게 설정할 수 있어요."></picture>
+<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/tv-phone.svg"><img src="docs/assets/readme/ko/tv.svg" width="100%" align="top" alt="Apple TV. tvOS 18, App Store에서. 믹스가 있는 홈, 정렬과 필터가 있는 보관함, 검색, 앨범과 아티스트 페이지, 그리고 흐린 앨범 커버 위에 전체 화면으로 뜨는 지금 재생 중. 가사는 노래에 맞춰 흘러가요. 리모컨을 5초 동안 만지지 않으면 컨트롤이 사라지고 커버, 노래, 가사만 남고, 가사는 TV, iPhone, Mac에서 더 크게 설정할 수 있어요."></picture>
 <img src="docs/assets/readme/tv.svg" width="100%" align="top" alt="Apple TV">
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/duo-phone.svg"><img src="docs/assets/readme/ko/duo.svg" width="100%" align="top" alt="iPhone Duo. 펼치면 지금 재생 중이 플레이어를 왼쪽에 두고 옆에 가사나 대기열을 보여 줘요."></picture>
 <img src="docs/assets/readme/duo.svg" width="100%" align="top" alt="iPhone Duo">
 <a name="aura-받기"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-phone.svg"><img src="docs/assets/readme/ko/get.svg" width="100%" align="top" alt="Aura 받기. 모두 무료이고, 계정도 앱 내 구입도 없어요."></picture>
-<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-app-store-phone.svg"><img src="docs/assets/readme/ko/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. 지원 기기. iPhone, iPad, Apple Watch, CarPlay, Apple TV. 요구 사항. iOS 18, iPadOS 18, watchOS 11, tvOS 26. CarPlay. 지원. Get It(내 slskd를 통한 Soulseek). 미지원. NetEase 가사 타이밍 확인."></picture></a>
+<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-app-store-phone.svg"><img src="docs/assets/readme/ko/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. 지원 기기. iPhone, iPad, Apple Watch, CarPlay, Apple TV. 요구 사항. iOS 18, iPadOS 18, watchOS 11, tvOS 18. CarPlay. 지원. Get It(내 slskd를 통한 Soulseek). 미지원. NetEase 가사 타이밍 확인."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-ipa-phone.svg"><img src="docs/assets/readme/ko/get-ipa.svg" width="100%" align="top" alt="최신 IPA. IPA(사이드로드). 지원 기기. iPhone, iPad, Apple Watch. 요구 사항. iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구. CarPlay. 미지원: 재서명하면 Apple의 CarPlay 권한이 빠져요. Get It(내 slskd를 통한 Soulseek). 선택 사용, 설정 → Developer Options. NetEase 가사 타이밍 확인. 지원."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ko/get-mac-phone.svg"><img src="docs/assets/readme/ko/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac(미리 보기). 지원 기기. Mac. 요구 사항. macOS 15, Apple 실리콘 또는 Intel. Get It(내 slskd를 통한 Soulseek). 선택 사용, 설정 → Developer. NetEase 가사 타이밍 확인. 지원."></picture></a>
 </p>
@@ -204,7 +204,7 @@ Aura는 내가 가진 음악을 재생해요. iPhone이나 iPad의 파일 앱에
 - **Apple Watch**<br>지금 재생 중, 가사, 다음 재생, 보관함을 손목에서, 음량은 Digital Crown으로.
 - **CarPlay (App Store 빌드)**<br>믹스와 Radar가 있는 홈, 커버 그리드로 보이는 앨범, 내 재생목록, A부터 Z까지 모든 아티스트, 서버의 인터넷 라디오 방송국, 다운로드됨 탭과 연결 없이도 재생되는 오프라인 재생목록, 그리고 곡에 이어 비슷한 음악을 틀어 주는 라디오 버튼.
 - **Mac (macOS 15)**<br>iPhone 앱과 같은 코드로 만들었어요. 사이드바가 있는 창 하나에 보관함 전체가 들어 있어요. 다음 재생은 드래그로 순서를 바꾸는 사이드 패널이고, 오른쪽 클릭으로 다음에 재생, 라디오 시작, 평점, 다운로드를 할 수 있어요. 전체 화면 가사, Radar, Wrapped, 다운로드, 이퀄라이저, 메뉴 막대 플레이어도 있어요.
-- **Apple TV (tvOS 26, App Store에서)**<br>믹스가 있는 홈, 정렬과 필터가 있는 보관함, 검색, 앨범과 아티스트 페이지, 그리고 흐린 앨범 커버 위에 전체 화면으로 뜨는 지금 재생 중. 가사는 노래에 맞춰 흘러가요. 리모컨을 5초 동안 만지지 않으면 컨트롤이 사라지고 커버, 노래, 가사만 남고, 가사는 TV, iPhone, Mac에서 더 크게 설정할 수 있어요.
+- **Apple TV (tvOS 18, App Store에서)**<br>믹스가 있는 홈, 정렬과 필터가 있는 보관함, 검색, 앨범과 아티스트 페이지, 그리고 흐린 앨범 커버 위에 전체 화면으로 뜨는 지금 재생 중. 가사는 노래에 맞춰 흘러가요. 리모컨을 5초 동안 만지지 않으면 컨트롤이 사라지고 커버, 노래, 가사만 남고, 가사는 TV, iPhone, Mac에서 더 크게 설정할 수 있어요.
 - **iPhone Duo**<br>펼치면 지금 재생 중이 플레이어를 왼쪽에 두고 옆에 가사나 대기열을 보여 줘요.
 
 ### App Store, IPA, Mac
@@ -212,7 +212,7 @@ Aura는 내가 가진 음악을 재생해요. iPhone이나 iPad의 파일 앱에
 |  | App Store | IPA(사이드로드) | Mac(미리 보기) |
 | --- | --- | --- | --- |
 | **지원 기기** | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| **요구 사항** | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구 | macOS 15, Apple 실리콘 또는 Intel |
+| **요구 사항** | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구 | macOS 15, Apple 실리콘 또는 Intel |
 | **CarPlay** | 지원 | 미지원: 재서명하면 Apple의 CarPlay 권한이 빠져요 | – |
 | **Get It(내 slskd를 통한 Soulseek)** | 미지원 | 선택 사용, 설정 → Developer Options | 선택 사용, 설정 → Developer |
 | **NetEase 가사 타이밍 확인** | 미지원 | 지원 | 지원 |

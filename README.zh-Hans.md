@@ -20,7 +20,7 @@
 
 <sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store 上架</a>，名称为 <b>Aura: Navidrome Music Player</b> · 免费且开源 · 有没有服务器都能用</sub>
 <br>
-<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
+<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 18 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
 [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · 简体中文 · [한국어](README.ko.md) · [Русский](README.ru.md)
 
@@ -45,12 +45,12 @@
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/watch-phone.svg"><img src="docs/assets/readme/watch.svg" width="100%" align="top" alt="Apple Watch"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/mac-phone.svg"><img src="docs/assets/readme/zh-Hans/mac.svg" width="100%" align="top" alt="Mac。 macOS 15。 与 iPhone 应用同一套代码。整个资料库在一个带边栏的窗口中；待播是一个可拖动排序的侧边面板， 右键可接着播放、开始电台、评分和下载；全屏歌词；雷达、音乐回顾、下载、均衡器和菜单栏播放器。"></picture>
 <img src="docs/assets/readme/mac.svg" width="100%" align="top" alt="Mac">
-<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/tv-phone.svg"><img src="docs/assets/readme/zh-Hans/tv.svg" width="100%" align="top" alt="Apple TV。 tvOS 26，已登陆 App Store。 带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。"></picture>
+<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/tv-phone.svg"><img src="docs/assets/readme/zh-Hans/tv.svg" width="100%" align="top" alt="Apple TV。 tvOS 18，已登陆 App Store。 带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。"></picture>
 <img src="docs/assets/readme/tv.svg" width="100%" align="top" alt="Apple TV">
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/duo-phone.svg"><img src="docs/assets/readme/zh-Hans/duo.svg" width="100%" align="top" alt="iPhone Duo。 展开时，正在播放把播放器放在左侧，旁边显示歌词或待播清单。"></picture>
 <img src="docs/assets/readme/duo.svg" width="100%" align="top" alt="iPhone Duo">
 <a name="获取-aura"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-phone.svg"><img src="docs/assets/readme/zh-Hans/get.svg" width="100%" align="top" alt="获取 Aura。 全部免费，无需账户，没有 App 内购买。"></picture>
-<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-app-store-phone.svg"><img src="docs/assets/readme/zh-Hans/get-app-store.svg" width="100%" align="top" alt="App Store. App Store。 运行于。 iPhone、iPad、Apple Watch、CarPlay、Apple TV。 需要。 iOS 18、iPadOS 18、watchOS 11、tvOS 26。 CarPlay。 有。 Get It（通过你自己的 slskd 使用 Soulseek）。 无。 NetEase 歌词时间轴检查。"></picture></a>
+<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-app-store-phone.svg"><img src="docs/assets/readme/zh-Hans/get-app-store.svg" width="100%" align="top" alt="App Store. App Store。 运行于。 iPhone、iPad、Apple Watch、CarPlay、Apple TV。 需要。 iOS 18、iPadOS 18、watchOS 11、tvOS 18。 CarPlay。 有。 Get It（通过你自己的 slskd 使用 Soulseek）。 无。 NetEase 歌词时间轴检查。"></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-ipa-phone.svg"><img src="docs/assets/readme/zh-Hans/get-ipa.svg" width="100%" align="top" alt="最新 IPA. IPA（侧载）。 运行于。 iPhone、iPad、Apple Watch。 需要。 iOS 18、iPadOS 18、watchOS 11，一个侧载工具。 CarPlay。 无：重新签名会丢失 Apple 的 CarPlay 授权。 Get It（通过你自己的 slskd 使用 Soulseek）。 需手动开启，设置 → Developer Options。 NetEase 歌词时间轴检查。 有。"></picture></a>
 <a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/zh-Hans/get-mac-phone.svg"><img src="docs/assets/readme/zh-Hans/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac（预览版）。 运行于。 Mac。 需要。 macOS 15，Apple 芯片或 Intel。 Get It（通过你自己的 slskd 使用 Soulseek）。 需手动开启，设置 → Developer。 NetEase 歌词时间轴检查。 有。"></picture></a>
 </p>
@@ -202,7 +202,7 @@ Aura 播放你拥有的音乐。在 iPhone 或 iPad 上从“文件”导入歌�
 - **Apple Watch**<br>正在播放、歌词、待播和资料库都在手腕上，用 Digital Crown 调节音量。
 - **CarPlay (App Store 版本)**<br>带混音和 Radar 的主页，以封面网格显示的专辑，你的播放列表，从 A 到 Z 的所有艺人， 服务器上的网络电台，已下载标签页和无需连接即可播放的离线播放列表，以及一个按当前歌曲继续播放相似音乐的电台按钮。
 - **Mac (macOS 15)**<br>与 iPhone 应用同一套代码。整个资料库在一个带边栏的窗口中；待播是一个可拖动排序的侧边面板， 右键可接着播放、开始电台、评分和下载；全屏歌词；雷达、音乐回顾、下载、均衡器和菜单栏播放器。
-- **Apple TV (tvOS 26，已登陆 App Store)**<br>带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。
+- **Apple TV (tvOS 18，已登陆 App Store)**<br>带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。
 - **iPhone Duo**<br>展开时，正在播放把播放器放在左侧，旁边显示歌词或待播清单。
 
 ### App Store, IPA, Mac
@@ -210,7 +210,7 @@ Aura 播放你拥有的音乐。在 iPhone 或 iPad 上从“文件”导入歌�
 |  | App Store | IPA（侧载） | Mac（预览版） |
 | --- | --- | --- | --- |
 | **运行于** | iPhone、iPad、Apple Watch、CarPlay、Apple TV | iPhone、iPad、Apple Watch | Mac |
-| **需要** | iOS 18、iPadOS 18、watchOS 11、tvOS 26 | iOS 18、iPadOS 18、watchOS 11，一个侧载工具 | macOS 15，Apple 芯片或 Intel |
+| **需要** | iOS 18、iPadOS 18、watchOS 11、tvOS 18 | iOS 18、iPadOS 18、watchOS 11，一个侧载工具 | macOS 15，Apple 芯片或 Intel |
 | **CarPlay** | 有 | 无：重新签名会丢失 Apple 的 CarPlay 授权 | – |
 | **Get It（通过你自己的 slskd 使用 Soulseek）** | 无 | 需手动开启，设置 → Developer Options | 需手动开启，设置 → Developer |
 | **NetEase 歌词时间轴检查** | 无 | 有 | 有 |

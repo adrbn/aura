@@ -20,7 +20,7 @@
 
 <sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">App Store で配信中</a>、名前は <b>Aura: Navidrome Music Player</b> · 無料でオープンソース · サーバがあっても、なくても</sub>
 <br>
-<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
+<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 18 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
 [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · 日本語 · [简体中文](README.zh-Hans.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
@@ -45,12 +45,12 @@
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/watch-phone.svg"><img src="docs/assets/readme/watch.svg" width="100%" align="top" alt="Apple Watch"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/mac-phone.svg"><img src="docs/assets/readme/ja/mac.svg" width="100%" align="top" alt="Mac。 macOS 15。 iPhone アプリと同じコードから作られています。サイドバー付きの 1 つのウインドウにライブラリ全体。 次はこちらはドラッグで並べ替えられるサイドパネルで、右クリックで次に再生、ラジオを開始、評価、ダウンロード。歌詞のフルスクリーン表示、 Radar、Wrapped、ダウンロード、イコライザ、メニューバーのプレーヤー。"></picture>
 <img src="docs/assets/readme/mac.svg" width="100%" align="top" alt="Mac">
-<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/tv-phone.svg"><img src="docs/assets/readme/ja/tv.svg" width="100%" align="top" alt="Apple TV。 tvOS 26、App Store で。 ミックスのあるホーム、並べ替えとフィルタのあるライブラリ、検索、アルバムとアーティストのページ、そしてぼかしたジャケットの上に全画面で表示される再生中画面。歌詞は曲に合わせて進みます。リモコンに5秒触れないとコントロールが消え、ジャケット、曲名、歌詞だけが残り、歌詞は TV、iPhone、Mac から大きくできます。"></picture>
+<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/tv-phone.svg"><img src="docs/assets/readme/ja/tv.svg" width="100%" align="top" alt="Apple TV。 tvOS 18、App Store で。 ミックスのあるホーム、並べ替えとフィルタのあるライブラリ、検索、アルバムとアーティストのページ、そしてぼかしたジャケットの上に全画面で表示される再生中画面。歌詞は曲に合わせて進みます。リモコンに5秒触れないとコントロールが消え、ジャケット、曲名、歌詞だけが残り、歌詞は TV、iPhone、Mac から大きくできます。"></picture>
 <img src="docs/assets/readme/tv.svg" width="100%" align="top" alt="Apple TV">
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/duo-phone.svg"><img src="docs/assets/readme/ja/duo.svg" width="100%" align="top" alt="iPhone Duo。 開くと、再生中はプレーヤーを左に置き、その横に歌詞か再生待ちを表示します。"></picture>
 <img src="docs/assets/readme/duo.svg" width="100%" align="top" alt="iPhone Duo">
 <a name="aura-を入手"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-phone.svg"><img src="docs/assets/readme/ja/get.svg" width="100%" align="top" alt="Aura を入手。 すべて無料で、アカウント不要、アプリ内課金もありません。"></picture>
-<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-app-store-phone.svg"><img src="docs/assets/readme/ja/get-app-store.svg" width="100%" align="top" alt="App Store. App Store。 対応デバイス。 iPhone、iPad、Apple Watch、CarPlay、Apple TV。 必要なもの。 iOS 18、iPadOS 18、watchOS 11、tvOS 26。 CarPlay。 あり。 Get It（ご自身の slskd 経由の Soulseek）。 なし。 NetEase による歌詞タイミングの確認。"></picture></a>
+<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-app-store-phone.svg"><img src="docs/assets/readme/ja/get-app-store.svg" width="100%" align="top" alt="App Store. App Store。 対応デバイス。 iPhone、iPad、Apple Watch、CarPlay、Apple TV。 必要なもの。 iOS 18、iPadOS 18、watchOS 11、tvOS 18。 CarPlay。 あり。 Get It（ご自身の slskd 経由の Soulseek）。 なし。 NetEase による歌詞タイミングの確認。"></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-ipa-phone.svg"><img src="docs/assets/readme/ja/get-ipa.svg" width="100%" align="top" alt="最新の IPA. IPA（サイドロード）。 対応デバイス。 iPhone、iPad、Apple Watch。 必要なもの。 iOS 18、iPadOS 18、watchOS 11、サイドロードツール。 CarPlay。 なし：再署名すると Apple の CarPlay エンタイトルメントが外れます。 Get It（ご自身の slskd 経由の Soulseek）。 オプトイン、設定 → Developer Options。 NetEase による歌詞タイミングの確認。 あり。"></picture></a>
 <a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/ja/get-mac-phone.svg"><img src="docs/assets/readme/ja/get-mac.svg" width="100%" align="top" alt="Mac 用 DMG. Mac（プレビュー）。 対応デバイス。 Mac。 必要なもの。 macOS 15、Apple シリコンまたは Intel。 Get It（ご自身の slskd 経由の Soulseek）。 オプトイン、設定 → Developer。 NetEase による歌詞タイミングの確認。 あり。"></picture></a>
 </p>
@@ -204,7 +204,7 @@ Aura はあなたが持っている音楽を再生します。iPhone や iPad �
 - **Apple Watch**<br>再生中、歌詞、次はこちら、ライブラリを手首で。音量は Digital Crown で。
 - **CarPlay (App Store 版)**<br>ミックスと Radar のあるホーム、カバーのグリッドで並ぶアルバム、プレイリスト、A から Z までの すべてのアーティスト、サーバのインターネットラジオ局、ダウンロード済みタブと接続なしで再生できるオフラインのプレイリスト、 そして曲に続けて似た音楽を流すラジオボタン。
 - **Mac (macOS 15)**<br>iPhone アプリと同じコードから作られています。サイドバー付きの 1 つのウインドウにライブラリ全体。 次はこちらはドラッグで並べ替えられるサイドパネルで、右クリックで次に再生、ラジオを開始、評価、ダウンロード。歌詞のフルスクリーン表示、 Radar、Wrapped、ダウンロード、イコライザ、メニューバーのプレーヤー。
-- **Apple TV (tvOS 26、App Store で)**<br>ミックスのあるホーム、並べ替えとフィルタのあるライブラリ、検索、アルバムとアーティストのページ、そしてぼかしたジャケットの上に全画面で表示される再生中画面。歌詞は曲に合わせて進みます。リモコンに5秒触れないとコントロールが消え、ジャケット、曲名、歌詞だけが残り、歌詞は TV、iPhone、Mac から大きくできます。
+- **Apple TV (tvOS 18、App Store で)**<br>ミックスのあるホーム、並べ替えとフィルタのあるライブラリ、検索、アルバムとアーティストのページ、そしてぼかしたジャケットの上に全画面で表示される再生中画面。歌詞は曲に合わせて進みます。リモコンに5秒触れないとコントロールが消え、ジャケット、曲名、歌詞だけが残り、歌詞は TV、iPhone、Mac から大きくできます。
 - **iPhone Duo**<br>開くと、再生中はプレーヤーを左に置き、その横に歌詞か再生待ちを表示します。
 
 ### App Store, IPA, Mac
@@ -212,7 +212,7 @@ Aura はあなたが持っている音楽を再生します。iPhone や iPad �
 |  | App Store | IPA（サイドロード） | Mac（プレビュー） |
 | --- | --- | --- | --- |
 | **対応デバイス** | iPhone、iPad、Apple Watch、CarPlay、Apple TV | iPhone、iPad、Apple Watch | Mac |
-| **必要なもの** | iOS 18、iPadOS 18、watchOS 11、tvOS 26 | iOS 18、iPadOS 18、watchOS 11、サイドロードツール | macOS 15、Apple シリコンまたは Intel |
+| **必要なもの** | iOS 18、iPadOS 18、watchOS 11、tvOS 18 | iOS 18、iPadOS 18、watchOS 11、サイドロードツール | macOS 15、Apple シリコンまたは Intel |
 | **CarPlay** | あり | なし：再署名すると Apple の CarPlay エンタイトルメントが外れます | – |
 | **Get It（ご自身の slskd 経由の Soulseek）** | なし | オプトイン、設定 → Developer Options | オプトイン、設定 → Developer |
 | **NetEase による歌詞タイミングの確認** | なし | あり | あり |

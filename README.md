@@ -20,7 +20,7 @@ lossless streaming, lyrics that light up word by word, mixes built from your own
 
 <sub><a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&mt=8&ct=github">On the App Store</a> as <b>Aura: Navidrome Music Player</b> · Free and open source · With your own server, or without one</sub>
 <br>
-<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 26 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
+<sub>iOS 18 · iPadOS 18 · watchOS 11 · tvOS 18 · macOS 15 · <a href="https://www.navidrome.org/apps/">navidrome.org</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">GPL-3.0</a></sub>
 
 English · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
@@ -45,12 +45,12 @@ English · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](RE
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/watch-phone.svg"><img src="docs/assets/readme/watch.svg" width="100%" align="top" alt="Apple Watch"></picture>
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/mac-phone.svg"><img src="docs/assets/readme/en/mac.svg" width="100%" align="top" alt="Mac. macOS 15. From the same code as the iPhone app. The whole library in one window with a sidebar; Up Next as a side pane you drag to reorder, with a right-click for Play Next, Start Radio, rating and download; lyrics full screen; Radar, Year Wrapped, downloads, the equaliser and a menu bar player."></picture>
 <img src="docs/assets/readme/mac.svg" width="100%" align="top" alt="Mac">
-<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/tv-phone.svg"><img src="docs/assets/readme/en/tv.svg" width="100%" align="top" alt="Apple TV. tvOS 26, on the App Store. Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac."></picture>
+<picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/tv-phone.svg"><img src="docs/assets/readme/en/tv.svg" width="100%" align="top" alt="Apple TV. tvOS 18, on the App Store. Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac."></picture>
 <img src="docs/assets/readme/tv.svg" width="100%" align="top" alt="Apple TV">
 <picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/duo-phone.svg"><img src="docs/assets/readme/en/duo.svg" width="100%" align="top" alt="iPhone Duo. Open, Now Playing keeps the player on the left with the lyrics or the queue beside it."></picture>
 <img src="docs/assets/readme/duo.svg" width="100%" align="top" alt="iPhone Duo">
 <a name="get-aura"></a><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-phone.svg"><img src="docs/assets/readme/en/get.svg" width="100%" align="top" alt="Get Aura. All free, with no account and no in-app purchases."></picture>
-<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-app-store-phone.svg"><img src="docs/assets/readme/en/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. Runs on. iPhone, iPad, Apple Watch, CarPlay, Apple TV. Needs. iOS 18, iPadOS 18, watchOS 11, tvOS 26. CarPlay. Yes. Get It (Soulseek via your own slskd). No. NetEase lyrics-timing check."></picture></a>
+<a href="https://apps.apple.com/app/apple-store/id6818241470?pt=129146420&amp;mt=8&amp;ct=github"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-app-store-phone.svg"><img src="docs/assets/readme/en/get-app-store.svg" width="100%" align="top" alt="App Store. App Store. Runs on. iPhone, iPad, Apple Watch, CarPlay, Apple TV. Needs. iOS 18, iPadOS 18, watchOS 11, tvOS 18. CarPlay. Yes. Get It (Soulseek via your own slskd). No. NetEase lyrics-timing check."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-ipa-phone.svg"><img src="docs/assets/readme/en/get-ipa.svg" width="100%" align="top" alt="Latest IPA. IPA (sideload). Runs on. iPhone, iPad, Apple Watch. Needs. iOS 18, iPadOS 18, watchOS 11, a sideloading tool. CarPlay. No: re-signing drops Apple&#x27;s CarPlay entitlement. Get It (Soulseek via your own slskd). Opt-in, Settings → Developer Options. NetEase lyrics-timing check. Yes."></picture></a>
 <a href="https://github.com/adrbn/aura/releases/download/v2.0.0-build.679/Aura-mac-2.0.0-build.679.dmg"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/en/get-mac-phone.svg"><img src="docs/assets/readme/en/get-mac.svg" width="100%" align="top" alt="Mac DMG. Mac (preview). Runs on. Mac. Needs. macOS 15, Apple silicon or Intel. Get It (Soulseek via your own slskd). Opt-in, Settings → Developer. NetEase lyrics-timing check. Yes."></picture></a>
 </p>
@@ -205,7 +205,7 @@ Aura plays the music you own. Import songs from Files on your iPhone or iPad and
 - **Apple Watch**<br>Now Playing, lyrics, Up Next and the library on your wrist, the Digital Crown on the volume.
 - **CarPlay (App Store build)**<br>Home with the mixes and the Radar, albums as cover grids, your playlists, every artist from A to Z, your server's internet radio stations, a Downloaded tab and your offline playlists that play without a connection, and a Radio button that follows the song with similar music.
 - **Mac (macOS 15)**<br>From the same code as the iPhone app. The whole library in one window with a sidebar; Up Next as a side pane you drag to reorder, with a right-click for Play Next, Start Radio, rating and download; lyrics full screen; Radar, Year Wrapped, downloads, the equaliser and a menu bar player.
-- **Apple TV (tvOS 26, on the App Store)**<br>Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac.
+- **Apple TV (tvOS 18, on the App Store)**<br>Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac.
 - **iPhone Duo**<br>Open, Now Playing keeps the player on the left with the lyrics or the queue beside it.
 
 ### App Store, IPA, Mac
@@ -213,7 +213,7 @@ Aura plays the music you own. Import songs from Files on your iPhone or iPad and
 |  | App Store | IPA (sideload) | Mac (preview) |
 | --- | --- | --- | --- |
 | **Runs on** | iPhone, iPad, Apple Watch, CarPlay, Apple TV | iPhone, iPad, Apple Watch | Mac |
-| **Needs** | iOS 18, iPadOS 18, watchOS 11, tvOS 26 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 15, Apple silicon or Intel |
+| **Needs** | iOS 18, iPadOS 18, watchOS 11, tvOS 18 | iOS 18, iPadOS 18, watchOS 11, a sideloading tool | macOS 15, Apple silicon or Intel |
 | **CarPlay** | Yes | No: re-signing drops Apple's CarPlay entitlement | – |
 | **Get It (Soulseek via your own slskd)** | No | Opt-in, Settings → Developer Options | Opt-in, Settings → Developer |
 | **NetEase lyrics-timing check** | No | Yes | Yes |

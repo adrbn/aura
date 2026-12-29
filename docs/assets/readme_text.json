@@ -153,7 +153,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, on the App Store",
+    "tvOS 18, on the App Store",
     "Home with the mixes, the Library with its sorts and filters, Search, album and artist pages, and Now Playing full screen over the blurred cover, with the lyrics following the song. Left alone for five seconds, the controls fade and the screen keeps only the cover, the song and the lyrics, which can be set larger from the TV, the iPhone or the Mac."
    ],
    "duo": [
@@ -178,7 +178,7 @@
    ],
    [
     "Needs",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, a sideloading tool",
     "macOS 15, Apple silicon or Intel"
    ],
@@ -416,7 +416,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, sur l'App Store",
+    "tvOS 18, sur l'App Store",
     "L'Accueil avec les mix, la Bibliothèque avec ses tris et filtres, la Recherche, les pages d'album et d'artiste, et En cours de lecture en plein écran sur la pochette floutée, avec les paroles qui suivent la chanson. Sans toucher la télécommande pendant cinq secondes, les contrôles s'effacent et l'écran ne garde que la pochette, la chanson et les paroles, qu'on peut agrandir depuis la TV, l'iPhone ou le Mac."
    ],
    "duo": [
@@ -441,7 +441,7 @@
    ],
    [
     "Demande",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, un outil de sideload",
     "macOS 15, Apple silicon ou Intel"
    ],
@@ -679,7 +679,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, en el App Store",
+    "tvOS 18, en el App Store",
     "Inicio con los mixes, la Biblioteca con sus orden y filtros, la Búsqueda, las páginas de álbum y de artista, y Reproduciendo a pantalla completa sobre la portada difuminada, con la letra siguiendo la canción. Tras cinco segundos sin tocar el mando, los controles se desvanecen y la pantalla deja solo la portada, la canción y la letra, que se puede agrandar desde la tele, el iPhone o el Mac."
    ],
    "duo": [
@@ -704,7 +704,7 @@
    ],
    [
     "Requiere",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, una herramienta de sideload",
     "macOS 15, Apple silicon o Intel"
    ],
@@ -939,7 +939,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, im App Store",
+    "tvOS 18, im App Store",
     "Start mit den Mixen, die Mediathek mit Sortierungen und Filtern, die Suche, Album- und Interpretenseiten und Wird gerade wiedergegeben im Vollbild über dem unscharfen Cover, mit dem Songtext im Takt des Songs. Fünf Sekunden ohne Fernbedienung, und die Steuerung blendet aus: Es bleiben nur Cover, Song und Songtext, der sich vom Fernseher, vom iPhone oder vom Mac aus größer stellen lässt."
    ],
    "duo": [
@@ -964,7 +964,7 @@
    ],
    [
     "Benötigt",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, ein Sideloading-Tool",
     "macOS 15, Apple Silicon oder Intel"
    ],
@@ -1199,7 +1199,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, su App Store",
+    "tvOS 18, su App Store",
     "Home con i mix, la Libreria con ordinamenti e filtri, la Ricerca, le pagine di album e artista, e In riproduzione a schermo intero sulla copertina sfocata, con il testo che segue il brano. Dopo cinque secondi senza telecomando i controlli svaniscono e restano solo copertina, brano e testo, che si può ingrandire dalla TV, dall'iPhone o dal Mac."
    ],
    "duo": [
@@ -1224,7 +1224,7 @@
    ],
    [
     "Richiede",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, uno strumento di sideload",
     "macOS 15, Apple silicon o Intel"
    ],
@@ -1459,7 +1459,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, na App Store",
+    "tvOS 18, na App Store",
     "Início com os mixes, a Biblioteca com ordenações e filtros, a Busca, as páginas de álbum e de artista, e o Tocando agora em tela cheia sobre a capa desfocada, com a letra acompanhando a música. Depois de cinco segundos sem tocar no controle, os botões somem e a tela fica só com a capa, a música e a letra, que podem ser ampliadas pela TV, pelo iPhone ou pelo Mac."
    ],
    "duo": [
@@ -1484,7 +1484,7 @@
    ],
    [
     "Requer",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, uma ferramenta de sideload",
     "macOS 15, Apple silicon ou Intel"
    ],
@@ -1719,7 +1719,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26、App Store で",
+    "tvOS 18、App Store で",
     "ミックスのあるホーム、並べ替えとフィルタのあるライブラリ、検索、アルバムとアーティストのページ、そしてぼかしたジャケットの上に全画面で表示される再生中画面。歌詞は曲に合わせて進みます。リモコンに5秒触れないとコントロールが消え、ジャケット、曲名、歌詞だけが残り、歌詞は TV、iPhone、Mac から大きくできます。"
    ],
    "duo": [
@@ -1744,7 +1744,7 @@
    ],
    [
     "必要なもの",
-    "iOS 18、iPadOS 18、watchOS 11、tvOS 26",
+    "iOS 18、iPadOS 18、watchOS 11、tvOS 18",
     "iOS 18、iPadOS 18、watchOS 11、サイドロードツール",
     "macOS 15、Apple シリコンまたは Intel"
    ],
@@ -1979,7 +1979,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26，已登陆 App Store",
+    "tvOS 18，已登陆 App Store",
     "带混音的首页、可排序和筛选的资料库、搜索、专辑和艺人页面，以及铺在模糊封面上的全屏正在播放，歌词随歌曲滚动。五秒不碰遥控器，控制按钮就会淡出，屏幕上只留下封面、歌曲和歌词，歌词可以在电视、iPhone 或 Mac 上调大。"
    ],
    "duo": [
@@ -2004,7 +2004,7 @@
    ],
    [
     "需要",
-    "iOS 18、iPadOS 18、watchOS 11、tvOS 26",
+    "iOS 18、iPadOS 18、watchOS 11、tvOS 18",
     "iOS 18、iPadOS 18、watchOS 11，一个侧载工具",
     "macOS 15，Apple 芯片或 Intel"
    ],
@@ -2239,7 +2239,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, App Store에서",
+    "tvOS 18, App Store에서",
     "믹스가 있는 홈, 정렬과 필터가 있는 보관함, 검색, 앨범과 아티스트 페이지, 그리고 흐린 앨범 커버 위에 전체 화면으로 뜨는 지금 재생 중. 가사는 노래에 맞춰 흘러가요. 리모컨을 5초 동안 만지지 않으면 컨트롤이 사라지고 커버, 노래, 가사만 남고, 가사는 TV, iPhone, Mac에서 더 크게 설정할 수 있어요."
    ],
    "duo": [
@@ -2264,7 +2264,7 @@
    ],
    [
     "요구 사항",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, 사이드로드 도구",
     "macOS 15, Apple 실리콘 또는 Intel"
    ],
@@ -2499,7 +2499,7 @@
    ],
    "tv": [
     "Apple TV",
-    "tvOS 26, в App Store",
+    "tvOS 18, в App Store",
     "«Главная» с миксами, «Медиатека» с сортировкой и фильтрами, поиск, страницы альбомов и артистов и «Исполняется» на весь экран поверх размытой обложки, с текстом, который идёт вместе с песней. Через пять секунд без пульта элементы управления исчезают, и на экране остаются только обложка, песня и текст, который можно увеличить с телевизора, iPhone или Mac."
    ],
    "duo": [
@@ -2524,7 +2524,7 @@
    ],
    [
     "Требуется",
-    "iOS 18, iPadOS 18, watchOS 11, tvOS 26",
+    "iOS 18, iPadOS 18, watchOS 11, tvOS 18",
     "iOS 18, iPadOS 18, watchOS 11, инструмент для сайдлоада",
     "macOS 15, Apple silicon или Intel"
    ],
