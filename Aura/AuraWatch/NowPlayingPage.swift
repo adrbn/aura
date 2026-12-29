@@ -21,6 +21,11 @@ struct NowPlayingPage: View {
             }
         }
         .screenBackdrop()
+        .task(id: "\(model.state?.artworkId ?? "") \(model.isReachable)") {
+            // The phone sends its own a moment after the song: only for when it doesn't come.
+            try? await Task.sleep(for: .seconds(2))
+            if model.artwork == nil, let id = model.state?.artworkId { await model.loadCover(id) }
+        }
         .libraryCorner(page == .player || model.state?.songId == nil) { model.path.append(.library) }
         .navigationDestination(for: WatchRoute.self) { $0.page }
     }
@@ -379,6 +384,7 @@ private struct IdlePage: View {
                 Button { model.send(.playSomething) } label: {
                     Label("Play Something", systemImage: "play.fill")
                         .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(model.accentInk)
                         .frame(maxWidth: .infinity)
                 }
                 .watchGlassButton(.prominent, tint: model.accent)

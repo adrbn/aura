@@ -103,18 +103,21 @@ extension WatchModel {
     private func announce(_ item: WatchItem) {
         coming.removeAll { $0.kind == item.kind && $0.id == item.id }
         coming.append(item)
-        let said: LocalizedStringKey = isReachable ? "On its way: \(item.title)" : "Open Aura on your iPhone"
-        notice = said
-        Task {
-            try? await Task.sleep(for: .seconds(4))
-            if notice == said { notice = nil }
-        }
+        say(isReachable ? "On its way: \(item.title)" : "Open Aura on your iPhone")
         Task {
             do {
                 _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             } catch {
                 log.error("Notifications not asked for: \(error.localizedDescription)")
             }
+        }
+    }
+
+    func say(_ said: LocalizedStringKey) {
+        notice = said
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if notice == said { notice = nil }
         }
     }
 
@@ -151,7 +154,7 @@ extension WatchModel {
         for kept in offline where kept.item.kind == .song && !kept.songs.allSatisfy({ hasSheet($0.id) }) {
             ask(for: kept.item, songs: kept.songs)
         }
-        for kept in offline where kept.item.kind != .song {
+        for kept in offline where kept.item.kind != .song && !isHeard(kept.item) {
             guard let listing: WatchListing = await ask(.open(kept.item)), !listing.songs.isEmpty else { continue }
             let fresh = Array(listing.songs.prefix(WatchOffline.songLimit))
             let missing = fresh.contains { offlineFiles[$0.id] == nil || !hasSheet($0.id) }
@@ -165,9 +168,10 @@ extension WatchModel {
         prune()
     }
 
-    /// Deletes the songs and covers no kept collection holds any more.
-    private func prune() {
-        let kept = Set(offline.flatMap { $0.songs.map(\.id) })
+    /// Deletes the songs and covers no kept collection holds any more, but the ones playing next.
+    func prune() {
+        let kept = Set(offline.flatMap { $0.songs.map(\.id) } + localQueue.dropFirst(localIndex).map(\.id)
+            + [awaited].compactMap { $0?.id })
         for (id, name) in offlineFiles where !kept.contains(id) {
             try? FileManager.default.removeItem(at: Self.offlineFolder.appendingPathComponent(name))
             offlineFiles[id] = nil
@@ -187,7 +191,7 @@ extension WatchModel {
     }
 
     /// The covers on screen when a collection is kept, so it shows them away from the phone.
-    private func saveCovers(for items: [WatchItem]) {
+    func saveCovers(for items: [WatchItem]) {
         try? FileManager.default.createDirectory(at: Self.coversFolder, withIntermediateDirectories: true)
         for id in Set(items.compactMap(\.coverArt)) {
             let url = Self.coversFolder.appendingPathComponent("\(id).jpg")
@@ -237,42 +241,20 @@ extension WatchModel {
             try? FileManager.default.removeItem(at: Self.offlineFolder.appendingPathComponent(old))
         }
         offlineFiles[songId] = name
+        sounds[songId] = nil
         sayArrived()
         saveOffline()
+        noteHeard()
         playAwaited()
-    }
-
-    /// Moves the song playing to the watch: at once when it's kept here, else as soon as the
-    /// phone has sent it.
-    func playHere(_ song: WatchItem) {
-        awaited = song
-        // The cover on screen is the song's: kept with it, whatever the phone sends after.
-        if let id = song.coverArt, id == state?.artworkId, covers[id] == nil { covers[id] = artwork }
-        if isOnWatch(song) { return playAwaited() }
-        keep(song, songs: [song])
-        Task {
-            try? await Task.sleep(for: .seconds(Self.longestWait))
-            forgetOldWait()
-        }
+        Task { await playWhatCame() }
     }
 
     /// A song that takes longer still comes, and is announced: it just doesn't start by
     /// surprise, over what has been playing since.
     private static let longestWait = 300.0
 
-    private func forgetOldWait() {
+    func forgetOldWait() {
         if awaited != nil, Date().timeIntervalSince(awaitedSince) >= Self.longestWait { awaited = nil }
-    }
-
-    /// Only with the app in front: the system starts no sound from the background, so a song
-    /// that arrives with the wrist down waits for the next look.
-    func playAwaited() {
-        forgetOldWait()
-        guard let song = awaited, isOnWatch(song), WKApplication.shared().applicationState == .active,
-              let kept = offline.first(where: { $0.songs.contains { $0.id == song.id } }) else { return }
-        awaited = nil
-        let position = state?.songId == song.id ? state?.elapsed(at: Date()) ?? 0 : 0
-        playOffline(kept.item, index: kept.songs.firstIndex { $0.id == song.id } ?? 0, from: position)
     }
 
     /// Called before WatchConnectivity deletes the file it received.
@@ -298,7 +280,7 @@ extension WatchModel {
 
     /// Plays a kept collection on the watch. The system asks where to play first if it can't
     /// tell; nothing plays if that's dismissed.
-    func playOffline(_ item: WatchItem, index: Int = 0, shuffled: Bool = false, from position: TimeInterval = 0) {
+    func playOffline(_ item: WatchItem, index: Int = 0, shuffled: Bool = false) {
         guard let collection = collection(item) else { return }
         var queue = collection.songs.filter(isOnWatch)
         guard !queue.isEmpty else { return }
@@ -309,33 +291,44 @@ extension WatchModel {
         }
         path = []
         Task {
-            let session = AVAudioSession.sharedInstance()
-            do {
-                try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
-                guard try await session.activate(options: []) else { return }
-            } catch {
-                log.error("Audio not started: \(error.localizedDescription)")
-                failure = error.localizedDescription
-                failedSong = queue[start].title
-                return
-            }
-            // The phone stops, so two players aren't heard at once.
-            if !isLocal, state?.isPlaying == true { sendToPhone(.playPause) }
-            if localPlayer == nil { startLocalPlayer() }
-            localQueue = queue
-            localSource = collection.item
-            playLocal(at: start)
-            if position > 0 { _ = handleLocal(.seek(position)) }
+            guard await activateAudio(for: queue[start].title) else { return }
+            begin(queue, source: collection.item, at: start)
         }
     }
 
+    /// False when the choice of where to play is dismissed, or the system refuses.
+    func activateAudio(for title: String) async -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+            hasAudio = try await session.activate(options: [])
+        } catch {
+            log.error("Audio not started: \(error.localizedDescription)")
+            failure = error.localizedDescription
+            failedSong = title
+            hasAudio = false
+        }
+        return hasAudio
+    }
+
+    func begin(_ queue: [WatchItem], source: WatchItem?, at index: Int = 0, from position: TimeInterval = 0) {
+        path = []
+        // The phone stops, so two players aren't heard at once.
+        if !isLocal, state?.isPlaying == true { sendToPhone(.playPause) }
+        if localPlayer == nil { startLocalPlayer() } else { notePlayed() }
+        localQueue = queue
+        localSource = source
+        playLocal(at: index, from: position)
+    }
+
     private func startLocalPlayer() {
-        let player = AVPlayer()
-        localPlayer = player
+        Self.clearParts()
+        localPlayer = AVPlayer()
         localObservers = [
             NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification,
-                                                   object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.localStep(1) }
+                                                   object: nil, queue: .main) { [weak self] note in
+                let item = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
+                Task { @MainActor in self?.localEnded(item) }
             },
         ]
         let center = MPRemoteCommandCenter.shared()
@@ -366,6 +359,9 @@ extension WatchModel {
         guard let player = localPlayer else { return }
         notePlayed()
         player.pause()
+        leaving?.pause()
+        (leaving, localWait, sounds) = (nil, nil, [:])
+        localTurn += 1
         localObservers.forEach(NotificationCenter.default.removeObserver)
         localObservers = []
         let center = MPRemoteCommandCenter.shared()
@@ -379,29 +375,64 @@ extension WatchModel {
         try? AVAudioSession.sharedInstance().setActive(false)
         state = nil
         artwork = nil
+        tellPhone()
         refresh()
     }
 
-    private func playLocal(at index: Int) {
-        guard let player = localPlayer, localQueue.indices.contains(index),
-              let name = offlineFiles[localQueue[index].id] else { return }
+    /// Where the song is, whatever part of it the file playing holds.
+    var localTime: TimeInterval {
+        let time = (isLeaving ? leaving : localPlayer)?.currentTime().seconds ?? 0
+        return (isLeaving ? leavingOffset : localOffset) + (time.isFinite ? time : 0)
+    }
+
+    /// The next player is set to take over, and hasn't yet.
+    var isLeaving: Bool { leaving?.rate ?? 0 != 0 }
+
+    func playLocal(at index: Int, from position: TimeInterval = 0) {
+        guard isLocal, localQueue.indices.contains(index) else { return }
         notePlayed()
         localStarted = Date()
-        let direction = index < localIndex ? -1 : 1
+        songDirection = index < localIndex ? -1 : 1
         localIndex = index
-        let asset = AVURLAsset(url: Self.offlineFolder.appendingPathComponent(name))
-        player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
-        player.play()
-        localDuration = 0
-        songDirection = direction
+        localDuration = state?.songId == localQueue[index].id ? state?.duration ?? 0 : 0
+        localPlays = true
         openSheet(of: localQueue[index])
+        load(from: position)
+        noteHeard()
+    }
+
+    /// The song playing from another second, or another song: from its file, or as it comes.
+    private func load(from position: TimeInterval) {
+        localTurn += 1
+        leaving?.pause()
+        leaving = nil
+        localPlayer?.replaceCurrentItem(with: nil)
+        (localWait, localOffset, localEnd) = (position, 0, .infinity)
         publishLocal()
         Task {
-            let duration = (try? await asset.load(.duration))?.seconds ?? 0
-            guard localPlayer?.currentItem?.asset === asset else { return }
-            localDuration = duration.isFinite ? duration : 0
-            publishLocal()
+            await playWhatCame()
+            fetch()
         }
+    }
+
+    private func localSeek(to time: TimeInterval) {
+        if localWait == nil, time >= localOffset, time < localEnd, !isLeaving {
+            localPlayer?.seek(to: CMTime(seconds: time - localOffset, preferredTimescale: 600))
+        } else {
+            localPlays = localSounds
+            load(from: time)
+        }
+    }
+
+    /// Playing, or about to once the song is here.
+    var localSounds: Bool { localWait == nil ? localPlayer?.rate ?? 0 != 0 : localPlays }
+
+    /// The file playing came to its end: the song's, or only what was here of it.
+    private func localEnded(_ item: ObjectIdentifier?) {
+        guard let item, item == localPlayer?.currentItem.map(ObjectIdentifier.init) else { return }
+        guard localEnd < .infinity else { return localStep(1) }
+        localPlays = true
+        load(from: localEnd)
     }
 
     private func localStep(_ step: Int) {
@@ -410,9 +441,8 @@ extension WatchModel {
             playLocal(at: next)
         } else {
             notePlayed()
-            localPlayer?.pause()
-            localPlayer?.seek(to: .zero)
-            publishLocal()
+            localPlays = false
+            load(from: 0)
         }
     }
 
@@ -421,27 +451,47 @@ extension WatchModel {
         guard let player = localPlayer else { return false }
         switch command {
         case .playPause:
-            if player.rate == 0 { player.play() } else { player.pause() }
+            localPlays = !localSounds
+            if localPlays, localWait == nil { player.play() } else { player.pause() }
+            if isLeaving {
+                let time = localTime
+                leaving?.pause()
+                localSeek(to: time)
+            }
         case .next:
             localStep(1)
             return true
         case .previous:
-            if player.currentTime().seconds > 3 || localIndex == 0 {
-                player.seek(to: .zero)
+            if localTime > 3 || localIndex == 0 {
+                localSeek(to: 0)
             } else {
                 localStep(-1)
                 return true
             }
         case .seek(let time):
-            player.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+            localSeek(to: time)
         case .play(let upcoming):
             playLocal(at: upcoming.slot)
             return true
         case .favorite, .playSomething, .shuffle, .nextRepeat, .sleep:
             return true
-        case .sendToWatch, .playNext, .addToQueue, .addToPlaylist:
+        case .playItem(let item, let index, let shuffled):
+            playHere(item, index: index, shuffled: shuffled)
+            return true
+        case .playNext(let item):
+            queueHere(item, next: true)
+            return true
+        case .addToQueue(let item):
+            queueHere(item, next: false)
+            return true
+        case .sendToWatch, .addToPlaylist:
             return false
-        case .playItem, .resume, .playOn:
+        case .playOn:
+            // Asked first: the phone carries on from what this watch says it plays.
+            sendToPhone(command)
+            stopLocal()
+            return true
+        case .resume:
             stopLocal()
             return false
         }
@@ -455,9 +505,9 @@ extension WatchModel {
         guard let started = localStarted, let player = localPlayer,
               localQueue.indices.contains(localIndex) else { return }
         localStarted = nil
-        let heard = player.currentTime().seconds
-        let ended = player.currentItem.map { $0.currentTime() >= $0.duration } ?? false
-        let enough = ended || (heard.isFinite && localDuration > 30 && heard >= min(localDuration / 2, 240))
+        let heard = localWait ?? localTime
+        let ended = localEnd == .infinity && player.currentItem.map { $0.currentTime() >= $0.duration } ?? false
+        let enough = ended || (localDuration > 30 && heard >= min(localDuration / 2, 240))
         guard enough else { return }
         let play = WatchOffline.Play(songId: localQueue[localIndex].id, at: started)
         guard let data = try? JSONEncoder().encode([play]) else { return }
@@ -465,10 +515,9 @@ extension WatchModel {
     }
 
     /// The watch's player, shown the way the phone's is.
-    private func publishLocal() {
-        guard let player = localPlayer, localQueue.indices.contains(localIndex) else { return }
+    func publishLocal() {
+        guard isLocal, localQueue.indices.contains(localIndex) else { return }
         let song = localQueue[localIndex]
-        let position = player.currentTime().seconds
         var next = WatchNowPlaying(accent: state?.accent ?? [1, 1, 1])
         next.songId = song.id
         next.title = song.title
@@ -481,13 +530,11 @@ extension WatchModel {
             next.sourceName = source.title
             next.source = source
         }
-        next.isPlaying = player.rate != 0
-        next.position = position.isFinite ? position : 0
+        next.isPlaying = localSounds
+        next.position = localWait ?? localTime
+        if localWait != nil { next.rate = WatchNowPlaying.waiting }
         next.duration = localDuration
-        next.upNext = localQueue.indices.dropFirst(localIndex + 1).prefix(20).map {
-            .init(songId: localQueue[$0].id, title: localQueue[$0].title, artist: localQueue[$0].subtitle,
-                  slot: $0, isQueued: false)
-        }
+        next.upNext = localNext(20)
         next.lyrics = localSheet?.lines ?? []
         next.karaoke = localSheet?.karaoke ?? false
         next.blursLines = localSheet?.blursLines
@@ -500,11 +547,15 @@ extension WatchModel {
             MPMediaItemPropertyArtist: song.subtitle,
             MPMediaItemPropertyPlaybackDuration: localDuration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: next.position,
-            MPNowPlayingInfoPropertyPlaybackRate: next.isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: next.isPlaying && localWait == nil ? 1.0 : 0.0,
         ]
+        tellPhone()
     }
-}
 
-private extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+    func localNext(_ count: Int) -> [WatchNowPlaying.Upcoming] {
+        localQueue.indices.dropFirst(localIndex + 1).prefix(count).map {
+            .init(songId: localQueue[$0].id, title: localQueue[$0].title, artist: localQueue[$0].subtitle,
+                  slot: $0, isQueued: false, albumId: localQueue[$0].albumId, artistId: localQueue[$0].artistId)
+        }
+    }
 }

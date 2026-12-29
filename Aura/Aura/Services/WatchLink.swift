@@ -89,7 +89,8 @@ final class WatchLink: NSObject {
     }
 
     private func publishIfChanged() {
-        guard hasWatchApp else { return }
+        // Playing by itself, the watch knows better than its remote.
+        guard hasWatchApp, !RemoteLink.shared.isOnWatch else { return }
         let state = snapshot()
         if let lastSent, lastSent.matches(state),
            abs(lastSent.elapsed(at: Date()) - state.position) < drift { return }
@@ -223,33 +224,25 @@ final class WatchLink: NSObject {
         session.transferCurrentComplicationUserInfo(info)
     }
 
-    /// A small copy of the cover, fetched once per cover and sent with every snapshot after.
+    /// A small copy of the cover, loaded once per cover and sent with every snapshot after.
     private func loadArtwork(for coverArt: String?) {
-        guard let coverArt, ServerManager.shared.currentServer != nil else { return }
+        guard let coverArt else { return }
+        let albumId = player.currentSong.flatMap { $0.coverArt == coverArt ? $0.albumId : nil }
         Task {
-            guard let small = await Self.smallCover(coverArt) else {
-                if artworkId == coverArt, let lastSent { sendToFace(lastSent) }
-                return
+            // Tried again while it's the one on screen: the server may be out of reach for a moment.
+            for wait in [0, 5, 15, 45] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard artworkId == coverArt else { return }
+                let small = await LibraryCatalog.cover(coverArt, albumId: albumId, side: Self.artworkSize)
+                guard artworkId == coverArt, let lastSent else { return }
+                guard let small else {
+                    if wait == 0 { sendToFace(lastSent) }
+                    continue
+                }
+                artwork = small.jpegData(compressionQuality: 0.6)
+                tone = try? JSONEncoder().encode(Self.tone(of: small))
+                return send(lastSent)
             }
-            guard artworkId == coverArt, let lastSent else { return }
-            artwork = small.jpegData(compressionQuality: 0.6)
-            tone = try? JSONEncoder().encode(Self.tone(of: small))
-            send(lastSent)
-        }
-    }
-
-    private static func smallCover(_ coverArt: String) async -> UIImage? {
-        guard let server = ServerManager.shared.currentServer,
-              let url = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: Int(artworkSize)),
-              let (data, _) = try? await ServerTrust.session.data(for: ServerHeaders.request(url)),
-              let image = UIImage(data: data) else { return nil }
-        let side = artworkSize
-        // At one pixel a point: the renderer would otherwise draw at the phone's scale, three
-        // times the pixels the watch is sent for.
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
     }
 
@@ -342,7 +335,7 @@ final class WatchLink: NSObject {
             var sheet = WatchOffline.Sheet(karaoke: AppSettings.shared.betaKaraokeLyrics,
                                            blursLines: UserDefaults.standard.object(forKey: "lyricsBlurNeighbours") as? Bool)
             if let id = song.coverArt {
-                if covers[id] == nil, let image = await Self.smallCover(id) {
+                if covers[id] == nil, let image = await LibraryCatalog.cover(id, albumId: song.albumId, side: Self.artworkSize) {
                     // Up to a hundred in a row: off the main thread, which draws the app.
                     covers[id] = await Task.detached(priority: .utility) {
                         (image.jpegData(compressionQuality: 0.6), Self.tone(of: image))
@@ -369,27 +362,49 @@ final class WatchLink: NSObject {
         }
     }
 
-    private func watchFile(for song: Song) async -> URL? {
+    /// Where a song for the watch comes from: a downloaded file as it is, or the server.
+    enum Source {
+        case file(URL)
+        case stream(URLRequest, ext: String)
+    }
+
+    /// For the watch to play while it comes: an m4a can't be cut, so the server converts it.
+    /// Without the server, the watch ends up asking for the whole file (`missed`).
+    func watchSource(for id: String) async -> (Song, Source)? {
+        guard let song = await LibraryCatalog.song(id), !song.isPreview else { return nil }
+        return watchSource(for: song, fileTypes: ["mp3", "aac"]).map { (song, $0) }
+    }
+
+    private func watchSource(for song: Song, fileTypes: Set<String> = lossy) -> Source? {
         let settings = AppSettings.shared
         let bitRate = settings.watchQuality.bitRate ?? 320
         let format = settings.transcodeFormat
         if let local = DownloadManager.shared.localURL(for: song.id),
-           Self.lossy.contains(local.pathExtension.lowercased()), (song.bitRate ?? 0) <= bitRate {
-            return local
+           fileTypes.contains(local.pathExtension.lowercased()), (song.bitRate ?? 0) <= bitRate {
+            return .file(local)
         }
         guard let server = ServerManager.shared.currentServer,
               let url = URL(string: "\(server.baseURL)/rest/stream?\(SubsonicClient.authQuery(for: server))"
                             + "&id=\(song.id)&format=\(format.rawValue)&maxBitRate=\(bitRate)") else { return nil }
-        do {
-            let (temp, _) = try await ServerTrust.session.download(for: ServerHeaders.request(url))
-            try FileManager.default.createDirectory(at: Self.transfers, withIntermediateDirectories: true)
-            let file = Self.transfers.appendingPathComponent("\(UUID().uuidString).\(format.fileExtension)")
-            try FileManager.default.moveItem(at: temp, to: file)
-            return file
-        } catch {
-            AppLogger.shared.log("⌚️ \(song.title) not converted for the watch: \(error.localizedDescription)")
-            unsentReason = error.localizedDescription
-            return nil
+        return .stream(ServerHeaders.request(url), ext: format.fileExtension)
+    }
+
+    private func watchFile(for song: Song) async -> URL? {
+        switch watchSource(for: song) {
+        case nil: return nil
+        case .file(let url): return url
+        case .stream(let request, let ext):
+            do {
+                let (temp, _) = try await ServerTrust.session.download(for: request)
+                try FileManager.default.createDirectory(at: Self.transfers, withIntermediateDirectories: true)
+                let file = Self.transfers.appendingPathComponent("\(UUID().uuidString).\(ext)")
+                try FileManager.default.moveItem(at: temp, to: file)
+                return file
+            } catch {
+                AppLogger.shared.log("⌚️ \(song.title) not converted for the watch: \(error.localizedDescription)")
+                unsentReason = error.localizedDescription
+                return nil
+            }
         }
     }
 
@@ -404,6 +419,7 @@ extension WatchLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState,
                              error: Error?) {
         if let error { AppLogger.shared.log("⌚️ Watch session: \(error.localizedDescription)") }
+        hear(session.receivedApplicationContext)
         Task { @MainActor in beginObservingIfNeeded() }
     }
 
@@ -427,6 +443,11 @@ extension WatchLink: WCSessionDelegate {
 
     /// Songs played on the watch away from the phone: scrobbled at the time they were heard.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        // Asked with the wrist down, when a message doesn't go through.
+        if let data = userInfo[WatchLinkKey.command] as? Data,
+           let command = try? JSONDecoder().decode(WatchCommand.self, from: data) {
+            Task { @MainActor in perform(command) }
+        }
         guard let data = userInfo[WatchLinkKey.plays] as? Data,
               let plays = try? JSONDecoder().decode([WatchOffline.Play].self, from: data) else { return }
         Task { @MainActor in
@@ -436,7 +457,33 @@ extension WatchLink: WCSessionDelegate {
         }
     }
 
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        hear(context)
+    }
+
+    /// What the watch says it plays by itself.
+    private nonisolated func hear(_ message: [String: Any]) {
+        guard let data = message[WatchLinkKey.here] as? Data,
+              let state = try? JSONDecoder().decode(WatchNowPlaying.self, from: data) else { return }
+        Task { @MainActor in await RemoteLink.shared.watchPlays(state) }
+    }
+
+    /// An order for the watch while it plays by itself. Out of reach, it's queued: the watch
+    /// drops the ones that come too late.
+    func tell(_ order: WatchOrder) {
+        guard hasWatchApp, let data = try? JSONEncoder().encode(order) else { return }
+        let sent = Date()
+        Self.road.async {
+            let message: [String: Any] = [WatchLinkKey.order: data, WatchLinkKey.sent: sent]
+            WCSession.default.sendMessage(message, replyHandler: nil) { error in
+                AppLogger.shared.log("⌚️ Order queued: \(error.localizedDescription)")
+                WCSession.default.transferUserInfo([WatchLinkKey.order: data, WatchLinkKey.sent: sent])
+            }
+        }
+    }
+
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        hear(message)
         guard let data = message[WatchLinkKey.command] as? Data,
               let command = try? JSONDecoder().decode(WatchCommand.self, from: data) else { return }
         Task { @MainActor in perform(command) }
@@ -454,6 +501,11 @@ extension WatchLink: WCSessionDelegate {
         }
         Task { @MainActor in
             beginObservingIfNeeded()
+            // As its remote, this phone would only tell the watch what the watch plays.
+            guard !RemoteLink.shared.isOnWatch else {
+                lastSent = nil
+                return reply.send([:])
+            }
             let state = snapshot()
             lastSent = state
             if state.artworkId != artworkId {

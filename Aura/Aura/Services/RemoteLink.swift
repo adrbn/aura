@@ -71,6 +71,12 @@ final class RemoteLink: NSObject {
         var playing: String? = nil
         var artist: String? = nil
         var cover: String? = nil
+        /// An iPhone that is itself the remote of its watch: the music comes from there.
+        var isOnWatch = false
+        /// What the music comes out of, for the card that says so.
+        var player: (name: String, symbol: String) {
+            isOnWatch ? ("Apple Watch", RemoteLink.symbol(for: "watch")) : (name, symbol)
+        }
         var name: String { peer.displayName }
         var symbol: String { RemoteLink.symbol(for: kind) }
         static func == (a: Device, b: Device) -> Bool { a.peer == b.peer }
@@ -78,9 +84,13 @@ final class RemoteLink: NSObject {
     }
 
     /// The other Auras in reach.
-    private(set) var devices: [Device] = []
+    var devices: [Device] = []
     /// The one this device plays on.
     private(set) var connected: Device?
+    /// Playing on the watch, which this iPhone is then the remote of. Not a link of this
+    /// device's own: it can still be found, and controlled, by the others.
+    var isOnWatch: Bool { connected?.kind == "watch" }
+    private var isLinked: Bool { connected != nil && !isOnWatch }
     /// The ones playing on this device.
     private(set) var controllers: [MCPeerID] = []
     /// The band's colour: the controller's accent, on both ends.
@@ -97,7 +107,7 @@ final class RemoteLink: NSObject {
     private let peer = MCPeerID(displayName: UIDevice.current.name)
     #endif
     nonisolated static func symbol(for kind: String) -> String {
-        switch kind { case "mac": "macbook"; case "ipad": "ipad"; case "tv": "appletv"; default: "iphone" }
+        switch kind { case "mac": "macbook"; case "ipad": "ipad"; case "tv": "appletv"; case "watch": "applewatch"; default: "iphone" }
     }
 
     /// Where this device plays on another.
@@ -111,10 +121,18 @@ final class RemoteLink: NSObject {
     private var invited: MCPeerID?
     /// What this device was on before it took control of another, given back after.
     private var local = (song: Song?.none, queue: Queue(songs: [], upNext: [], index: 0), volume: 1.0,
-                         source: PlaybackSource.unknown, radio: false, radioName: "")
+                         source: PlaybackSource.unknown, radio: false, radioName: "", duration: 0.0)
     /// The queue as last sent, to send it again only once it changes.
     private var sentQueue: [String]?
-    private var bringing = true
+    var bringing = true
+    #if os(iOS)
+    /// What the watch last said it plays by itself, and this phone's own songs for it.
+    @ObservationIgnored var watch: WatchNowPlaying?
+    @ObservationIgnored var watchSongs: [Song] = []
+    @ObservationIgnored var lastWatchWord = Date.distantPast
+    /// What the watch was asked to play, until it answers.
+    @ObservationIgnored var unanswered: (command: Command, at: Date)?
+    #endif
     private var lastShown: (id: String?, playing: Bool, time: Double) = (nil, false, 0)
     /// What the announcement last said this device plays, to announce again once it changes.
     private var announced: String?
@@ -168,6 +186,7 @@ final class RemoteLink: NSObject {
             let volume = Double(session.outputVolume)
             Task { @MainActor in if RemoteLink.shared.connected != nil { RemoteLink.shared.send(.volume(volume)) } }
         }
+        followWatch()
         #endif
     }
 
@@ -177,6 +196,9 @@ final class RemoteLink: NSObject {
     /// the radio search (a fresh browser every six seconds, a tick every second) ran all
     /// night behind the music and emptied the battery. Back in front, `start()` resumes.
     func pauseDiscovery() {
+        // The watch's remote only while Aura is open: from the lock screen, a car or Siri,
+        // this phone plays its own music.
+        if isOnWatch, controllers.isEmpty { letGo() }
         guard advertiser != nil, connected == nil, controllers.isEmpty else { return }
         ticker?.invalidate()
         ticker = nil
@@ -191,6 +213,9 @@ final class RemoteLink: NSObject {
     }
 
     private func tick() {
+        #if os(iOS)
+        followWatch()
+        #endif
         broadcast()
         announce()
         // A peer already found isn't reported again when its announcement changes: looking
@@ -200,7 +225,7 @@ final class RemoteLink: NSObject {
         // Written only when one has gone: a write, even of the same list, redraws every view
         // that reads it, and once a second that made an open menu in Now Playing blink.
         let gone: (Device) -> Bool = { [connected, lastFound] device in
-            device != connected && Date().timeIntervalSince(lastFound[device.name] ?? .distantPast) > 20
+            device != connected && device.kind != "watch" && Date().timeIntervalSince(lastFound[device.name] ?? .distantPast) > 20
         }
         if devices.contains(where: gone) { devices.removeAll(where: gone) }
         // Never under a pending invitation: the browser that sent it carries it, and
@@ -208,7 +233,7 @@ final class RemoteLink: NSObject {
         // Only with another Aura around: a new one is found by the running browser anyway,
         // and each swap risks CFNetwork's teardown race (crash reports from 1.10 and 1.11,
         // _BrowserCancel and _SocketCallBack), so a lone phone never swaps at all.
-        if ticks % 10 == 0, !devices.isEmpty, connected == nil, controllers.isEmpty, invited == nil, let old = browser {
+        if ticks % 10 == 0, devices.contains(where: { $0.kind != "watch" }), !isLinked, controllers.isEmpty, invited == nil, let old = browser {
             // A fresh browser rather than the same one stopped and started: restarting one
             // crashed in CFNetwork, cancelling a search still being torn down.
             old.stopBrowsingForPeers()
@@ -239,10 +264,11 @@ final class RemoteLink: NSObject {
         let player = AudioPlayer.shared
         // Never while linked: the announcement that let a controller in carries its session,
         // and replacing it dropped the link seconds later.
-        guard advertiser == nil || (connected == nil && controllers.isEmpty) else { return }
+        guard advertiser == nil || (!isLinked && controllers.isEmpty) else { return }
         let song = player.isPlaying ? player.currentSong : nil
-        guard advertiser == nil || song?.id != announced else { return }
-        announced = song?.id
+        let said = song.map { isOnWatch ? "watch " + $0.id : $0.id }
+        guard advertiser == nil || said != announced else { return }
+        announced = said
         if let old = advertiser {
             old.stopAdvertisingPeer()
             old.delegate = nil
@@ -254,6 +280,7 @@ final class RemoteLink: NSObject {
         info["playing"] = song.map { String($0.title.prefix(80)) }
         info["artist"] = song?.artist.map { String($0.prefix(60)) }
         info["cover"] = song?.coverArt.map { String($0.prefix(80)) }
+        info["on"] = song != nil && isOnWatch ? "watch" : nil
         let advertiser = MCNearbyServiceAdvertiser(peer: peer, discoveryInfo: info, serviceType: Self.service)
         advertiser.delegate = self
         advertiser.startAdvertisingPeer()
@@ -341,6 +368,9 @@ final class RemoteLink: NSObject {
         CastLink.shared.disconnect()
         #endif
         if connected != nil { playHere() }
+        #if os(iOS)
+        if device.kind == "watch" { return connectToWatch(bringing: bringing) }
+        #endif
         self.bringing = bringing
         invited = device.peer
         browser?.invitePeer(device.peer, to: outgoing, withContext: accountKey, timeout: 15)
@@ -350,6 +380,9 @@ final class RemoteLink: NSObject {
     /// moment, and the other one stops.
     func playHere() {
         guard connected != nil else { return }
+        #if os(iOS)
+        if isOnWatch, takeBackFromWatch() { return }
+        #endif
         let player = AudioPlayer.shared
         let song = player.currentSong, queue = player.queue, index = player.queueIndex
         let time = player.currentTime, wasPlaying = player.isPlaying, source = player.playbackSource
@@ -378,15 +411,18 @@ final class RemoteLink: NSObject {
     #endif
 
     func send(_ command: Command) {
+        #if os(iOS)
+        if isOnWatch { return sendToWatch(command) }
+        #endif
         guard let connected, let data = try? JSONEncoder().encode(Message.command(command)) else { return }
         try? outgoing.send(data, toPeers: [connected.peer], with: .reliable)
     }
 
-    private func takeControl(of peerID: MCPeerID) {
+    func takeControl(of peerID: MCPeerID) {
         let device = devices.first { $0.peer == peerID } ?? Device(peer: peerID, kind: "mac")
         let player = AudioPlayer.shared
         local = (player.currentSong, Queue(songs: player.queue, upNext: player.userQueue, index: player.queueIndex), player.volume,
-                 player.playbackSource, player.isRadioMode, player.radioPlaylistName)
+                 player.playbackSource, player.isRadioMode, player.radioPlaylistName, player.duration)
         let wasNonstop = player.isNonstop
         let wasPlaying = player.isPlaying, time = player.currentTime
         player.pause()
@@ -407,12 +443,12 @@ final class RemoteLink: NSObject {
     /// Another device plays on this one: this one stops playing on any other, or each
     /// would drive the other. What the new controller plays comes over with its first command.
     private func handOver() {
-        guard connected != nil else { return }
+        guard isLinked else { return }
         outgoing.disconnect()
         letGo()
     }
 
-    private func letGo() {
+    func letGo() {
         guard connected != nil else { return }
         connected = nil
         tvLyrics = nil
@@ -424,7 +460,10 @@ final class RemoteLink: NSObject {
         player.isMirroring = true
         player.isPlaying = false
         player.currentSong = local.song
+        // Where its own song was left, asked of the player that still holds it.
         player.currentTime = 0
+        player.currentTime = player.liveTime
+        player.duration = local.duration
         player.queue = local.queue.songs
         player.userQueue = local.queue.upNext
         player.queueIndex = local.queue.index
@@ -437,7 +476,7 @@ final class RemoteLink: NSObject {
         player.updateNowPlayingInfo()
     }
 
-    private func mirror(_ state: State) {
+    func mirror(_ state: State) {
         let player = AudioPlayer.shared
         player.isMirroring = true
         defer { player.isMirroring = false }
@@ -550,7 +589,7 @@ extension RemoteLink: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNe
             if let tag = info?["acct"], tag != accountTag { return }
             lastFound[peerID.displayName] = Date()
             devices.append(Device(peer: peerID, kind: info?["kind"] ?? "mac", playing: info?["playing"],
-                                  artist: info?["artist"], cover: info?["cover"]))
+                                  artist: info?["artist"], cover: info?["cover"], isOnWatch: info?["on"] == "watch"))
         }
     }
 
@@ -647,7 +686,7 @@ struct PlayingElsewhereRow: View {
                     Text(playing)
                         .font((pad ? Font.body : .subheadline).weight(.semibold))
                         .lineLimit(1)
-                    Label(device.name, systemImage: device.symbol)
+                    Label(device.player.name, systemImage: device.player.symbol)
                         .font((pad ? Font.subheadline : .caption).weight(.semibold))
                         .foregroundStyle(accentColor)
                         .lineLimit(1)

@@ -444,7 +444,7 @@ struct OptionsPage: View {
                 .padding(.bottom, 4)
                 if isPlaying, let source = model.state?.source, let name = model.state?.sourceName {
                     option("arrow.uturn.backward", verbatim: name) {
-                        go(model.isLocal ? .offline(source) : .item(source))
+                        go(model.isLocal && model.collection(source) != nil ? .offline(source) : .item(source))
                     }
                 }
                 if canQueue {
@@ -636,15 +636,15 @@ struct DevicesPage: View {
         .task { if devices == nil { devices = await model.ask(.devices) ?? [] } }
     }
 
-    /// The watch plays the songs it keeps. One it doesn't comes first, then plays.
+    /// The phone plays on until the watch has the first seconds of the song.
     @ViewBuilder private var watch: some View {
         if let song = model.state?.song {
             let isComing = model.awaited?.id == song.id
-            OptionRow(symbol: model.isOnWatch(song) ? "applewatch" : "arrow.down",
+            OptionRow(symbol: "applewatch",
                       text: isComing ? Text("On its way") : Text(verbatim: "Apple Watch"),
                       isChecked: model.isLocal, isBusy: isComing) {
                 guard !model.isLocal, !isComing else { return }
-                // Not « done » yet when the song has to come first.
+                // Not « done » yet when the first seconds have to come.
                 WKInterfaceDevice.current().play(model.isOnWatch(song) ? .success : .click)
                 model.playHere(song)
             }
@@ -744,7 +744,7 @@ private struct PageHeader<Keep: View>: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 6) {
-                Button(action: play) { glyph("play.fill") }
+                Button(action: play) { glyph("play.fill").foregroundStyle(model.accentInk) }
                     .watchGlassButton(.prominent, tint: model.accent)
                     .tint(model.accent)
                     .accessibilityLabel("Play")
@@ -946,7 +946,7 @@ struct CoverThumb: View {
                 LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
                 Image(systemName: "heart.fill")
                     .font(.system(size: side * 0.42))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(model.accentInk)
             } else {
                 Color.white.opacity(0.08)
             }
@@ -955,7 +955,10 @@ struct CoverThumb: View {
         .clipShape(RoundedRectangle(cornerRadius: item.kind == .artist ? side / 2 : side * 0.17,
                                     style: .continuous))
         .animation(.easeOut(duration: 0.25), value: image == nil)
-        .task(id: item.coverArt) { if let id = item.coverArt { model.wantCover(id) } }
+        // Asked at once when the phone comes back in reach.
+        .task(id: "\(item.coverArt ?? "") \(model.isReachable)") {
+            if let id = item.coverArt { await model.loadCover(id) }
+        }
     }
 }
 

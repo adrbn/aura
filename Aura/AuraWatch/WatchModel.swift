@@ -54,12 +54,31 @@ final class WatchModel: NSObject {
     var failedSong: String?
     var failure = ""
     @ObservationIgnored var localPlayer: AVPlayer?
+    /// What the phone was last told this watch plays.
+    @ObservationIgnored var told: WatchNowPlaying?
     @ObservationIgnored var localObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var localQueue: [WatchItem] = []
     @ObservationIgnored var localSource: WatchItem?
     @ObservationIgnored var localIndex = 0
     @ObservationIgnored var localDuration: TimeInterval = 0
     @ObservationIgnored var localStarted: Date?
+    // What plays before its file is whole (WatchStream).
+    @ObservationIgnored var sounds: [String: WatchSound] = [:]
+    @ObservationIgnored var isFetching = false
+    /// Whether the system lets the watch play, and where: asked when the watch is chosen.
+    @ObservationIgnored var hasAudio = false
+    /// The second of the song the file playing begins at, and the one it goes up to.
+    @ObservationIgnored var localOffset: TimeInterval = 0
+    @ObservationIgnored var localEnd: TimeInterval = .infinity
+    /// Where the song starts once enough of it is here; nil when it has.
+    @ObservationIgnored var localWait: TimeInterval?
+    @ObservationIgnored var localPlays = true
+    /// Told apart from the song, or the part of it, asked for before.
+    @ObservationIgnored var localTurn = 0
+    @ObservationIgnored var startingTurn: Int?
+    /// Plays its last second as `localPlayer` takes over.
+    @ObservationIgnored var leaving: AVPlayer?
+    @ObservationIgnored var leavingOffset: TimeInterval = 0
     /// The cover and the words of the song playing here.
     @ObservationIgnored var localSheet: WatchOffline.Sheet?
     @ObservationIgnored var localCover: UIImage?
@@ -70,6 +89,10 @@ final class WatchModel: NSObject {
         guard rgb.count == 3 else { return .white }
         return Color(red: rgb[0], green: rgb[1], blue: rgb[2])
     }
+
+    /// Words and symbols laid on the accent: black once it's too pale for white, as it is
+    /// until the phone has sent its own.
+    var accentInk: Color { WatchNowPlaying.isPale(state?.accent ?? [1, 1, 1]) ? .black : .white }
 
     func start() {
         guard WCSession.isSupported(), WCSession.default.delegate == nil else { return }
@@ -156,8 +179,19 @@ final class WatchModel: NSObject {
         return true
     }
 
+    /// Asks for a cover until it's here, less and less often: the phone may be out of reach, or
+    /// its server be.
+    func loadCover(_ id: String) async {
+        var wait = 4
+        while covers[id] == nil, !Task.isCancelled {
+            wantCover(id)
+            try? await Task.sleep(for: .seconds(wait))
+            wait = min(wait * 2, 60)
+        }
+    }
+
     /// Asks for a cover once, gathered with the others asked for in the same moment.
-    func wantCover(_ id: String) {
+    private func wantCover(_ id: String) {
         guard covers[id] == nil, coversAsked.insert(id).inserted else { return }
         coverBatch.append(id)
         guard !isCoverBatchScheduled else { return }
@@ -181,7 +215,6 @@ final class WatchModel: NSObject {
     private func fetchCovers(_ ids: [String]) async {
         guard let data = try? JSONEncoder().encode(WatchRequest.covers(ids)),
               WCSession.default.activationState == .activated, WCSession.default.isReachable else {
-            // Asked again when the page next shows them.
             coversAsked.subtract(ids)
             return
         }
@@ -195,6 +228,9 @@ final class WatchModel: NSObject {
         }
         for (id, data) in found { covers[id] = UIImage(data: data) }
         coversAsked.subtract(ids.filter { found[$0] == nil })
+        if artwork == nil { artwork = state?.artworkId.flatMap { covers[$0] } }
+        // Those of a collection kept before they came: shown away from the phone too.
+        saveCovers(for: offline.flatMap { [$0.item] + $0.songs }.filter { $0.coverArt.map { found[$0] != nil } ?? false })
     }
 
     func ask<Answer: Decodable & Sendable>(_ request: WatchRequest) async -> Answer? {
@@ -214,6 +250,7 @@ final class WatchModel: NSObject {
 
     /// Asks the phone where it's at — on opening, and whenever it comes back in reach.
     func refresh() {
+        tellPhone()
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
         WCSession.default.sendMessage([WatchLinkKey.hello: build], replyHandler: { reply in
@@ -254,12 +291,15 @@ final class WatchModel: NSObject {
         if let songId = message[WatchLinkKey.unsent] as? String {
             gaveUp(on: songId, message[WatchLinkKey.reason] as? String ?? "")
         }
+        let said = (message[WatchLinkKey.state] as? Data)
+            .flatMap { try? JSONDecoder().decode(WatchNowPlaying.self, from: $0) }
+        if let said { giveWay(to: said) }
         // The watch's own player is what Now Playing shows while it plays.
         guard !isLocal else { return }
-        if let data = message[WatchLinkKey.state] as? Data,
-           let state = try? JSONDecoder().decode(WatchNowPlaying.self, from: data) {
+        if let state = said {
             if state.artworkId != self.state?.artworkId {
-                artwork = nil
+                // The list's small one until the phone sends its own.
+                artwork = state.artworkId.flatMap { covers[$0] }
                 tone = WatchTone()
             }
             if state.songId != self.state?.songId {
@@ -273,6 +313,10 @@ final class WatchModel: NSObject {
            let tone = try? JSONDecoder().decode(WatchTone.self, from: data) {
             self.tone = tone
         }
+    }
+
+    fileprivate func giveWay(to phone: WatchNowPlaying) {
+        if isLocal, state?.givesWay(to: phone) == true { stopLocal() }
     }
 
     fileprivate func setReachable(_ reachable: Bool) {
@@ -304,16 +348,19 @@ extension WatchModel: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if obeys(message) { return }
         let box = UncheckedMessage(content: message)
         Task { @MainActor in self.apply(box.content) }
     }
 
     /// The song for the watch face, sent by the phone while this app sleeps.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        if obeys(userInfo) { return }
         guard let data = userInfo[WatchLinkKey.state] as? Data,
               let state = try? JSONDecoder().decode(WatchNowPlaying.self, from: data) else { return }
         let artwork = (userInfo[WatchLinkKey.artwork] as? Data).flatMap { UIImage(data: $0) }
         Task { @MainActor in
+            self.giveWay(to: state)
             if !self.isLocal { self.keepFace(state, artwork) }
         }
     }

@@ -18,6 +18,14 @@ enum WatchLinkKey {
     static let request = "request"
     static let reply = "reply"
     static let covers = "covers"
+    /// The bytes a `WatchPiece` asked for, beside their `WatchPiece.Answer` under `reply`.
+    static let sound = "sound"
+    /// What the watch plays by itself, as a `WatchNowPlaying` without a song when it's
+    /// nothing; and what the phone, its remote then, asks of it: a `WatchOrder`, with the
+    /// time it was `sent`.
+    static let here = "here"
+    static let order = "order"
+    static let sent = "sent"
     /// Songs played on the watch away from the phone (`WatchOffline.Play`), queued with
     /// transferUserInfo so they reach the phone whenever it's next in range.
     static let plays = "plays"
@@ -116,6 +124,91 @@ enum WatchRequest: Codable, Sendable {
     /// At most a handful at a time, so the reply stays well under WatchConnectivity's limit.
     case covers([String])
     case devices
+    case piece(WatchPiece)
+}
+
+/// A stretch of a song's file, fetched by the watch while it plays what came before.
+struct WatchPiece: Codable, Sendable {
+    let songId: String
+    /// Where in the song to begin, for the first one; the next ones say from which byte.
+    var at: TimeInterval = 0
+    var offset: Int?
+
+    struct Answer: Codable, Sendable {
+        let offset: Int
+        /// The second the first piece begins at; nil for a file that only plays whole.
+        let start: TimeInterval?
+        /// The second the file goes up to with this piece.
+        let end: TimeInterval
+        /// The file's size, once the phone has all of it.
+        let total: Int?
+        let ext: String
+        let duration: TimeInterval
+        let song: WatchItem
+    }
+}
+
+/// A song on its way to the watch, playable before it's whole: the pieces from the second it
+/// was asked from, then the ones before them.
+struct WatchSound {
+    /// As much sound as this is here before a song starts.
+    static let enough = 6.0
+
+    let id = UUID()
+    let from: TimeInterval
+    private(set) var ext = "mp3"
+    private(set) var duration: TimeInterval = 0
+    /// The file up to `cut`, and from there on.
+    private(set) var head = Data()
+    private(set) var tail = Data()
+    private(set) var cut = 0
+    /// The seconds `tail` goes from and up to.
+    private(set) var start: TimeInterval = 0
+    private(set) var end: TimeInterval = 0
+    private var total: Int?
+
+    init(from: TimeInterval) { self.from = from }
+
+    /// Everything from `start` on is here.
+    var hasEnd: Bool { total.map { cut + tail.count >= $0 } ?? false }
+    var isWhole: Bool { hasEnd && head.count >= cut }
+
+    func plays(from position: TimeInterval) -> Bool {
+        !tail.isEmpty && start <= position + 0.1 && (hasEnd || end - position >= Self.enough - 0.1)
+    }
+
+    /// Where to take over from the phone, which plays on meanwhile: where it is, or a little
+    /// before when the pieces come hardly faster than it plays.
+    func takeover(at position: TimeInterval) -> TimeInterval? {
+        let from = hasEnd ? position : max(start, min(position, end - Self.enough))
+        return plays(from: from) ? from : nil
+    }
+
+    /// Whether what comes next leads to this second soon, rather than asking again from there.
+    func isNear(_ position: TimeInterval) -> Bool {
+        tail.isEmpty ? abs(position - from) < 20 : position >= start - 0.1 && (hasEnd || position < end + 20)
+    }
+
+    func next(_ songId: String) -> WatchPiece {
+        if tail.isEmpty { return WatchPiece(songId: songId, at: from) }
+        return WatchPiece(songId: songId, offset: hasEnd ? head.count : cut + tail.count)
+    }
+
+    mutating func add(_ piece: WatchPiece.Answer, _ bytes: Data) {
+        total = piece.total ?? total
+        ext = piece.ext
+        duration = piece.duration
+        if tail.isEmpty {
+            cut = piece.offset
+            start = piece.start ?? 0
+        }
+        if piece.offset == cut + tail.count {
+            tail.append(bytes)
+            end = piece.end
+        } else if piece.offset == head.count {
+            head.append(bytes.prefix(cut - head.count))
+        }
+    }
 }
 
 /// The player as the watch shows it.
@@ -189,6 +282,25 @@ struct WatchNowPlaying: Codable, Equatable {
     var hasModes: Bool { shuffled != nil }
     var sleeps: Bool { sleepEnds != nil || sleepAtSongEnd == true }
 
+    /// The rate of a song the watch still waits for the sound of: it stands still, and never
+    /// quite, as times are divided by it.
+    static let waiting = 0.001
+    /// Heard right now, not only asked for.
+    var sounds: Bool { isPlaying && rate != Self.waiting }
+
+    /// Whether what the watch last said it plays still holds. It says each song and each
+    /// pause: a song long over means it's closed or out of reach, a long pause that it's done.
+    func isLive(at date: Date) -> Bool {
+        let left = sounds ? (duration > 0 ? duration - position + 60 : 900) : 120
+        return songId != nil && date < positionDate.addingTimeInterval(left)
+    }
+
+    /// Paused, what the watch played by itself leaves its screen to the phone once that one
+    /// plays. An older word doesn't count: the phone's, from before the watch took over.
+    func givesWay(to phone: WatchNowPlaying) -> Bool {
+        !isPlaying && phone.isPlaying && phone.positionDate > positionDate
+    }
+
     func elapsed(at date: Date) -> TimeInterval {
         guard isPlaying else { return position }
         let moved = position + date.timeIntervalSince(positionDate) * (rate ?? 1)
@@ -254,6 +366,18 @@ enum WatchCommand: Codable, Equatable {
     case sendToWatch(WatchItem, has: [String], sheets: [String]? = nil)
 }
 
+/// What the phone asks of the watch while the watch plays by itself.
+enum WatchOrder: Codable, Equatable, Sendable {
+    case play(Bool)
+    case next, previous, seek(TimeInterval)
+    case start([WatchItem], source: WatchItem?, at: TimeInterval)
+    /// The rest of the queue, as long as the song it follows is still on.
+    case upNext([WatchItem], after: String)
+    case stop
+    /// The most songs an order or the watch's own word carries: a message holds 64 KB.
+    static let most = 100
+}
+
 /// What the watch keeps to play on its own, without the phone.
 enum WatchOffline {
     /// As many songs of a collection as the watch lists.
@@ -304,5 +428,14 @@ extension WatchNowPlaying.Line {
             cues.map { zip(pieces, $0).enumerated().map { LyricWord(id: $0.offset, text: $0.element.0, start: $0.element.1) } }
         }
         return LyricsLine(time: time, text: text, words: words)
+    }
+}
+
+extension WatchNowPlaying {
+    /// Whether white stops reading on this accent, by the phone's own measure (`Color.isPale`).
+    static func isPale(_ rgb: [Double]) -> Bool {
+        guard rgb.count == 3 else { return true }
+        let linear = rgb.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] > 0.75
     }
 }

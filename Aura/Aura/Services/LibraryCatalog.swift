@@ -24,6 +24,9 @@ enum LibraryCatalog {
         case .search(let query): return reply(await search(query))
         case .covers(let ids): return [WatchLinkKey.covers: await covers(ids)]
         case .devices: return reply(await devices())
+        case .piece(let ask):
+            guard let (about, sound) = await WatchRelay.shared.piece(ask) else { return [:] }
+            return reply(about).merging([WatchLinkKey.sound: sound]) { $1 }
         }
     }
 
@@ -184,7 +187,7 @@ enum LibraryCatalog {
         }
         let isHere = link.connected == nil && cast.connected == nil
         return [WatchDevice(kind: .phone, name: UIDevice.current.model, symbol: "iphone", isPlaying: isHere)]
-            + link.devices.map {
+            + link.devices.filter { $0.kind != "watch" }.map {
                 WatchDevice(kind: .aura, name: $0.name, symbol: $0.symbol, isPlaying: $0 == link.connected)
             }
             + cast.devices.map {
@@ -195,9 +198,11 @@ enum LibraryCatalog {
 
     static func play(on device: WatchDevice) {
         let link = RemoteLink.shared, cast = CastLink.shared
+        // Asked by a watch that plays by itself: its music is what moves.
+        let isBack = link.takeBackFromWatch()
         switch device.kind {
         case .phone:
-            link.playHere()
+            if !isBack { link.playHere() }
             cast.disconnect()
         case .aura:
             if let found = link.devices.first(where: { $0.name == device.name }) { link.connect(to: found, bringing: true) }
@@ -259,29 +264,63 @@ enum LibraryCatalog {
         }
     }
 
-    /// Each cover small, fetched side by side; one that fails is left out, not the rest.
+    /// Each cover small, loaded side by side; one that fails, or is slow to come, is left out,
+    /// not the rest: the watch asks again, and finds it on the phone by then.
     private static func covers(_ ids: [String]) async -> [String: Data] {
-        guard let server = ServerManager.shared.currentServer else { return [:] }
-        let side = coverSide
         let ids = ids.prefix(8)
-        let drawn = mixes.filter { ids.contains(coverId($0)) }.map { mix in
-            (coverId(mix), Task { await mixCover(mix) })
-        }
-        let urls = ids.filter { !$0.hasPrefix("mix-") }.compactMap { id in
-            SubsonicClient.shared.coverArtURL(server: server, id: id, size: Int(side)).map { (id, $0) }
-        }
-        var found = await withTaskGroup(of: (String, Data?).self) { group in
-            for (id, url) in urls {
-                group.addTask { (id, await thumbnail(url, side: side)) }
+        let mixes = mixes
+        let (arrivals, inbox) = AsyncStream.makeStream(of: (String, Data?).self)
+        for id in ids {
+            Task {
+                let data: Data? = if let mix = mixes.first(where: { coverId($0) == id }) {
+                    await mixCover(mix)
+                } else if id.hasPrefix("mix-") {
+                    nil
+                } else {
+                    await cover(id, side: coverSide)?.jpegData(compressionQuality: 0.7)
+                }
+                inbox.yield((id, data))
             }
-            var found: [String: Data] = [:]
-            for await (id, data) in group {
-                if let data { found[id] = data }
-            }
-            return found
         }
-        for (id, cover) in drawn { found[id] = await cover.value }
+        // Mixes are asked for apart, and drawn one after another.
+        let limit = ids.contains { $0.hasPrefix("mix-") } ? 15 : 4
+        Task {
+            try? await Task.sleep(for: .seconds(limit))
+            inbox.finish()
+        }
+        var found: [String: Data] = [:]
+        for await (id, data) in arrivals.prefix(ids.count) {
+            if let data { found[id] = data }
+        }
         return found
+    }
+
+    /// A cover for the watch, square: the phone's own copy at any size, or its album's, before
+    /// the server's, which can be slow or out of reach.
+    static func cover(_ id: String, albumId: String? = nil, side: CGFloat) async -> UIImage? {
+        var image = await ownCopy(of: id)
+        if image == nil, let albumId = albumId ?? shown.values.first(where: { $0.coverArt == id })?.albumId,
+           let album = await albumCover(albumId), album != id {
+            image = await ownCopy(of: album)
+        }
+        if image == nil {
+            let size = side > CGFloat(ArtworkCache.thumbSize) ? ArtworkCache.fullSize : ArtworkCache.thumbSize
+            image = await ArtworkCache.shared.fetchImage(coverArt: id, requestSize: size, key: "\(id)_\(size)")
+        }
+        return image.flatMap { CarPlayArtwork.square($0, side: side) }
+    }
+
+    /// Off the main thread: it's read from the disk.
+    private nonisolated static func ownCopy(of id: String) async -> UIImage? {
+        ArtworkCache.shared.cachedImage(forCoverArt: id, atLeast: 0)?.image
+            ?? ArtworkCache.shared.offlineArtwork(forCoverArt: id)
+    }
+
+    private static func albumCover(_ albumId: String) async -> String? {
+        if let seen = ArtworkCache.shared.albumCoverArt(forAlbumId: albumId) { return seen }
+        // The library isn't read in yet when it's the watch that woke the phone's app.
+        _ = await LibraryIndex.shared.loadedSongs()
+        return LibraryIndex.shared.album(albumId)?.album.coverArt
     }
 
     /// A mix's cover as the Home shows it. A portrait slow to come is left out: the cover is
@@ -301,18 +340,6 @@ enum LibraryCatalog {
         limit.cancel()
         // Twice a row's: the library shows them large.
         return CarPlayArtwork.draw(spec, art, side: coverSide * 2, scale: 1)?.jpegData(compressionQuality: 0.7)
-    }
-
-    private nonisolated static func thumbnail(_ url: URL, side: CGFloat) async -> Data? {
-        guard let (data, _) = try? await ServerTrust.session.data(for: ServerHeaders.request(url)),
-              let image = UIImage(data: data) else { return nil }
-        // At one pixel a point, as the Now Playing cover is sent.
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let small = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-        }
-        return small.jpegData(compressionQuality: 0.7)
     }
 
     // MARK: - Songs
@@ -362,10 +389,34 @@ enum LibraryCatalog {
         }.map(\.element).prefix(50).map { $0 }
     }
 
-    private static func song(_ id: String) async -> Song? {
+    static func song(_ id: String) async -> Song? {
         if let song = shown[id] { return song }
         guard let server = ServerManager.shared.currentServer else { return nil }
         return try? await SubsonicClient.shared.getSong(server: server, id: id)
+    }
+
+    /// What the watch plays by itself, as this phone's own songs: the one on, then the rest.
+    static func songs(on watch: WatchNowPlaying) async -> [Song] {
+        if let source = watch.source, watch.upNext.contains(where: { shown[$0.songId] == nil }) {
+            remember(await songs(of: source))
+        }
+        guard let id = watch.songId else { return [] }
+        let isOffline = AudioPlayer.shared.isEffectivelyOffline
+        let known = isOffline ? shown[id] : await song(id)
+        let current = known ?? plain(id, title: watch.title, artist: watch.artist, album: watch.albumTitle,
+                                     albumId: watch.albumId, artistId: watch.artistId, cover: watch.artworkId)
+        return [current] + watch.upNext.map {
+            shown[$0.songId] ?? plain($0.songId, title: $0.title, artist: $0.artist, albumId: $0.albumId, artistId: $0.artistId)
+        }
+    }
+
+    private static func plain(_ id: String, title: String, artist: String, album: String? = nil,
+                              albumId: String?, artistId: String?, cover: String? = nil) -> Song {
+        Song(id: id, title: title, album: album, artist: artist, albumId: albumId,
+             artistId: artistId, artists: nil, track: nil, year: nil, genre: nil, coverArt: cover,
+             duration: nil, bitRate: nil, suffix: nil, contentType: nil, isDir: false, starred: nil,
+             size: nil, path: nil, playCount: nil, mediaType: nil, explicit: nil, created: nil,
+             replayGain: nil)
     }
 
     private static func remember(_ songs: [Song]) {
@@ -374,7 +425,7 @@ enum LibraryCatalog {
         for song in songs { shown[song.id] = song }
     }
 
-    private static func source(of item: WatchItem) -> PlaybackSource {
+    static func source(of item: WatchItem) -> PlaybackSource {
         switch item.kind {
         case .mix: return .mix(id: item.id, name: item.title)
         case .playlist: return .playlist(id: item.id, name: item.title)

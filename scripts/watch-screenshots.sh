@@ -38,7 +38,7 @@ for page in pages:
     s = s.replace(".tabViewStyle(.page)", "")
     s = re.sub(r"\.watchGlass\(in: \.circle\)", ".harnessGlass(in: Circle())", s)
     s = re.sub(r"\.watchGlass\(in: \.capsule\)", ".harnessGlass(in: Capsule())", s)
-    s = re.sub(r"\.watchGlassButton\(\.prominent[^)]*\)", ".buttonStyle(HarnessProminent())", s)
+    s = re.sub(r"\.watchGlassButton\(\.prominent[^)]*\)", ".buttonStyle(HarnessProminent(tint: model.accent))", s)
     s = re.sub(r"\.watchGlassButton\(\.regular[^)]*\)", ".buttonStyle(HarnessGlassButton())", s)
     open(os.path.join(work, os.path.basename(page)), "w").write(s)
 PY

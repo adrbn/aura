@@ -360,6 +360,7 @@ MainActor.assumeIsolated {
             WatchScreen(label: "Paused", model: paused, clock: .center, library: true, edgeToEdge: true, dot: 1) { PlayerPage(state: paused.state!) }
             WatchScreen(label: "Always On", model: live, clock: .center, dimmed: true, library: true, edgeToEdge: true, dot: 1) { PlayerPage(state: playing) }
             WatchScreen(label: "Nothing playing", model: idle, library: true) { NowPlayingPage() }
+            WatchScreen(label: "Nothing playing, white accent", model: WatchModel(state: WatchNowPlaying(), artwork: nil), library: true) { NowPlayingPage() }
         }
         HStack(alignment: .top, spacing: 28) {
             WatchScreen(label: "Library", model: live, search: true) { LibraryPage() }

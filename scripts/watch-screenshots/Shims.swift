@@ -69,7 +69,7 @@ final class WatchModel {
     func loadShelf() async -> Bool { true }
     func open(_ item: WatchItem) async -> Bool { true }
     func search(_ query: String) async -> Bool { true }
-    func wantCover(_ id: String) {}
+    func loadCover(_ id: String) async {}
     var offline: [WatchOffline.Collection] = []
     var offlineFiles: [String: String] = [:]
     var isLocal: Bool { false }
@@ -93,6 +93,8 @@ final class WatchModel {
         let rgb = state?.accent ?? [1, 1, 1]
         return Color(red: rgb[0], green: rgb[1], blue: rgb[2])
     }
+
+    var accentInk: Color { WatchNowPlaying.isPale(state?.accent ?? [1, 1, 1]) ? .black : .white }
 
     func send(_ command: WatchCommand) {}
     func ask<Answer>(_ request: WatchRequest) async -> Answer? { nil }
@@ -133,14 +135,15 @@ extension View {
                     turned: @escaping (Double) -> Void, idle: @escaping () -> Void) -> some View { self }
 }
 
-/// A prominent glass button: a capsule in the tint — the sample accent, as SwiftUI keeps
-/// the tint to itself.
+/// A prominent glass button: a capsule in the tint.
 struct HarnessProminent: ButtonStyle {
+    let tint: Color
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.white)
             .padding(.vertical, 11)
-            .background(Capsule().fill(Color(red: 0.98, green: 0.26, blue: 0.4)))
+            .background(Capsule().fill(tint))
     }
 }
 
