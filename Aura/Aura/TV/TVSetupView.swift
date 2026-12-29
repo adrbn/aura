@@ -101,6 +101,8 @@ struct TVSetupView: View {
 /// Settings: which server, adding another, removing one.
 struct TVSettingsView: View {
     @State private var manager = ServerManager.shared
+    @State private var settings = AppSettings.shared
+    @State private var folders: [MusicFolder] = []
     @State private var adding = false
     @AppStorage(AudioPlayer.autoplayKey) private var autoplay = true
     @AppStorage(TVHomeView.mixesPlacementKey) private var mixesPlacement = TVHomeView.MixesPlacement.first.rawValue
@@ -113,7 +115,9 @@ struct TVSettingsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(server.friendlyName)
-                                Text(server.url).font(.system(size: 22)).foregroundStyle(.secondary)
+                                // The same server can be there twice, under two accounts.
+                                Text(verbatim: "\(server.username) · \(server.url)")
+                                    .font(.system(size: 22)).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if server.id == manager.currentServer?.id {
@@ -126,6 +130,24 @@ struct TVSettingsView: View {
                     }
                 }
                 Button { adding = true } label: { Label("Add Server", systemImage: "plus") }
+            }
+            // One folder leaves nothing to choose.
+            if folders.count > 1 { foldersSection }
+            Section {
+                Picker("Transcode Quality", selection: $settings.streamingQuality) {
+                    ForEach(StreamingQuality.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                }
+                // Side by side, the four names are cut.
+                .pickerStyle(.menu)
+                .onChange(of: settings.streamingQuality) { settings.save() }
+            } header: {
+                Text("Streaming")
+            } footer: {
+                if let bitRate = settings.streamingQuality.bitRate {
+                    Text("Lossless files will be transcoded to MP3 at \(bitRate) kbps. Incompatible formats (OGG/Opus) are auto-transcoded.")
+                } else {
+                    Text("Streams original files (FLAC/ALAC). Uses more data. Incompatible formats (OGG/Opus) are auto-transcoded.")
+                }
             }
             Section("Made For You") {
                 Picker("Made For You", selection: $mixesPlacement) {
@@ -145,10 +167,61 @@ struct TVSettingsView: View {
             }
         }
         .frame(maxWidth: 1100)
+        .task(id: manager.currentServer?.id) { await loadFolders() }
+        .onChange(of: settings.selectedMusicFolderIds) {
+            settings.save()
+            // The mixes belong to the old folders.
+            Task { await MixGenerator.shared.generate() }
+        }
         .fullScreenCover(isPresented: $adding) {
             TVSetupView { adding = false }
                 .background(TVBackground())
         }
+    }
+
+    /// Any subset of the server's folders, as on the phone. No tick, or every tick, means all of them.
+    private var foldersSection: some View {
+        Section {
+            folderRow(String(localized: "All Folders"), selected: settings.selectedMusicFolderIds.isEmpty) {
+                settings.selectedMusicFolderIds = []
+            }
+            ForEach(folders) { folder in
+                folderRow(folder.name ?? String(localized: "Folder \(folder.id)"),
+                          selected: settings.selectedMusicFolderIds.contains(folder.id)) {
+                    var ids = settings.selectedMusicFolderIds
+                    if let i = ids.firstIndex(of: folder.id) { ids.remove(at: i) } else { ids.append(folder.id) }
+                    settings.selectedMusicFolderIds = ids.count == folders.count ? [] : ids
+                }
+            }
+        } header: {
+            Text("Music Folders")
+        } footer: {
+            if settings.selectedMusicFolderIds.isEmpty {
+                Text("Every folder on the server is shown.")
+            } else {
+                Text("Only the ticked folders are shown across the app.")
+            }
+        }
+    }
+
+    private func folderRow(_ name: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(verbatim: name)
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(Color.appAccent) }
+            }
+        }
+    }
+
+    private func loadFolders() async {
+        folders = []
+        guard let server = manager.currentServer,
+              let found = try? await SubsonicClient.shared.getMusicFolders(server: server) else { return }
+        folders = found
+        // A folder removed on the server would make Navidrome refuse every request.
+        let kept = settings.selectedMusicFolderIds.filter(Set(found.map(\.id)).contains)
+        if kept != settings.selectedMusicFolderIds { settings.selectedMusicFolderIds = kept }
     }
 }
 

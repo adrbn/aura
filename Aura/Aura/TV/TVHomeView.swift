@@ -56,18 +56,19 @@ struct TVHomeView: View {
                     }
                     TVPlayback.shared.showNowPlaying = true
                 } label: {
-                    TVCoverCard(title: mix.title, subtitle: player.isNonstop ? String(localized: "Now Playing") : "") {
+                    TVCoverCard(title: mix.title, subtitle: player.isNonstop ? String(localized: "Now Playing") : "",
+                                composed: true) {
                         EditorialMixCover(mix: mix, size: 300, cornerRadius: 0)
                     }
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(TVBareButtonStyle())
             } else {
                 NavigationLink(value: mix) {
-                    TVCoverCard(title: mix.title, subtitle: mix.subtitle) {
+                    TVCoverCard(title: mix.title, subtitle: mix.subtitle, composed: true) {
                         EditorialMixCover(mix: mix, size: 300, cornerRadius: 0)
                     }
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(TVBareButtonStyle())
             }
         }
     }

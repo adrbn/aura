@@ -13,6 +13,13 @@ struct TVLine: View {
     }
 }
 
+/// The mixes' tiles: nothing from the system on focus, `TVCoverCard` grows them itself.
+struct TVBareButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1)
+    }
+}
+
 /// One cover on a shelf or in a grid: the system's card focus (lift, shadow, parallax) on the
 /// artwork, the names under it.
 struct TVCoverCard<Artwork: View>: View {
@@ -20,15 +27,23 @@ struct TVCoverCard<Artwork: View>: View {
     var subtitle: String?
     var width: CGFloat = 300
     var circular = false
+    /// For the mixes' covers. On a real Apple TV the system's focus effect was seen to miss some of
+    /// them while the names under it always moved (#73): these grow on the names' signal instead.
+    var composed = false
     @ViewBuilder let artwork: () -> Artwork
     @Environment(\.isFocused) private var focused
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            artwork()
-                .frame(width: width, height: width)
-                .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 12)))
-                .hoverEffect(.highlight)
+            if composed {
+                cover
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(focused ? 0.35 : 0), lineWidth: 2))
+                    .scaleEffect(focused ? 1.13 : 1)
+                    .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 16)
+                    .animation(.easeOut(duration: 0.2), value: focused)
+            } else {
+                cover.hoverEffect(.highlight)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 TVLine(text: title, font: .system(size: 26, weight: .semibold), alignment: circular ? .center : .leading)
                 if let subtitle, !subtitle.isEmpty {
@@ -40,6 +55,12 @@ struct TVCoverCard<Artwork: View>: View {
             .offset(y: focused ? 18 : 0)
             .animation(.easeOut(duration: 0.2), value: focused)
         }
+    }
+
+    private var cover: some View {
+        artwork()
+            .frame(width: width, height: width)
+            .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 12)))
     }
 }
 

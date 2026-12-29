@@ -92,7 +92,7 @@ struct TVRootView: View {
             }
             Tab("Library", systemImage: "square.stack", value: 1) {
                 NavigationStack { TVLibraryView().tvDestinations() }
-                    .id(serverManager.currentServer?.id)
+                    .id("\(serverManager.currentServer?.id.uuidString ?? "")\(AppSettings.shared.selectedMusicFolderIds)")
             }
             Tab(value: 2, role: .search) {
                 NavigationStack { TVSearchView().tvDestinations() }

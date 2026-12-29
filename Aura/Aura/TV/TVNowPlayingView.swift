@@ -46,6 +46,8 @@ struct TVNowPlayingView: View {
                     .transition(.move(edge: .trailing))
                     .focusSection()
                     .onExitCommand { showQueue = false }
+                    // Nothing in the panel sits side by side: left goes back to the song.
+                    .onMoveCommand { if $0 == .left { showQueue = false } }
             }
 
             if idle {
@@ -164,7 +166,7 @@ struct TVNowPlayingView: View {
                 .frame(width: control == .playPause ? 80 : 60, height: control == .playPause ? 80 : 60)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(TVQuietButtonStyle(dimmed: on == false))
+        .buttonStyle(TVQuietButtonStyle(on: on))
         .focused($focus, equals: control)
     }
 }
@@ -174,6 +176,7 @@ private struct TVUpNextView: View {
     let close: () -> Void
     @State private var player = AudioPlayer.shared
     @FocusState private var focused: Int?
+    private static let empty = -1
 
     private var upcoming: [(index: Int, song: Song)] {
         let start = player.queueIndex + 1
@@ -191,6 +194,10 @@ private struct TVUpNextView: View {
             if upcoming.isEmpty {
                 Text("Nothing queued").font(.system(size: 30)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Holds the focus once Clear is gone, so the remote still answers.
+                    .focusable()
+                    .focused($focused, equals: Self.empty)
+                    .focusEffectDisabled()
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
@@ -219,19 +226,25 @@ private struct TVUpNextView: View {
         .padding(.horizontal, 60)
         .padding(.vertical, 70)
         // Opens on the next song rather than on Clear.
-        .onAppear { focused = upcoming.first?.index }
+        .onAppear { focused = upcoming.first?.index ?? Self.empty }
+        .onChange(of: upcoming.isEmpty) { _, empty in if empty { focused = Self.empty } }
     }
 }
 
 /// A transport button that stays out of the picture: a bare glyph, its circle only showing under focus,
 /// so the screen reads as the cover and the lyrics when no one is holding the remote.
 private struct TVQuietButtonStyle: ButtonStyle {
-    var dimmed = false
+    /// For a button that switches something on and off: a dot under the glyph while it's on, which
+    /// shows from the sofa and under focus alike.
+    var on: Bool?
     @Environment(\.isFocused) private var focused
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(.white.opacity(focused ? 1 : dimmed ? 0.3 : 0.6))
+            .overlay(alignment: .bottom) {
+                if on == true { Circle().frame(width: 7, height: 7).padding(.bottom, 4) }
+            }
+            .foregroundStyle(.white.opacity(on == false ? (focused ? 0.7 : 0.3) : focused || on == true ? 1 : 0.6))
             .background(Circle().fill(.white.opacity(focused ? 0.18 : 0)))
             .scaleEffect(configuration.isPressed ? 0.94 : focused ? 1.1 : 1)
             .animation(.easeOut(duration: 0.2), value: focused)
