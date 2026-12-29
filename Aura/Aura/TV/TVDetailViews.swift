@@ -26,7 +26,7 @@ struct TVCollectionPage<Cover: View>: View {
                     // Whole, on as many lines as it takes.
                     Text(title).font(.system(size: 40, weight: .bold))
                         .fixedSize(horizontal: false, vertical: true)
-                    if let subtitle { Text(subtitle).font(.system(size: 28)).foregroundStyle(.secondary).lineLimit(1) }
+                    if let subtitle { Text(subtitle).font(.system(size: 28)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     if let detail { Text(detail).font(.system(size: 22)).foregroundStyle(.tertiary) }
                 }
                 HStack(spacing: 24) {
@@ -99,9 +99,9 @@ struct TVSongRow: View {
                     .frame(width: 50, alignment: .trailing)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(song.displayTitle).font(.system(size: 28, weight: .medium)).lineLimit(1)
+                    TVLine(text: song.displayTitle, font: .system(size: 28, weight: .medium))
                     if let artist = song.displayArtist {
-                        Text(artist.displayCredit).font(.system(size: 22)).foregroundStyle(.secondary).lineLimit(1)
+                        TVLine(text: artist.displayCredit, font: .system(size: 22), color: .secondary)
                     }
                 }
                 Spacer(minLength: 20)

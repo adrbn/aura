@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// One line of a card or a row: too long for its place, it scrolls while it's focused.
+struct TVLine: View {
+    let text: String
+    let font: Font
+    var color: Color = .primary
+    var alignment: Alignment = .leading
+    @Environment(\.isFocused) private var focused
+
+    var body: some View {
+        MarqueeText(text: text, font: font, color: color, alignment: alignment, isActive: focused)
+    }
+}
+
 /// One cover on a shelf or in a grid: the system's card focus (lift, shadow, parallax) on the
 /// artwork, the names under it.
 struct TVCoverCard<Artwork: View>: View {
@@ -8,6 +21,7 @@ struct TVCoverCard<Artwork: View>: View {
     var width: CGFloat = 300
     var circular = false
     @ViewBuilder let artwork: () -> Artwork
+    @Environment(\.isFocused) private var focused
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -16,12 +30,15 @@ struct TVCoverCard<Artwork: View>: View {
                 .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 12)))
                 .hoverEffect(.highlight)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 26, weight: .semibold)).lineLimit(1)
+                TVLine(text: title, font: .system(size: 26, weight: .semibold), alignment: circular ? .center : .leading)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: 22)).foregroundStyle(.secondary).lineLimit(1)
+                    TVLine(text: subtitle, font: .system(size: 22), color: .secondary, alignment: circular ? .center : .leading)
                 }
             }
             .frame(width: width, alignment: circular ? .center : .leading)
+            // The focused cover grows over the names: they step down out of its way.
+            .offset(y: focused ? 18 : 0)
+            .animation(.easeOut(duration: 0.2), value: focused)
         }
     }
 }

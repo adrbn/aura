@@ -113,7 +113,7 @@ struct TVLibraryView: View {
                 ForEach(genres, id: \.value) { genre in
                     NavigationLink(value: TVGenre(name: genre.value)) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(genre.value).font(.system(size: 30, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                            TVLine(text: genre.value, font: .system(size: 30, weight: .bold))
                             if let count = genre.songCount {
                                 Text("\(count) songs").font(.system(size: 22)).foregroundStyle(.secondary)
                             }

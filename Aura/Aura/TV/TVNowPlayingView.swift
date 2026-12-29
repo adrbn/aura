@@ -109,10 +109,9 @@ struct TVNowPlayingView: View {
                 .transition(.opacity)
 
             VStack(spacing: 6) {
-                Text(player.currentSong?.displayTitle ?? "").font(.system(size: 40, weight: .bold))
-                Text(player.currentSong?.displayArtist?.displayCredit ?? "").font(.system(size: 30)).foregroundStyle(.white.opacity(0.7))
+                MarqueeText(text: player.currentSong?.displayTitle ?? "", font: .system(size: 40, weight: .bold))
+                MarqueeText(text: player.currentSong?.displayArtist?.displayCredit ?? "", font: .system(size: 30), color: .white.opacity(0.7))
             }
-            .lineLimit(1)
             .frame(width: 560)
 
             if !idle {
@@ -209,6 +208,8 @@ private struct TVUpNextView: View {
                         }
                     }
                     .padding(.vertical, 20)
+                    // Room for the focused row, which grows a little.
+                    .padding(.horizontal, 10)
                 }
                 // Songs fade out at the bottom edge, where the list carries on.
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.92), .init(color: .clear, location: 1)],

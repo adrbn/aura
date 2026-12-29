@@ -127,7 +127,7 @@ struct TVSettingsView: View {
                 }
                 Button { adding = true } label: { Label("Add Server", systemImage: "plus") }
             }
-            Section("Home") {
+            Section("Made For You") {
                 Picker("Made For You", selection: $mixesPlacement) {
                     Text("First").tag(TVHomeView.MixesPlacement.first.rawValue)
                     Text("Last").tag(TVHomeView.MixesPlacement.last.rawValue)

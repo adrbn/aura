@@ -81,8 +81,7 @@ private struct TVFolderListing: View {
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(contents.folders) { folder in
                         NavigationLink(value: folder) {
-                            Label(folder.name, systemImage: "folder")
-                                .lineLimit(1)
+                            Label { TVLine(text: folder.name, font: .body) } icon: { Image(systemName: "folder") }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, 20)
                                 .padding(.horizontal, 20)
