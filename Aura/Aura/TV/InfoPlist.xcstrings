@@ -40,6 +40,12 @@
             "value": "Το Aura συνδέεται στον διακομιστή μουσικής που ρυθμίζετε στο τοπικό σας δίκτυο, και στο Aura στο iPhone σας, ώστε να μπορεί να ελέγχει αυτό το Apple TV."
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura connects to the music server on your local network that you configure, and to Aura on your iPhone so it can control this Apple TV."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",

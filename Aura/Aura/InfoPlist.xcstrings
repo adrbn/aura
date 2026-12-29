@@ -40,6 +40,12 @@
             "value": "Το Aura συνδέεται στον διακομιστή μουσικής που ρυθμίζετε στο τοπικό σας δίκτυο, και στο Aura στο Mac σας, ώστε αυτό το iPhone να μπορεί να το ελέγχει."
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura connects to the music server on your local network that you configure, and to Aura on your Mac so this iPhone can control it."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
@@ -211,6 +217,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Το Aura αποθηκεύει στη φωτοθήκη σας τα εξώφυλλα που επιλέγετε να κρατήσετε."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura saves the covers you choose to keep to your photo library."
           }
         },
         "es": {
@@ -386,6 +398,12 @@
             "value": "Το Aura χρησιμοποιεί το Siri ώστε να ζητάτε φωναχτά έναν καλλιτέχνη, ένα άλμπουμ, ένα τραγούδι ή μια playlist."
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura uses Siri so you can ask for an artist, an album, a song or a playlist out loud."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
@@ -557,6 +575,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Το Aura ακούει το τραγούδι σε αυτό το iPhone, ποτέ εσάς, για να τοποθετεί τους στίχους εκεί που τραγουδιούνται."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura listens to a song on this iPhone, never to you, to place its lyrics where they are sung."
           }
         },
         "es": {

@@ -40,6 +40,12 @@
             "value": "Το Aura συνδέεται στον διακομιστή μουσικής που ρυθμίζετε στο τοπικό σας δίκτυο, και επιτρέπει στο Aura στο iPhone σας να ελέγχει αυτό το Mac."
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura connects to the music server on your local network that you configure, and lets Aura on your iPhone control this Mac."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
@@ -211,6 +217,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Το Aura ακούει το τραγούδι σε αυτό το Mac, ποτέ εσάς, για να τοποθετεί τους στίχους εκεί που τραγουδιούνται."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aura listens to a song on this Mac, never to you, to place its lyrics where they are sung."
           }
         },
         "es": {
