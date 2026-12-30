@@ -155,6 +155,25 @@ struct MixCacheTests {
 
     // MARK: Saved-as-playlist tracking
 
+    @Test("each choice of folders keeps its own mixes, all dropped with the server")
+    func foldersKeepTheirOwnMixes() throws {
+        try withDefaults { defaults in
+            var chosen: [Int] = []
+            let cache = MixCache(defaults: defaults, folders: { _ in chosen })
+            let server = UUID()
+            cache.save([], for: server, bucket: "all")
+            chosen = [2, 1]
+            #expect(cache.bucket(for: server) == nil)
+            cache.save([], for: server, bucket: "two")
+            chosen = [1, 2]
+            #expect(cache.bucket(for: server) == "two")
+            cache.removeAll(for: server)
+            #expect(cache.bucket(for: server) == nil)
+            chosen = []
+            #expect(cache.bucket(for: server) == nil)
+        }
+    }
+
     @Test("saving a mix as a playlist is recorded against its own server")
     func savedSignaturesAreScopedPerServer() throws {
         try withDefaults { defaults in

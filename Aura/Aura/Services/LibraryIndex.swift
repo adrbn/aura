@@ -68,7 +68,7 @@ final class LibraryIndex {
         didSet { NotificationCenter.default.post(name: .libraryIndexBuilding, object: nil) }
     }
     private var refreshTask: Task<Void, Never>?
-    private static let pageSize = 500
+    nonisolated static let pageSize = 500
     /// Changed when a saved index lacks something the app now reads: it's then rebuilt at once.
     private static let format = "genres"
     /// The whole library is tens of megabytes: fetched again at most this often, however
@@ -92,7 +92,7 @@ final class LibraryIndex {
         return "\(server.url)|\(server.username)|\(folders)"
     }
 
-    private static func file(for key: String) -> URL {
+    nonisolated static func file(for key: String) -> URL {
         let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("LibraryIndex", isDirectory: true)
@@ -217,7 +217,11 @@ final class LibraryIndex {
     func refreshIfNeeded() {
         guard refreshTask == nil, let key = currentKey, let server = ServerManager.shared.currentServer else { return }
         refreshTask = Task {
-            defer { refreshTask = nil }
+            defer {
+                refreshTask = nil
+                // Another server or other folders were chosen meanwhile.
+                if Task.isCancelled || currentKey != key { refreshIfNeeded() }
+            }
             let file = Self.file(for: key)
             // Read at the priority of a page waiting for it: Songs opens on this.
             let saved: Stored? = await Task.detached(priority: .userInitiated) {
@@ -232,9 +236,11 @@ final class LibraryIndex {
                   // ponytail: past this the index outweighs what a phone should hold in memory;
                   // such a library keeps searching on the server.
                   (status.count ?? 0) <= 150_000 else { return }
-            let stamp = "\(Self.format)|\(status.lastScan ?? "")|\(status.count ?? -1)"
+            // With the server's version: an update can change every song's id (`SongNumbers`).
+            let made = "\(Self.format)|\(status.version ?? "")|"
+            let stamp = "\(made)\(status.lastScan ?? "")|\(status.count ?? -1)"
             guard saved?.stamp != stamp else { return }
-            let sameFormat = saved?.stamp.hasPrefix("\(Self.format)|") == true
+            let sameFormat = saved?.stamp.hasPrefix(made) == true
             // A rescan alone waits out the interval (Navidrome rescans on a timer), but a new
             // song count rebuilds now: songs added to the server were missing from Songs
             // until the index's next rebuild, hours later (#60).
@@ -249,6 +255,11 @@ final class LibraryIndex {
             guard let built = await Self.download(server: server, progress: { loaded in
                 if first { self.building?.loaded = loaded }
             }) else { return }
+            // Before the new index is written: stopped midway, the next reading starts over from
+            // the old one. What this device keeps doesn't say which server it came from, and two
+            // servers can give one album the same id: only the index is followed then.
+            let kept = (saved?.songs ?? []) + (ServerManager.shared.servers.count == 1 ? SongNumbers.kept : [])
+            SongNumbers.apply(await Task.detached(priority: .utility) { SongNumbers.moved(kept, to: built.songs) }.value)
             let stored = Stored(stamp: stamp, songs: built.songs, albums: built.albums, artists: built.artists)
             corpus = await Task.detached(priority: .utility) {
                 if let data = try? JSONEncoder().encode(stored) { try? data.write(to: file, options: .atomic) }
@@ -256,6 +267,19 @@ final class LibraryIndex {
             }.value
             AppLogger.shared.log("🔎 Library index: \(stored.songs.count) songs, \(stored.albums.count) albums, \(stored.artists.count) artists")
         }
+    }
+
+    /// Other folders were chosen. A reading under way asks for the new ones from here on, so
+    /// it is dropped rather than kept as the old ones' index.
+    func foldersChanged() {
+        refreshTask?.cancel()
+        refreshIfNeeded()
+    }
+
+    /// Refreshes, and waits for it: the downloads are then under the ids the server uses now.
+    func settled() async {
+        refreshIfNeeded()
+        await refreshTask?.value
     }
 
     /// Every song, album and artist, several pages at a time. nil when the server won't list
@@ -280,7 +304,7 @@ final class LibraryIndex {
     }
 
     /// Fetches pages four at a time until one comes back short.
-    private static func pages<T: Sendable>(progress: (@MainActor (Int) -> Void)? = nil,
+    static func pages<T: Identifiable & Sendable>(progress: (@MainActor (Int) -> Void)? = nil,
                                            _ fetch: @escaping @Sendable (Int) async throws -> [T]) async throws -> [T] {
         var all: [T] = []
         var offset = 0
@@ -293,6 +317,8 @@ final class LibraryIndex {
                 return got.sorted { $0.0 < $1.0 }.map(\.1)
             }
             for page in results {
+                // A server that ignores the offset sends its first page for ever.
+                if let first = page.first, first.id == all.first?.id { throw SubsonicClientError.serverError }
                 all += page
                 // A library under a batch ends here; counted all the same, or Home sat at 0.
                 if page.count < pageSize { if let progress { let n = all.count; await progress(n) }; return all }

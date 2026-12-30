@@ -134,8 +134,10 @@ struct TVSettingsView: View {
             // One folder leaves nothing to choose.
             if folders.count > 1 { foldersSection }
             Section {
+                Toggle("Quality in Player", isOn: $settings.showSongQuality)
+                    .onChange(of: settings.showSongQuality) { settings.save() }
                 Picker("Transcode Quality", selection: $settings.streamingQuality) {
-                    ForEach(StreamingQuality.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                    ForEach(StreamingQuality.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 // Side by side, the four names are cut.
                 .pickerStyle(.menu)
@@ -168,11 +170,6 @@ struct TVSettingsView: View {
         }
         .frame(maxWidth: 1100)
         .task(id: manager.currentServer?.id) { await loadFolders() }
-        .onChange(of: settings.selectedMusicFolderIds) {
-            settings.save()
-            // The mixes belong to the old folders.
-            Task { await MixGenerator.shared.generate() }
-        }
         .fullScreenCover(isPresented: $adding) {
             TVSetupView { adding = false }
                 .background(TVBackground())

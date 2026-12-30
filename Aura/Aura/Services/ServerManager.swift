@@ -107,6 +107,13 @@ final class ServerManager {
         }
     }
 
+    /// The server in use, as saved: for what is read before there is a `ServerManager`.
+    static var savedCurrentServerId: UUID? {
+        struct Saved: Decodable { let id: UUID }
+        return UserDefaults.standard.data(forKey: "musika_current_server")
+            .flatMap { try? JSONDecoder().decode(Saved.self, from: $0).id }
+    }
+
     func saveCurrentServer() {
         if let data = try? JSONEncoder().encode(currentServer) {
             UserDefaults.standard.set(data, forKey: currentServerKey)
@@ -140,6 +147,8 @@ final class ServerManager {
         // The server's generated mixes are only meaningful against it, so they go too —
         // otherwise they'd sit in defaults forever under an id nothing can reach again.
         MixCache().removeAll(for: server.id)
+        AppSettings.shared.musicFolderIdsByServer[server.id.uuidString] = nil
+        AppSettings.shared.save()
         #if os(iOS)
         RadarStore.removeAll(for: server.id)
         #endif
@@ -184,6 +193,8 @@ final class ServerManager {
         // Save the outgoing server's playback + tear down the (now-unreachable) live track,
         // switch, then resume the incoming server's own saved session (paused).
         AudioPlayer.shared.prepareForServerSwitch()
+        // Folders chosen before each server had its own list are kept under this one.
+        AppSettings.shared.save()
         currentServer = server
         saveCurrentServer()
         AudioPlayer.shared.restoreForCurrentServer()
@@ -603,6 +614,16 @@ final class ScrobbleQueue {
         }
     }
 
+    func renumber(_ ids: [String: String]) {
+        lock.withLock {
+            save(load().map { entry in
+                let parts = entry.split(separator: "|", maxSplits: 1)
+                guard let id = parts.first.flatMap({ ids[String($0)] }) else { return entry }
+                return parts.count > 1 ? "\(id)|\(parts[1])" : id
+            })
+        }
+    }
+
     private func load() -> [String] {
         (UserDefaults.standard.stringArray(forKey: key)) ?? []
     }
@@ -675,6 +696,10 @@ final class StarQueue {
                 if lock.withLock({ load()[id] }) != nil { break }
             }
         }
+    }
+
+    func renumber(_ ids: [String: String]) {
+        lock.withLock { save(load().renumbered(ids)) }
     }
 
     private func load() -> [String: Bool] {
@@ -802,6 +827,14 @@ final class PlaylistEditQueue {
         return false
     }
 
+    func renumber(_ ids: [String: String]) {
+        save(load().map { edit in
+            var edit = edit
+            edit.songIds = edit.songIds.map { ids[$0] ?? $0 }
+            return edit
+        })
+    }
+
     private func load() -> [PlaylistEdit] {
         guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
         return (try? JSONDecoder().decode([PlaylistEdit].self, from: data)) ?? []
@@ -858,6 +891,11 @@ final class SongRatings {
                 if now[id] == rating { now[id] = nil; savePending(now) }
             }
         }
+    }
+
+    func renumber(_ ids: [String: String]) {
+        local = local.renumbered(ids)
+        savePending(loadPending().renumbered(ids))
     }
 
     private func loadPending() -> [String: Int] {

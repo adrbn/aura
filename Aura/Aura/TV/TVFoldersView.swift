@@ -59,7 +59,8 @@ struct TVFoldersView: View {
         let result: Result<LibraryFolderContents, Error>
         do {
             let contents = try await SubsonicClient.shared.getLibraryFolderContents(
-                server: server, folder: folder, selectedMusicFolderIds: request.selectedMusicFolderIds
+                server: server, folder: folder, selectedMusicFolderIds: request.selectedMusicFolderIds,
+                kept: { if request == loadRequest { response = (request, .success($0)) } }
             )
             result = .success(contents)
         } catch {

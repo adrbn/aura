@@ -497,14 +497,14 @@ struct SettingsView: View {
             Section {
                 Picker("Transcode Quality", selection: $appSettings.streamingQuality) {
                     ForEach(StreamingQuality.allCases, id: \.self) { q in
-                        Text(LocalizedStringKey(q.rawValue)).tag(q)
+                        Text(q.label).tag(q)
                     }
                 }
 
                 Picker("On Cellular", selection: $appSettings.cellularQuality) {
                     Text("Same as Wi-Fi").tag(StreamingQuality?.none)
                     ForEach(StreamingQuality.allCases, id: \.self) { q in
-                        Text(LocalizedStringKey(q.rawValue)).tag(StreamingQuality?.some(q))
+                        Text(q.label).tag(StreamingQuality?.some(q))
                     }
                 }
 
@@ -861,13 +861,13 @@ struct SettingsView: View {
         Section {
             Picker("Download Quality", selection: $appSettings.downloadQuality) {
                 ForEach(DownloadQuality.allCases, id: \.self) { q in
-                    Text(LocalizedStringKey(q.rawValue)).tag(q)
+                    Text(q.label).tag(q)
                 }
             }
             // Lossless left out: eight times the size, for the watch's small storage.
             Picker("Apple Watch Quality", selection: $appSettings.watchQuality) {
-                ForEach([DownloadQuality.low, .medium, .high], id: \.self) { q in
-                    Text(LocalizedStringKey(q.rawValue)).tag(q)
+                ForEach(DownloadQuality.allCases.filter { $0 != .lossless }, id: \.self) { q in
+                    Text(q.label).tag(q)
                 }
             }
 
@@ -1002,6 +1002,7 @@ struct SettingsView: View {
 
             Toggle("Landscape Mode", isOn: $appSettings.landscapeClockEnabled)
             Toggle("Hearts on Favorites", isOn: $appSettings.showSongHearts)
+            Toggle("Quality in Player", isOn: $appSettings.showSongQuality)
         }
         Section {
             auraNavigationLink("Tab Bar Order") {
@@ -1281,6 +1282,7 @@ struct SettingsView: View {
         do {
             let folders = try await SubsonicClient.shared.getMusicFolders(server: server)
             await MainActor.run {
+                guard serverManager.currentServer?.id == server.id else { return }
                 musicFolders = folders
                 // A folder removed on the server would make Navidrome refuse every request.
                 let known = Set(folders.map(\.id))

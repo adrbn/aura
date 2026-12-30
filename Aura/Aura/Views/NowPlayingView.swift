@@ -1352,14 +1352,11 @@ struct NowPlayingView: View {
         VStack(spacing: 8) {
             if isStation {
                 liveBadge
+                // A station has no length to count down: its line keeps its room, blank.
+                PlayerTimes().opacity(0).accessibilityHidden(true)
             } else {
-                PlayerProgressBar()
+                PlayerTimeline()
             }
-
-            PlayerTimes()
-            // A station has no length to count down: its line keeps its room, blank.
-            .opacity(isStation ? 0 : 1)
-            .accessibilityHidden(isStation)
 
             HStack(spacing: 36) {
                 Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.toggleShuffle() } label: {
@@ -1859,9 +1856,21 @@ struct NowPlayingView: View {
 // whole page worked out again with it. In the background they stop where they are: nobody
 // sees them, and the screen locked over Now Playing kept them drawing all along.
 
+/// The bar and its times, which follow the finger while it carries the song.
+private struct PlayerTimeline: View {
+    @State private var scrub: Double?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            PlayerProgressBar { scrub = $0 }
+            PlayerTimes(scrub: scrub)
+        }
+    }
+}
+
 /// Shared with the landscape page.
 struct PlayerProgressBar: View {
-    var onScrub: ((Bool) -> Void)? = nil
+    var onScrub: ((Double?) -> Void)? = nil
     @Environment(AudioPlayer.self) private var player
     @Environment(\.scenePhase) private var phase
     @State private var held: Double = 0
@@ -1879,13 +1888,27 @@ struct PlayerProgressBar: View {
     }
 }
 
+/// The song's quality between the two times. A view of its own, so the clock doesn't redo it.
+private struct PlayerQuality: View {
+    let song: Song?
+
+    var body: some View {
+        // Another device plays its own copy: its quality isn't known here.
+        if AppSettings.shared.showSongQuality, !CastLink.shared.isActive,
+           let song, let quality = AudioCacheManager.shared.playedFormat(of: song) {
+            Text(quality).font(.caption2).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+        }
+    }
+}
+
 private struct PlayerTimes: View {
+    var scrub: Double? = nil
     @Environment(AudioPlayer.self) private var player
     @Environment(\.scenePhase) private var phase
     @State private var held: Double = 0
 
     var body: some View {
-        let time = phase == .background ? held : player.currentTime
+        let time = scrub.map { $0 * player.duration } ?? (phase == .background ? held : player.currentTime)
         HStack {
             Text(formatTime(time))
                 .font(.caption2).foregroundStyle(.white.opacity(0.5))
@@ -1893,6 +1916,7 @@ private struct PlayerTimes: View {
             Text("-\(formatTime(max(0, player.duration - time)))")
                 .font(.caption2).foregroundStyle(.white.opacity(0.5))
         }
+        .overlay { PlayerQuality(song: player.remote == nil ? player.currentSong : nil) }
         .onChange(of: phase) { _, now in if now == .background { held = player.currentTime } }
     }
 

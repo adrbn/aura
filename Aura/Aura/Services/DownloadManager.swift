@@ -40,6 +40,8 @@ final class DownloadManager: NSObject {
     func syncKeptPlaylists() async {
         guard !keptPlaylistIds.isEmpty, !AppSettings.shared.offlineMode, ServerManager.shared.hasNetwork,
               let server = ServerManager.shared.currentServer else { return }
+        // A server update can rename every song: looked at first, or all would download again.
+        await LibraryIndex.shared.settled()
         for id in keptPlaylistIds {
             guard !isGroupDownloading(id) else { continue }
             let name: String, songs: [Song]
@@ -1210,6 +1212,28 @@ final class DownloadManager: NSObject {
 
     private var metadataFileURL: URL { metadataDirectory.appendingPathComponent("downloaded_songs.json") }
     private var queueFileURL: URL { metadataDirectory.appendingPathComponent("download_queue.json") }
+
+    /// The downloads, and those waiting, under the ids their songs have now (`SongNumbers`).
+    /// The audio files keep their name, which `localPath` holds.
+    @MainActor
+    func renumber(_ moved: [String: Song]) {
+        var there = Set(downloadedSongs.map(\.id))
+        let lyrics = { (id: String) in self.downloadsDirectory.appendingPathComponent("\(id).lrc") }
+        downloadedSongs = downloadedSongs.map { old in
+            guard let song = moved[old.id], there.insert(song.id).inserted else { return old }
+            try? FileManager.default.moveItem(at: lyrics(old.id), to: lyrics(song.id))
+            return DownloadedSong(id: song.id, song: song, localPath: old.localPath, downloadDate: old.downloadDate, fileSize: old.fileSize)
+        }
+        saveMetadata()
+        var queued = Set(queueItems.map(\.id))
+        queueItems = queueItems.map { old in
+            guard let song = moved[old.id], !activeDownloads.contains(old.id), queued.insert(song.id).inserted else { return old }
+            return DownloadQueueItem(id: song.id, song: song, state: old.state, progress: old.progress, error: old.error)
+        }
+        pausedIds = Set(pausedIds.map { moved[$0]?.id ?? $0 })
+        networkPausedIds = Set(networkPausedIds.map { moved[$0]?.id ?? $0 })
+        Task { await ensureOfflineArtwork() }
+    }
 
     private func saveMetadata() {
         if let data = try? JSONEncoder().encode(downloadedSongs) {

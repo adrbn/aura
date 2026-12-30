@@ -329,8 +329,8 @@ struct LandscapeClockView: View {
 
     /// The same bar as Now Playing: a finger slid along it carries the song from where it is.
     private var progress: some View {
-        PlayerProgressBar { dragging in
-            if dragging {
+        PlayerProgressBar { place in
+            if place != nil {
                 scrubbing = true
             } else {
                 Task {

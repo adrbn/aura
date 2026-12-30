@@ -22,7 +22,7 @@ final class SettingsSync {
         var fields: Set<String> = [
             "replayGain", "crossfadeSeconds", "lockScreenSkip", "showStatsOnHome", "homeTitleStyle",
             "homeCustomTitle", "homeSectionOrder", "listDensity", "showUpNext", "showPlayCounts",
-            "showSongHearts", "appAccentColor", "customAccentRGB", "activeTheme", "appearanceMode",
+            "showSongHearts", "showSongQuality", "appAccentColor", "customAccentRGB", "activeTheme", "appearanceMode",
             "displayFont", "landscapeClockEnabled", "betaKaraokeLyrics", "translateLyrics",
             "eqCustomCurve", "eqProfiles", "wrappedShowOnHome", "radarEnabled",
         ]

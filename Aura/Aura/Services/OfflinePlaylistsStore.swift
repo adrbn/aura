@@ -87,6 +87,16 @@ final class OfflinePlaylistsStore {
         }
     }
 
+    /// The saved playlists' songs under the ids they have now (`SongNumbers`).
+    func renumber(_ moved: [String: Song]) {
+        playlists = playlists.map { old in
+            OfflinePlaylistSnapshot(id: old.id, name: old.name, songCount: old.songCount, coverArt: old.coverArt,
+                                    songs: old.songs.map { moved[$0.id] ?? $0 },
+                                    changed: old.changed, created: old.created, comment: old.comment)
+        }
+        persist()
+    }
+
     /// An edit kept for the server (`PlaylistEditQueue`) shows in the saved copy at once. The
     /// stamp goes, so the server's copy is fetched again once the edit has landed there.
     func applyLocally(_ playlistId: String, _ edit: ([Song]) -> [Song]) {

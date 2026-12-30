@@ -9,9 +9,9 @@ struct BufferedProgressBar: View {
     let onSeek: (Double) -> Void
     /// While true (track loading, not started), the track pulses like a skeleton.
     var loading: Bool = false
-    /// Told when a finger starts and stops carrying the song, for a screen whose own swipe
-    /// must leave the bar alone.
-    var onScrub: ((Bool) -> Void)? = nil
+    /// Told where a finger carries the song, from 0 to 1, then nil once it lets go: for the
+    /// times beside the bar, and for a screen whose own swipe must leave the bar alone.
+    var onScrub: ((Double?) -> Void)? = nil
 
     @State private var isDragging = false
     @State private var dragValue: Double = 0
@@ -87,7 +87,7 @@ struct BufferedProgressBar: View {
         .environment(\.layoutDirection, .leftToRight)
         // A light tap on grabbing the bar, then a tick at every tenth of the song.
         .sensoryFeedback(.impact(weight: .light), trigger: isDragging) { _, new in new }
-        .onChange(of: isDragging) { _, dragging in onScrub?(dragging) }
+        .onChange(of: isDragging ? dragValue : nil) { _, place in onScrub?(place) }
         .sensoryFeedback(.selection, trigger: Int(dragValue * 10)) { _, _ in isDragging }
     }
 

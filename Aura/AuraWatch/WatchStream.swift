@@ -26,6 +26,8 @@ extension WatchModel {
         hasAudio = false
         awaited = song
         if !isOnWatch(song) { say("On its way: \(song.title)") }
+        // The pieces come while the watch opens its headphones: one waited for the other.
+        fetch()
         Task {
             guard await activateAudio(for: song.title) else {
                 awaited = nil
@@ -34,6 +36,15 @@ extension WatchModel {
             }
             fetch()
         }
+    }
+
+    /// The first piece, asked as soon as the page to move the music opens: the phone gets the
+    /// song from the server meanwhile, the longest part of the wait.
+    func prepareHere(_ song: WatchItem) async {
+        guard !isLocal, awaited == nil, !isOnWatch(song), sounds[song.id] == nil else { return }
+        let sound = sound(of: song, at: awaitedPosition)
+        guard let (about, bytes) = await piece(sound.next(song.id)), sounds[song.id]?.id == sound.id else { return }
+        sounds[song.id]?.add(about, bytes)
     }
 
     /// Starts here once there's enough to play from where the phone is. Only with the app in

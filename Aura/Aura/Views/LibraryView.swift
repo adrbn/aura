@@ -19,13 +19,16 @@ struct LibraryView: View {
         NavigationStack(path: $navPath) {
             List {
                 TabTitleRow("library") {
-                    Button {
-                        showCategoriesEditor = true
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .foregroundStyle(.secondary)
+                    HStack(spacing: 22) {
+                        LibrarySwitchMenu()
+                        Button {
+                            showCategoriesEditor = true
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
@@ -1108,6 +1111,12 @@ struct LibraryTileGrid: View {
             if !newest.isEmpty { recentlyAdded }
         }
         .task(id: offlineCounts) { await load() }
+        .onChange(of: AppSettings.shared.libraryKey) {
+            // Another library's numbers and covers: none until its own are read.
+            UserDefaults.standard.removeObject(forKey: Self.keptKey)
+            counts = [:]; newest = []; frequent = []; faces = []
+            Task { await load() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: PlayHistory.didRecord)) { _ in loadHistory() }
     }
 
@@ -1379,5 +1388,44 @@ struct LibraryTileGrid: View {
             .compactMap(\.coverArt)
             .filter { seen.insert($0).inserted }
             .prefix(3).map { $0 }
+    }
+}
+
+/// Another library of the server in one touch, when it has several. Two or more at once are
+/// chosen in Settings.
+private struct LibrarySwitchMenu: View {
+    @State private var settings = AppSettings.shared
+    @State private var serverManager = ServerManager.shared
+    @State private var folders: [MusicFolder] = []
+
+    var body: some View {
+        ZStack {
+            if folders.count > 1 {
+                Menu {
+                    row(String(localized: "All Folders"), ids: [], on: settings.selectedMusicFolderIds.isEmpty)
+                    ForEach(folders) { folder in
+                        row(folder.name ?? String(localized: "Folder \(folder.id)"), ids: [folder.id],
+                            on: settings.selectedMusicFolderIds.contains(folder.id))
+                    }
+                } label: {
+                    Image(systemName: "books.vertical")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Music Folders")
+            }
+        }
+        .task(id: serverManager.currentServer?.id) {
+            folders = []
+            guard let server = serverManager.currentServer else { return }
+            let found = (try? await SubsonicClient.shared.getMusicFolders(server: server)) ?? []
+            if !Task.isCancelled { folders = found }
+        }
+    }
+
+    private func row(_ name: String, ids: [Int], on: Bool) -> some View {
+        Toggle(isOn: Binding(get: { on }, set: { _ in settings.selectedMusicFolderIds = ids })) {
+            Text(verbatim: name)
+        }
     }
 }

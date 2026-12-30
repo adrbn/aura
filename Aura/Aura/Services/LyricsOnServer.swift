@@ -71,6 +71,13 @@ enum LyricsOnServer {
         AppLogger.shared.log("🎵 Lyrics timing kept for the server: \(song.title)")
     }
 
+    static func renumber(_ moved: [String: Song]) {
+        let waiting = pending
+        guard !waiting.isEmpty else { return }
+        let now = Dictionary(waiting.values.map { moved[$0.id] ?? $0 }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        UserDefaults.standard.set(try? JSONEncoder().encode(now), forKey: pendingKey)
+    }
+
     static func flushPending() {
         let waiting = pending
         guard isEnabled, !waiting.isEmpty else { return }

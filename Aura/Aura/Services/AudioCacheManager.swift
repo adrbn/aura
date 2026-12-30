@@ -45,6 +45,27 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         }
     }
 
+    /// The kept songs and their files under the ids they have now (`SongNumbers`).
+    func renumber(_ moved: [String: Song]) {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: cacheDirectory.path)) ?? [] where name.hasSuffix(".audio") {
+            let parts = name.split(separator: "_")
+            guard parts.count >= 3, let song = moved[parts.dropLast(2).joined(separator: "_")] else { continue }
+            let renamed = ([song.id] + parts.suffix(2).map(String.init)).joined(separator: "_")
+            try? fm.moveItem(at: cacheDirectory.appendingPathComponent(name), to: cacheDirectory.appendingPathComponent(renamed))
+        }
+        lock.lock()
+        cachedMetadata = cachedMetadata.renumbered(moved.mapValues(\.id))
+        for song in moved.values where cachedMetadata[song.id] != nil { cachedMetadata[song.id] = song }
+        bestCopiesRead = .distantPast
+        let snapshot = cachedMetadata
+        lock.unlock()
+        persistMetadata(snapshot)
+    }
+
+    /// Every song with a copy in the cache.
+    var cachedSongs: [Song] { lock.withLock { Array(cachedMetadata.values) } }
+
     override init() {
         super.init()
         if let data = BlobStore.data(forKey: metadataCacheKey),
@@ -726,6 +747,18 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         }
 
         loadingRequest.finishLoading()
+    }
+
+    /// The quality heard for `song`: its own file's, or that of the copy the server converts.
+    /// ponytail: a better copy kept from an earlier setting shows as the setting's quality.
+    func playedFormat(of song: Song) -> String? {
+        guard !song.isPreview else { return nil }
+        if let file = DownloadManager.shared.localURL(for: song.id) {
+            let kept = file.pathExtension.lowercased()
+            return kept.isEmpty || kept == song.suffix?.lowercased() ? song.fileFormat : kept.uppercased()
+        }
+        guard shouldTranscodeStream(songSuffix: song.suffix, songContentType: song.contentType) else { return song.fileFormat }
+        return "\(TranscodeFormat.current.label) \(AppSettings.shared.effectiveStreamingQuality.bitRate ?? 320)"
     }
 
     private func shouldTranscodeStream(songSuffix: String?, songContentType: String?) -> Bool {

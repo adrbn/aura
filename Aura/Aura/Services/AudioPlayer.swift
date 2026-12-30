@@ -826,6 +826,17 @@ final class AudioPlayer {
         }
     }
 
+    /// The queue under the ids its songs have now (`SongNumbers`); what plays goes on.
+    func renumber(_ moved: [String: Song]) {
+        func renewed(_ songs: [Song]) -> [Song] { songs.map { moved[$0.id] ?? $0 } }
+        queue = renewed(queue)
+        userQueue = renewed(userQueue)
+        originalQueue = renewed(originalQueue)
+        if let next = queuedNext, let song = moved[next.songId] { queuedNext = (next.item, song.id) }
+        if let id = currentSong?.id, let song = moved[id] { currentSong = song }
+        saveLastPlayback()
+    }
+
     private func saveLastPlayback() {
         // A preview's address expires within the hour: the session to come back to is the
         // last one played from the server.

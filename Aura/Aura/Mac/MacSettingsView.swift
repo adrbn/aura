@@ -277,7 +277,7 @@ private struct MacPlaybackSettings: View {
         SettingsCard(title: "Streaming Quality") {
             ForEach(StreamingQuality.allCases, id: \.self) { quality in
                 Button { settings.streamingQuality = quality } label: {
-                    SettingsRow(title: LocalizedStringKey(quality.rawValue), last: quality == StreamingQuality.allCases.last) {
+                    SettingsRow(title: quality.label, last: quality == StreamingQuality.allCases.last) {
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Color.appAccent)
@@ -418,9 +418,6 @@ private struct MacLibrarySettings: View {
         guard !ids.isEmpty else { return }
         // Every folder ticked is no filter at all.
         settings.selectedMusicFolderIds = ids.count == folders.count ? [] : ids
-        settings.save()
-        // Another set of folders is another library to search.
-        LibraryIndex.shared.refreshIfNeeded()
     }
 
     private func scan(full: Bool) async {
@@ -698,7 +695,7 @@ private struct MacDownloadsSettings: View {
         SettingsCard(title: "Downloads") {
             SettingsRow(title: "Download Quality") {
                 Picker("", selection: $settings.downloadQuality) {
-                    ForEach(DownloadQuality.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                    ForEach(DownloadQuality.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .labelsHidden().fixedSize()
             }

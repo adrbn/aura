@@ -44,6 +44,13 @@ enum LyricsOverrides {
         try lrc(lines).write(to: url, atomically: true, encoding: .utf8)
     }
 
+    static func renumber(_ ids: [String: String]) {
+        for id in songIds {
+            guard let now = ids[id], let old = file(id), let new = file(now) else { continue }
+            try? FileManager.default.moveItem(at: old, to: new)
+        }
+    }
+
     static func remove(_ songId: String) {
         guard let url = file(songId) else { return }
         try? FileManager.default.removeItem(at: url)
@@ -225,7 +232,17 @@ final class LyricsIndex {
         let texts = lines.map(\.text).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !texts.isEmpty, entries[song.id]?.lines != texts else { return }
         entries[song.id] = Entry(song: song, lines: texts)
-        // ponytail: rewrites the whole file per new song; split it if it ever grows past a few MB.
+        save()
+    }
+
+    func renumber(_ moved: [String: Song]) {
+        entries = entries.renumbered(moved.mapValues(\.id))
+        for song in moved.values { if let entry = entries[song.id] { entries[song.id] = Entry(song: song, lines: entry.lines) } }
+        save()
+    }
+
+    // ponytail: rewrites the whole file per new song; split it if it ever grows past a few MB.
+    private func save() {
         if let file, let data = try? JSONEncoder().encode(entries) { try? data.write(to: file, options: .atomic) }
     }
 

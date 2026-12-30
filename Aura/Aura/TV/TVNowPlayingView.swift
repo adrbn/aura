@@ -106,6 +106,10 @@ struct TVNowPlayingView: View {
         VStack(alignment: .leading, spacing: 34) {
             CoverArtImage(coverArt: player.currentSong?.displayCoverArt, size: 560, cornerRadius: 16,
                           placeholderName: player.currentSong?.album ?? player.currentSong?.title)
+                .overlay {
+                    AnimatedCoverOverlay(coverArt: player.currentSong?.albumId ?? player.currentSong?.coverArt)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
                 .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
                 .id(player.currentSong?.id)
                 .transition(.opacity)
@@ -118,7 +122,8 @@ struct TVNowPlayingView: View {
 
             if !idle {
                 // Up from the buttons: left and right then move ten seconds in the song.
-                TVProgress(time: player.currentTime, duration: player.duration, focused: focus == .progress)
+                TVProgress(time: player.currentTime, duration: player.duration, focused: focus == .progress,
+                           quality: AppSettings.shared.showSongQuality ? player.currentSong.flatMap(AudioCacheManager.shared.playedFormat) : nil)
                     .frame(width: 560)
                     .focusable(player.duration > 0)
                     .focused($focus, equals: .progress)
@@ -256,6 +261,8 @@ struct TVProgress: View {
     let time: TimeInterval
     let duration: TimeInterval
     var focused = false
+    /// The song's quality, between the two times.
+    var quality: String? = nil
 
     var body: some View {
         VStack(spacing: 10) {
@@ -273,6 +280,7 @@ struct TVProgress: View {
                 Spacer()
                 Text("-" + Self.format(max(0, duration - time)))
             }
+            .overlay { if let quality { Text(quality) } }
             .font(.system(size: 22, weight: .medium).monospacedDigit())
             .foregroundStyle(.white.opacity(focused ? 1 : 0.6))
         }

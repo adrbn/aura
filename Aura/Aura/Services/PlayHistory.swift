@@ -138,6 +138,20 @@ final class PlayHistory: @unchecked Sendable {
         }
     }
 
+    /// The plays under the ids their songs have now (`SongNumbers`).
+    func renumber(_ ids: [String: String]) {
+        lock.lock(); defer { lock.unlock() }
+        entries = entries.map { Entry(songId: ids[$0.songId] ?? $0.songId, timestamp: $0.timestamp) }
+        plays = plays.map { old in
+            guard let id = ids[old.songId] else { return old }
+            return PlayRecord(songId: id, title: old.title, artist: old.artist, album: old.album, genre: old.genre,
+                              coverArt: old.coverArt, durationSeconds: old.durationSeconds, playedAt: old.playedAt,
+                              serverId: old.serverId, source: old.source)
+        }
+        save(entries)
+        saveLog(plays)
+    }
+
     private func save(_ snapshot: [Entry]) {
         DispatchQueue.global(qos: .utility).async { [key] in
             if let data = try? JSONEncoder().encode(snapshot) {

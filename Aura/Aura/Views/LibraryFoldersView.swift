@@ -77,7 +77,8 @@ struct LibraryFoldersView: View {
             let contents = try await client.getLibraryFolderContents(
                 server: server,
                 folder: folder,
-                selectedMusicFolderIds: selectedMusicFolderIds
+                selectedMusicFolderIds: selectedMusicFolderIds,
+                kept: { state = .loaded($0) }
             )
             try Task.checkCancellation()
             state = .loaded(contents)

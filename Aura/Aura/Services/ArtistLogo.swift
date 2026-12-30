@@ -65,15 +65,16 @@ enum ArtistLogo {
         guard !name.isEmpty else { return nil }
         let key = key(name)
         if let hit = memory.object(forKey: key as NSString) { return hit }
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".png")),
+        guard let data = (try? Data(contentsOf: chosenFile(name))) ?? (try? Data(contentsOf: folder.appendingPathComponent(key + ".png"))),
               let hit = UIImage(data: data) else { return nil }
         memory.setObject(hit, forKey: key as NSString)
         return hit
     }
 
     static func image(for name: String) async -> UIImage? {
-        guard !name.isEmpty, misses.object(forKey: name as NSString) == nil else { return nil }
+        guard !name.isEmpty else { return nil }
         if let hit = cached(for: name) { return hit }
+        guard misses.object(forKey: name as NSString) == nil else { return nil }
         let key = key(name)
         let file = folder.appendingPathComponent(key + ".png")
         guard let link = await ArtistGallery.entry(for: name)?["strArtistLogo"] ?? nil,
@@ -88,6 +89,82 @@ enum ArtistLogo {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? (logo.pngData() ?? data).write(to: file)
         return logo
+    }
+
+    // MARK: The listener's own logo
+
+    /// Goes up each time a logo is chosen or removed, for the pages already showing one.
+    static let versionKey = "artistLogoVersion"
+
+    /// Kept out of the caches: nothing could bring back a logo the listener chose.
+    private static func chosenFile(_ name: String) -> URL {
+        URL.applicationSupportDirectory.appending(path: "ArtistLogos/\(key(name)).png")
+    }
+
+    static func isChosen(for name: String) -> Bool {
+        FileManager.default.fileExists(atPath: chosenFile(name).path)
+    }
+
+    /// Keeps this picture as the artist's logo. False when no mark can be told from its
+    /// background, as in a photo.
+    static func choose(_ data: Data, for name: String) -> Bool {
+        guard let raw = UIImage(data: data), let mark = mark(from: raw), let png = mark.pngData() else { return false }
+        let file = chosenFile(name)
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try png.write(to: file, options: .atomic)
+        } catch {
+            AppLogger.shared.log("🖼️ Artist logo not saved: \(error.localizedDescription)")
+            return false
+        }
+        memory.setObject(mark, forKey: key(name) as NSString)
+        changed()
+        return true
+    }
+
+    static func removeChosen(for name: String) {
+        try? FileManager.default.removeItem(at: chosenFile(name))
+        memory.removeObject(forKey: key(name) as NSString)
+        changed()
+    }
+
+    private static func changed() {
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: versionKey) + 1, forKey: versionKey)
+    }
+
+    /// The mark in a picture the listener chose: as TheAudioDB's when it is see-through, cut
+    /// out of its plain background otherwise.
+    static func mark(from image: UIImage) -> UIImage? {
+        if isClear(image) { return trimmed(withoutGlow(lettersOnly(image))) }
+        guard let cut = cutOut(image), isClear(cut) else { return nil }
+        return trimmed(cut)
+    }
+
+    /// What stands out from the lightness of the picture's border. Nil when the border isn't
+    /// one plain colour.
+    private static func cutOut(_ image: UIImage) -> UIImage? {
+        guard let cg = image.cgImage else { return nil }
+        // A logo is shown 300 points wide at most: a larger picture only takes longer.
+        let scale = min(1, 1200 / Double(max(cg.width, cg.height)))
+        let w = max(1, Int(Double(cg.width) * scale)), h = max(1, Int(Double(cg.height) * scale))
+        var px = [UInt8](repeating: 0, count: w * h)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let border = px.indices.filter { $0 < w || $0 >= w * (h - 1) || $0 % w == 0 || $0 % w == w - 1 }
+            .map { Double(px[$0]) / 255 }.sorted()
+        let ground = border[border.count / 2]
+        guard border.count(where: { abs($0 - ground) < 0.08 }) > border.count * 9 / 10 else { return nil }
+        var out = [UInt8](repeating: 0, count: w * h * 4)
+        for i in px.indices {
+            let alpha = UInt8(min(max((abs(Double(px[i]) / 255 - ground) - 0.12) / 0.4, 0), 1) * 255)
+            for c in 0..<4 { out[i * 4 + c] = alpha }
+        }
+        guard let made = CGContext(data: &out, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                   space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage() else { return nil }
+        return UIImage(cgImage: made, scale: image.scale, orientation: .up)
     }
 
     /// The mark without the empty border TheAudioDB's 800 × 310 canvas puts around it:

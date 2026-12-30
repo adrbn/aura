@@ -229,8 +229,9 @@ struct HomeView: View {
             await radarRefresh
             await dailyRefresh
         }
-        .onChange(of: serverManager.currentServer?.id) { _, newId in
-            // Server switched: clear the previous server's content immediately, then show
+        .onChange(of: AppSettings.shared.libraryKey) { _, _ in
+            let newId = serverManager.currentServer?.id
+            // Server or library switched: clear the previous server's content immediately, then show
             // the NEW server's own cached home if we have it, otherwise a loading skeleton
             // — never the old server's data, never a black screen.
             recentSongs = []; frequentAlbums = []; newestAlbums = []; randomAlbums = []

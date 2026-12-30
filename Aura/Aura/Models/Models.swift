@@ -337,13 +337,48 @@ final class AppSettings {
     var eqProfileID: UUID?
     /// The profile each audio output gets, by `AudioOutput.id`.
     var eqOutputProfiles: [String: UUID] = [:]
-    /// Folders the app is limited to; empty means every folder. Navidrome takes the
+    /// Folders the app is limited to on each server, by the server's id: one server's folder
+    /// numbers mean nothing on another.
+    var musicFolderIdsByServer: [String: [Int]] = [:]
+
+    func musicFolderIds(for serverId: UUID) -> [Int] { musicFolderIdsByServer[serverId.uuidString] ?? [] }
+
+    /// Those of the server in use; empty means every folder. Navidrome takes the
     /// `musicFolderId` parameter several times, so any subset can be shown at once.
-    var selectedMusicFolderIds: [Int] = []
+    /// Setting it saves it and rebuilds what was made from the folders before.
+    var selectedMusicFolderIds: [Int] {
+        get { ServerManager.shared.currentServer.map { musicFolderIds(for: $0.id) } ?? [] }
+        set {
+            guard let serverId = ServerManager.shared.currentServer?.id,
+                  newValue != musicFolderIds(for: serverId) else { return }
+            musicFolderIdsByServer[serverId.uuidString] = newValue
+            save()
+            Task { @MainActor in
+                #if os(iOS)
+                SongsCache.shared.invalidateAll()
+                #endif
+                LibraryIndex.shared.foldersChanged()
+                await MixGenerator.shared.foldersChanged()
+            }
+        }
+    }
+
+    /// One list served every server at first: it goes to the server in use, the one it was
+    /// showing. -1 in the oldest setting meant "all folders".
+    static func foldersByServer(shared: [Int]?, oldest: Int?, current: UUID?) -> [String: [Int]] {
+        let ids = shared ?? oldest.flatMap { $0 == -1 ? nil : [$0] } ?? []
+        guard let current, !ids.isEmpty else { return [:] }
+        return [current.uuidString: ids]
+    }
+
+    /// What a page shows belongs to: the server in use and its chosen folders.
+    var libraryKey: String { "\(ServerManager.shared.currentServer?.id.uuidString ?? "")|\(selectedMusicFolderIds)" }
     var enabledLibraryCategories: [LibraryCategory] = LibraryCategory.defaultEnabled
     var showPlayCounts: Bool = false
     /// A small heart on the favorites, in every list of songs.
     var showSongHearts: Bool = true
+    /// The song's format between the two times of the player.
+    var showSongQuality: Bool = true
     var homeSectionOrder: [HomeSection] = HomeSection.defaultOrder
     /// Display typeface for the wordmark and big titles. Vavin Condensed is the app's
     /// face; `resolved` falls back to it when a stored choice isn't bundled in this build —
@@ -465,13 +500,13 @@ final class AppSettings {
             eqProfiles = decoded.eqProfiles ?? []
             eqProfileID = decoded.eqProfileID
             eqOutputProfiles = decoded.eqOutputProfiles ?? [:]
-            // -1 once meant "all folders". Sent as-is it would be a real `musicFolderId`
-            // matching nothing, so it is read back as no filter at all.
-            selectedMusicFolderIds = decoded.selectedMusicFolderIds
-                ?? decoded.selectedMusicFolderId.flatMap { $0 == -1 ? nil : [$0] } ?? []
+            musicFolderIdsByServer = decoded.musicFolderIdsByServer
+                ?? Self.foldersByServer(shared: decoded.selectedMusicFolderIds, oldest: decoded.selectedMusicFolderId,
+                                        current: ServerManager.savedCurrentServerId)
             enabledLibraryCategories = decoded.enabledLibraryCategories ?? LibraryCategory.defaultEnabled
             showPlayCounts = decoded.showPlayCounts ?? false
             showSongHearts = decoded.showSongHearts ?? true
+            showSongQuality = decoded.showSongQuality ?? true
             let loadedOrder = decoded.homeSectionOrder ?? HomeSection.defaultOrder
             // Migrate: if user has the old CaseIterable default order, switch to new preferred default
             let oldCaseIterableOrder: [HomeSection] = [.upNext, .recentlyPlayed, .recentlyAdded, .frequentlyPlayed, .randomAlbums, .favoriteSongs, .favoriteArtists]
@@ -549,11 +584,11 @@ final class AppSettings {
             eqProfiles: eqProfiles,
             eqProfileID: eqProfileID,
             eqOutputProfiles: eqOutputProfiles,
-            selectedMusicFolderId: selectedMusicFolderIds.first,
-            selectedMusicFolderIds: selectedMusicFolderIds,
+            musicFolderIdsByServer: musicFolderIdsByServer,
             enabledLibraryCategories: enabledLibraryCategories,
             showPlayCounts: showPlayCounts,
             showSongHearts: showSongHearts,
+            showSongQuality: showSongQuality,
             homeSectionOrder: homeSectionOrder,
             landscapeClockEnabled: landscapeClockEnabled,
             lockScreenSkip: lockScreenSkip,
@@ -655,9 +690,11 @@ struct SettingsData: Codable {
     var eqOutputProfiles: [String: UUID]?
     var selectedMusicFolderId: Int?
     var selectedMusicFolderIds: [Int]?
+    var musicFolderIdsByServer: [String: [Int]]?
     var enabledLibraryCategories: [LibraryCategory]?
     var showPlayCounts: Bool?
     var showSongHearts: Bool?
+    var showSongQuality: Bool?
     var homeSectionOrder: [HomeSection]?
     var landscapeClockEnabled: Bool?
     var lockScreenSkip: Bool?
@@ -1200,20 +1237,27 @@ enum TranscodeFormat: String, Codable, CaseIterable {
     nonisolated static var current: TranscodeFormat { AppSettings.shared.transcodeFormat }
 }
 
+/// The raw values are what settings are saved as: they never change.
 enum StreamingQuality: String, Codable, CaseIterable {
+    case veryLow = "Very Low (96kbps)"
     case low = "Low (128kbps)"
     case medium = "Medium (192kbps)"
+    case good = "Good (256kbps)"
     case high = "High (320kbps)"
     case lossless = "Lossless (Original)"
 
     var bitRate: Int? {
         switch self {
+        case .veryLow: return 96
         case .low: return 128
         case .medium: return 192
+        case .good: return 256
         case .high: return 320
         case .lossless: return nil
         }
     }
+
+    var label: LocalizedStringKey { bitRate.map { "\($0)kbps" } ?? "Lossless (Original)" }
 }
 
 // MARK: - Subsonic Response Types
@@ -1384,6 +1428,8 @@ struct Song: Identifiable, Codable, Hashable {
     /// The file's own sample rate (OpenSubsonic), asked of the output so a USB DAC plays it
     /// at that rate instead of everything going through 48 kHz.
     var samplingRate: Int? = nil
+    /// OpenSubsonic: the bits of each sample.
+    var bitDepth: Int? = nil
     let suffix: String?
     let contentType: String?
     let isDir: Bool?
@@ -1418,6 +1464,20 @@ struct Song: Identifiable, Codable, Hashable {
     var genres: [GenreRef]? = nil
 
     var genreNames: [String] { GenreRef.names(genres, or: genre) }
+
+    /// The file's quality in a few letters: "FLAC 44/16", "MP3 320".
+    var fileFormat: String? {
+        guard let suffix = suffix?.lowercased(), !suffix.isEmpty else { return nil }
+        // An .m4a is AAC or ALAC, and Navidrome gives both a bit depth: the bitrate tells.
+        let isALAC = ["m4a", "mp4", "alac"].contains(suffix) && (bitRate ?? 0) > 600
+        let name = isALAC ? "ALAC" : suffix == "m4a" || suffix == "mp4" ? "AAC" : suffix.uppercased()
+        guard isALAC || ["flac", "alac", "wav", "aif", "aiff", "ape", "wv"].contains(suffix) else {
+            return [name, bitRate.flatMap { $0 > 0 ? "\($0)" : nil }].compactMap { $0 }.joined(separator: " ")
+        }
+        guard let rate = samplingRate, rate > 0 else { return name }
+        guard let bits = bitDepth, bits > 0 else { return "\(name) \(rate / 1000) kHz" }
+        return "\(name) \(rate / 1000)/\(bits)"
+    }
 
     /// Whether the files credit this person in any role: composer, producer, performer…
     func involves(_ artistId: String) -> Bool {
@@ -1748,7 +1808,7 @@ struct TopSongsContainer: Decodable { let song: [Song]? }
 struct SimilarSongsContainer: Decodable { let song: [Song]? }
 struct GenresContainer: Decodable { let genre: [GenreEntry]? }
 struct GenreEntry: Codable { let songCount: Int?; let albumCount: Int?; let value: String }
-struct ScanStatus: Decodable { let scanning: Bool; let count: Int?; var lastScan: String? = nil }
+struct ScanStatus: Decodable { let scanning: Bool; let count: Int?; var lastScan: String? = nil; var version: String? = nil }
 struct MusicFolder: Decodable, Identifiable { let id: Int; let name: String? }
 struct MusicFoldersContainer: Decodable { let musicFolder: [MusicFolder]? }
 
@@ -1844,20 +1904,27 @@ enum LyricsSource: String, CaseIterable {
 
 // MARK: - Download
 
+/// The raw values are what settings are saved as: they never change.
 enum DownloadQuality: String, Codable, CaseIterable {
+    case veryLow = "Very Low (96kbps)"
     case low = "Low (128kbps)"
+    case standard = "Standard (192kbps)"
     case medium = "Medium (256kbps)"
     case high = "High (320kbps)"
     case lossless = "Lossless (Original)"
 
     var bitRate: Int? {
         switch self {
+        case .veryLow: return 96
         case .low: return 128
+        case .standard: return 192
         case .medium: return 256
         case .high: return 320
         case .lossless: return nil
         }
     }
+
+    var label: LocalizedStringKey { bitRate.map { "\($0)kbps" } ?? "Lossless (Original)" }
 }
 
 // MARK: - Downloaded Song

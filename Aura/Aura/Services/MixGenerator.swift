@@ -79,14 +79,27 @@ struct Mix: Identifiable, Codable, Hashable {
 /// servers at once: switching away parks a server's mixes, switching back finds them.
 struct MixCache {
     private let defaults: UserDefaults
+    /// The folders chosen on a server: each choice has its own shelf, there again when the
+    /// choice comes back.
+    private let folders: (UUID) -> [Int]
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .standard,
+         folders: @escaping (UUID) -> [Int] = { AppSettings.shared.musicFolderIds(for: $0) }) {
+        self.defaults = defaults
+        #if os(tvOS)
+        // An Apple TV app may only keep 1 MB of defaults: one shelf per server.
+        self.folders = { _ in [] }
+        #else
+        self.folders = folders
+        #endif
+    }
 
     /// `v6` because the `v5` keys carried no server: whatever is cached under them was
     /// generated against a server nobody recorded and can't be attributed to one now, so
     /// they are dropped (see `pruneLegacyKeys`) and the mixes regenerate once.
     private func key(_ name: String, _ serverId: UUID?) -> String {
-        "musika_auto_mixes_\(name)_v6_\(serverId?.uuidString ?? "none")"
+        let chosen = serverId.map(folders)?.sorted().map { "_\($0)" }.joined() ?? ""
+        return "musika_auto_mixes_\(name)_v6_\(serverId?.uuidString ?? "none")\(chosen)"
     }
 
     func mixes(for serverId: UUID?) -> [Mix] {
@@ -171,8 +184,10 @@ struct MixCache {
     /// mixes don't outlive it — the same tidy-up `removeServer` already does for the
     /// server's Keychain password.
     func removeAll(for serverId: UUID?) {
-        for name in ["contents", "date", "bucket", "signatures", "playlists", "served"] {
-            defaults.removeObject(forKey: key(name, serverId))
+        let server = "_v6_\(serverId?.uuidString ?? "none")"
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix("musika_auto_mixes_") && key.contains(server) {
+            defaults.removeObject(forKey: key)
         }
     }
 
@@ -325,6 +340,16 @@ final class MixGenerator {
         generatedAt = cache.lastGenerated(for: serverId)
     }
 
+    /// Other folders of the same server were chosen: their own mixes, made now if need be.
+    func foldersChanged() async {
+        #if os(tvOS)
+        await generate()
+        #else
+        restoreForServer(ServerManager.shared.currentServer?.id)
+        await generateIfNeeded()
+        #endif
+    }
+
     // MARK: Time of day
 
     enum TimeBucket: String {
@@ -437,6 +462,7 @@ final class MixGenerator {
         guard !isGenerating, let server = ServerManager.shared.currentServer else { return }
         isGenerating = true
         defer { isGenerating = false }
+        let folders = AppSettings.shared.musicFolderIds(for: server.id)
         AppLogger.shared.log("🎚 Generating auto-mixes…")
 
         // Seeds — recent plays + favourites.
@@ -519,6 +545,11 @@ final class MixGenerator {
             built.append(fallback)
         }
 
+        // Made from folders no longer chosen: made again from the new ones.
+        guard folders == AppSettings.shared.musicFolderIds(for: server.id) else {
+            Task { await generate() }
+            return
+        }
         // Generating takes many round-trips, and the user can switch servers while it runs.
         // The result belongs to the server it was built from, so file it there either way —
         // but only put it on screen if that server is still the active one.

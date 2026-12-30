@@ -66,6 +66,14 @@ struct LibraryFolderTree {
     private var folders: [String: LibraryFolderTree] = [:]
     private var files: [(name: String, song: Song)] = []
 
+    /// A whole library, a song read twice counted once.
+    static func contents(of songs: [Song], sourceID: Int) throws -> LibraryFolderContents {
+        var tree = Self()
+        var seen = Set<String>()
+        for song in songs where seen.insert(song.id).inserted { try tree.insert(song) }
+        return tree.top.contents(sourceID: sourceID)
+    }
+
     mutating func insert(_ song: Song) throws {
         guard let path = song.path, let components = Self.absolutePathComponents(path),
               let filename = components.last else {

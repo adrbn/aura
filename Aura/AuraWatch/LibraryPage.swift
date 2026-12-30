@@ -634,6 +634,7 @@ struct DevicesPage: View {
         }
         .screenBackdrop()
         .task { if devices == nil { devices = await model.ask(.devices) ?? [] } }
+        .task { if let song = model.state?.song { await model.prepareHere(song) } }
     }
 
     /// The phone plays on until the watch has the first seconds of the song.

@@ -86,6 +86,7 @@ final class WatchModel {
     func keep(_ item: WatchItem, songs: [WatchItem]) {}
     var awaited: WatchItem?
     func playHere(_ song: WatchItem) {}
+    func prepareHere(_ song: WatchItem) async {}
     func remove(_ item: WatchItem) {}
     func playOffline(_ item: WatchItem, index: Int = 0, shuffled: Bool = false) {}
 

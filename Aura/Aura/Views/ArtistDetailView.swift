@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import CryptoKit
 
 struct ArtistDetailView: View {
@@ -688,6 +689,7 @@ struct ArtistHero: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var logo: UIImage?
+    @AppStorage(ArtistLogo.versionKey) private var logoVersion = 0
 
     /// Whether the page the picture dissolves into is dark. Follows `Color.themeBg`,
     /// which is black under the pure-black theme whatever the system appearance.
@@ -817,7 +819,7 @@ struct ArtistHero: View {
             }
         }
         .frame(height: height + stretch)
-        .task(id: name) {
+        .task(id: "\(logoVersion) \(name)") {
             let found = await ArtistLogo.image(for: name)
             withAnimation(.easeInOut(duration: 0.3)) { logo = found }
         }
@@ -1174,6 +1176,59 @@ struct WikipediaLink: View {
 
 /// An artist's own page: their photos to swipe through (the server's, and Deezer's when it
 /// has another), the name, what the reader has of them, and the whole biography.
+/// The menu that gives an artist a logo of the listener's own, for those TheAudioDB has none for.
+private struct ArtistLogoPicker: ViewModifier {
+    let name: String
+    @AppStorage(ArtistLogo.versionKey) private var version = 0
+    @State private var photo: PhotosPickerItem?
+    @State private var pickingPhoto = false
+    @State private var pickingFile = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Section("Choose a Logo") {
+                            Button { pickingPhoto = true } label: { Label("Photos", systemImage: "photo") }
+                            Button { pickingFile = true } label: { Label("Files", systemImage: "folder") }
+                        }
+                        if ArtistLogo.isChosen(for: name) {
+                            Button(role: .destructive) { ArtistLogo.removeChosen(for: name) } label: {
+                                Label("Remove Logo", systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .id(version)
+                    .tint(.primary)
+                    .accessibilityLabel(Text("More"))
+                }
+            }
+            .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                photo = nil
+                Task { use(try? await item.loadTransferable(type: Data.self)) }
+            }
+            .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.image]) { result in
+                guard case .success(let url) = result else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                use(try? Data(contentsOf: url))
+            }
+    }
+
+    private func use(_ data: Data?) {
+        if let data, ArtistLogo.choose(data, for: name) {
+            ToastManager.shared.show(String(localized: "Logo saved"), icon: "checkmark")
+        } else {
+            ToastManager.shared.show(String(localized: "Choose a logo on a plain background"), icon: "exclamationmark.triangle")
+        }
+    }
+}
+
 struct ArtistAboutView: View {
     let name: String
     let coverArt: String?
@@ -1237,6 +1292,7 @@ struct ArtistAboutView: View {
         .background(Color.themeBg.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .modifier(ArtistLogoPicker(name: name))
         .task {
             async let deezer = ArtistPhotos.image(for: name)
             // TheAudioDB only has the name to go by: nothing from it for a namesake.

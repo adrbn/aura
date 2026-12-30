@@ -71,7 +71,8 @@ struct MacFoldersView: View {
         guard case .loading = state, !Task.isCancelled else { return }
         do {
             let contents = try await client.getLibraryFolderContents(server: server, folder: folder,
-                                                                    selectedMusicFolderIds: selectedMusicFolderIds)
+                                                                    selectedMusicFolderIds: selectedMusicFolderIds,
+                                                                    kept: { state = .loaded($0) })
             guard !Task.isCancelled else { return }
             state = .loaded(contents)
         } catch {

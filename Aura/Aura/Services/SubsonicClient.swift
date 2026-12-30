@@ -127,7 +127,7 @@ actor SubsonicClient {
 
     func getAlbumList2(server: ServerConfig, type: String, size: Int = 20, offset: Int = 0, musicFolderId: Int? = nil) async throws -> [Album] {
         let params = ["type": type, "size": String(size), "offset": String(offset)]
-        let folders = musicFolderId.map { [$0] } ?? AppSettings.shared.selectedMusicFolderIds
+        let folders = musicFolderId.map { [$0] } ?? AppSettings.shared.musicFolderIds(for: server.id)
         guard let url = buildURL(server: server, endpoint: "getAlbumList2", params: params, musicFolderIds: folders) else {
             throw SubsonicClientError.invalidURL
         }
@@ -157,7 +157,7 @@ actor SubsonicClient {
     }
 
     func getArtists(server: ServerConfig, musicFolderId: Int? = nil) async throws -> [Artist] {
-        let folders = musicFolderId.map { [$0] } ?? AppSettings.shared.selectedMusicFolderIds
+        let folders = musicFolderId.map { [$0] } ?? AppSettings.shared.musicFolderIds(for: server.id)
         guard let url = buildURL(server: server, endpoint: "getArtists", musicFolderIds: folders) else {
             throw SubsonicClientError.invalidURL
         }
@@ -263,7 +263,7 @@ actor SubsonicClient {
             "songCount": String(songCount)
         ]
         if songOffset > 0 { params["songOffset"] = String(songOffset) }
-        let folders = musicFolderIds ?? AppSettings.shared.selectedMusicFolderIds
+        let folders = musicFolderIds ?? AppSettings.shared.musicFolderIds(for: server.id)
         guard let url = buildURL(server: server, endpoint: "search3", params: params, musicFolderIds: folders) else { throw SubsonicClientError.invalidURL }
 
         let data = try await fetchData(from: url)
@@ -277,7 +277,7 @@ actor SubsonicClient {
 
     func getRandomSongs(server: ServerConfig, size: Int = 20, musicFolderId: Int? = nil) async throws -> [Song] {
         let params = ["size": String(size)]
-        let folders = musicFolderId.map { [$0] } ?? AppSettings.shared.selectedMusicFolderIds
+        let folders = musicFolderId.map { [$0] } ?? AppSettings.shared.musicFolderIds(for: server.id)
         guard let url = buildURL(server: server, endpoint: "getRandomSongs", params: params, musicFolderIds: folders) else {
             throw SubsonicClientError.invalidURL
         }
@@ -289,7 +289,7 @@ actor SubsonicClient {
     }
 
     func getStarred2(server: ServerConfig) async throws -> Starred2 {
-        guard let url = buildURL(server: server, endpoint: "getStarred2", musicFolderIds: AppSettings.shared.selectedMusicFolderIds) else {
+        guard let url = buildURL(server: server, endpoint: "getStarred2", musicFolderIds: AppSettings.shared.musicFolderIds(for: server.id)) else {
             throw SubsonicClientError.invalidURL
         }
         let data = try await fetchData(from: url)
@@ -467,7 +467,7 @@ actor SubsonicClient {
     func getSongsByGenre(server: ServerConfig, genre: String, count: Int = 20, offset: Int = 0) async throws -> [Song] {
         guard let url = buildURL(server: server, endpoint: "getSongsByGenre", params: [
             "genre": genre, "count": String(count), "offset": String(offset)
-        ], musicFolderIds: AppSettings.shared.selectedMusicFolderIds) else { throw SubsonicClientError.invalidURL }
+        ], musicFolderIds: AppSettings.shared.musicFolderIds(for: server.id)) else { throw SubsonicClientError.invalidURL }
         let data = try await fetchData(from: url)
         struct Container: Decodable { let song: [Song]? }
         let wrapper = try decodeSubsonic(data: data, key: "songsByGenre", as: Container.self)
@@ -526,7 +526,10 @@ actor SubsonicClient {
             throw SubsonicClientError.invalidURL
         }
         let data = try await fetchData(from: url)
-        return try decodeSubsonic(data: data, key: "scanStatus", as: ScanStatus.self)
+        var status = try decodeSubsonic(data: data, key: "scanStatus", as: ScanStatus.self)
+        let answer = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["subsonic-response"] as? [String: Any]
+        status.version = answer?["serverVersion"] as? String
+        return status
     }
 
     func startScan(server: ServerConfig) async throws -> ScanStatus {
@@ -540,7 +543,7 @@ actor SubsonicClient {
     /// Album count saved per server in UserDefaults, so Home doesn't page through every
     /// album on each load.
     private func loadPersistedAlbumCount(server: ServerConfig) -> (Int, Date)? {
-        let ids = AppSettings.shared.selectedMusicFolderIds
+        let ids = AppSettings.shared.musicFolderIds(for: server.id)
         let folderId = ids.isEmpty ? "-1" : ids.sorted().map(String.init).joined(separator: ",")
         let key = "albumCount_\(server.id)_\(folderId)"
         let count = UserDefaults.standard.integer(forKey: key)
@@ -550,7 +553,7 @@ actor SubsonicClient {
     }
 
     private func persistAlbumCount(_ count: Int, server: ServerConfig) {
-        let ids = AppSettings.shared.selectedMusicFolderIds
+        let ids = AppSettings.shared.musicFolderIds(for: server.id)
         let folderId = ids.isEmpty ? "-1" : ids.sorted().map(String.init).joined(separator: ",")
         let key = "albumCount_\(server.id)_\(folderId)"
         UserDefaults.standard.set(count, forKey: key)
@@ -615,14 +618,15 @@ actor SubsonicClient {
         return try await fetchData(from: url)
     }
 
-    func getLibraryFolderContents(server: ServerConfig, folder: LibraryFolder? = nil,
-                                  selectedMusicFolderIds: [Int]) async throws -> LibraryFolderContents {
+    /// `kept` gets what was read last, when there is some, before the server is asked.
+    func getLibraryFolderContents(server: ServerConfig, folder: LibraryFolder? = nil, selectedMusicFolderIds: [Int],
+                                  kept: (@MainActor @Sendable (LibraryFolderContents) -> Void)? = nil) async throws -> LibraryFolderContents {
         guard let folder else {
             return try await getLibraryFolderRoots(server: server, selectedIDs: selectedMusicFolderIds)
         }
         switch folder.id {
         case .source(let id, usesSongPaths: true):
-            return try await getLibraryFolderTree(server: server, sourceID: id)
+            return try await getLibraryFolderTree(server: server, sourceID: id, kept: kept)
         case .source(let id, usesSongPaths: false):
             guard let url = buildURL(server: server, endpoint: "getIndexes", musicFolderIds: [id]) else {
                 throw SubsonicClientError.invalidURL
@@ -658,23 +662,57 @@ actor SubsonicClient {
         return LibraryFolderContents(folders: folders, songs: [])
     }
 
-    private func getLibraryFolderTree(server: ServerConfig, sourceID: Int) async throws -> LibraryFolderContents {
-        let pageSize = 500
-        var offset = 0
-        var tree = LibraryFolderTree()
-        var seen = Set<String>()
-        while true {
-            try Task.checkCancellation()
-            let result = try await search3(server: server, query: "", artistCount: 0, albumCount: 0,
-                                           songCount: pageSize, songOffset: offset, musicFolderIds: [sourceID])
-            let songs = result.song ?? []
-            let unique = songs.filter { seen.insert($0.id).inserted }
-            for song in unique { try tree.insert(song) }
-            if songs.count < pageSize { break }
-            guard !unique.isEmpty else { throw SubsonicClientError.serverError }
-            offset += songs.count
+    /// A library's folders are drawn from every song it holds: what was read last is shown at
+    /// once, and the songs are only read again when the server has scanned since.
+    private struct KeptFolderSongs: Codable { let stamp: String?; let songs: [Song] }
+    private var folderTree: (key: String, stamp: String?, contents: LibraryFolderContents)?
+    private var folderReads: [String: Task<LibraryFolderContents, Error>] = [:]
+
+    private func getLibraryFolderTree(server: ServerConfig, sourceID: Int,
+                                      kept show: (@MainActor @Sendable (LibraryFolderContents) -> Void)?) async throws -> LibraryFolderContents {
+        let key = "folders|\(server.url)|\(server.username)|\(sourceID)"
+        if folderTree?.key != key {
+            let read = await Task.detached { () -> (stamp: String?, contents: LibraryFolderContents)? in
+                guard let data = try? Data(contentsOf: LibraryIndex.file(for: key)),
+                      let kept = try? JSONDecoder().decode(KeptFolderSongs.self, from: data),
+                      let contents = try? LibraryFolderTree.contents(of: kept.songs, sourceID: sourceID) else { return nil }
+                return (kept.stamp, contents)
+            }.value
+            if let read { folderTree = (key, read.stamp, read.contents) }
         }
-        return tree.top.contents(sourceID: sourceID)
+        let kept = folderTree?.key == key ? folderTree : nil
+        if let kept { await show?(kept.contents) }
+
+        let status = try? await getScanStatus(server: server)
+        // While it scans, what is kept stays: the next opening reads the result.
+        if let kept, status?.scanning == true { return kept.contents }
+        let stamp = status.flatMap { $0.scanning ? nil : "\($0.version ?? "")|\($0.lastScan ?? "")|\($0.count ?? 0)" }
+        if let kept, let stamp, stamp == kept.stamp { return kept.contents }
+
+        // Its own task: leaving the page before the end doesn't throw away what was read.
+        let read = folderReads[key] ?? Task { try await readFolderTree(server: server, sourceID: sourceID, key: key, stamp: stamp) }
+        folderReads[key] = read
+        defer { folderReads[key] = nil }
+        do {
+            return try await read.value
+        } catch {
+            if let kept { return kept.contents }
+            throw error
+        }
+    }
+
+    private func readFolderTree(server: ServerConfig, sourceID: Int, key: String, stamp: String?) async throws -> LibraryFolderContents {
+        let songs = try await LibraryIndex.pages { offset in
+            try await self.search3(server: server, query: "", artistCount: 0, albumCount: 0,
+                                   songCount: LibraryIndex.pageSize, songOffset: offset, musicFolderIds: [sourceID]).song ?? []
+        }
+        let contents = try await Task.detached {
+            let contents = try LibraryFolderTree.contents(of: songs, sourceID: sourceID)
+            try? JSONEncoder().encode(KeptFolderSongs(stamp: stamp, songs: songs)).write(to: LibraryIndex.file(for: key), options: .atomic)
+            return contents
+        }.value
+        folderTree = (key, stamp, contents)
+        return contents
     }
 
     private func folderContents(directories: [IndexedFolder] = [], children: [Song]) -> LibraryFolderContents {
