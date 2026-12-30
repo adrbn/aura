@@ -734,6 +734,12 @@ final class ArtworkCache: @unchecked Sendable {
     /// albums share a single one between them.
     private func prove(artworkOf coverArt: String, data: Data, server: ServerConfig) async -> Bool {
         let hash = Self.sha256Hex(data)
+        // Navidrome sends a cover that moves whole, whatever size is asked, just as it does its
+        // "no artwork" file, and that one never moves (#73).
+        if Self.isAnimated(data) {
+            placeholderLock.withLock { _ = provenArtworkCovers.insert(coverArt) }
+            return true
+        }
         guard let url = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: Self.proofSize),
               let (proof, _) = try? await imageSession.data(for: ServerHeaders.request(url)) else { return true }
         let isArtwork = Self.sha256Hex(proof) != hash

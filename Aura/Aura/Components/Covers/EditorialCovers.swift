@@ -207,7 +207,14 @@ struct EditorialMixCover: View {
         // Last launch's cover for this mix while today's photo comes; without one, the
         // cover drawn without its photo, as before.
         let nonstop = mix.id == "aura.nonstop"
+        #if os(tvOS)
+        // Always the copy, once there is one. Drawn live, a cover is two photos, a blur and two
+        // masks, worked out again on every frame by the system's own drawing: a row of them came
+        // out in pieces on an Apple TV, then nothing on it answered any more (#73).
+        let last = MixCoverSnapshots.image(mix.id, key: spec.taskKey)
+        #else
         let last = art == nil && tried != spec.taskKey ? MixCoverSnapshots.image(mix.id, key: spec.taskKey) : nil
+        #endif
         let waiting = last != nil
         return ZStack {
             if let last {
@@ -332,7 +339,12 @@ enum MixCoverSnapshots {
         let file = name(id, key)
         guard saved.insert(file).inserted else { return }
         let renderer = ImageRenderer(content: cover.frame(width: size, height: size))
+        #if os(tvOS)
+        // Sharp on a mix's page too, where the same copy is shown half as large again.
+        renderer.scale = PlatformScreen.scale * 1.6
+        #else
         renderer.scale = 2
+        #endif
         renderer.isOpaque = true
         guard let image = renderer.uiImage, let data = image.auraJPEGData(quality: 0.85) else { return }
         memory.setObject(image, forKey: file as NSString)
