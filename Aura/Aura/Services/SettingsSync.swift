@@ -67,11 +67,13 @@ final class SettingsSync {
                 self?.scheduleCheck()
             }
         }
-        // Every setting ends up in the defaults, so one observer sees them all.
+        // Every setting ends up in the defaults, so one observer sees them all. No queue here:
+        // with `.main`, whoever writes a setting waits for the main thread, and the app froze
+        // when the main thread was itself waiting for that writer.
         NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+            forName: UserDefaults.didChangeNotification, object: nil, queue: nil
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scheduleCheck() }
+            Task { @MainActor in self?.scheduleCheck() }
         }
         guard isOn else { return }
         store.synchronize()

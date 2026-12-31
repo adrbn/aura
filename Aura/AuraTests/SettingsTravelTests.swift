@@ -61,4 +61,18 @@ struct SettingsTravelTests {
         #expect(SubsonicClient.publicLink("http://192.168.1.5:4533/share/ab", server: server) == "https://music.example.com/share/ab")
         #expect(SubsonicClient.publicLink("https://share.example.com/share/ab", server: server) == "https://share.example.com/share/ab")
     }
+
+    /// A setting written off the main thread must not wait for it: one written under a lock
+    /// the screen also wanted froze the first launch.
+    @Test @MainActor func aSettingWrittenInTheBackgroundNeverWaitsForTheScreen() {
+        SettingsSync.shared.start()
+        let key = "test_background_write"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let written = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            UserDefaults.standard.set(1, forKey: key)
+            written.signal()
+        }
+        #expect(written.wait(timeout: .now() + 2) == .success)
+    }
 }
