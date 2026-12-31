@@ -76,9 +76,15 @@ extension WatchModel {
     func playHere(_ item: WatchItem, index: Int, shuffled: Bool) {
         Task {
             var songs = await songs(of: item)
-            guard !songs.isEmpty else { return }
+            guard !songs.isEmpty else {
+                if isAlone { say("Open Aura on your iPhone") }
+                return
+            }
             let start = shuffled ? 0 : min(index, songs.count - 1)
             if shuffled { songs.shuffle() }
+            if !isLocal {
+                guard await activateAudio(for: songs[start].title) else { return }
+            }
             begin(songs, source: item, at: start)
         }
     }
@@ -96,8 +102,11 @@ extension WatchModel {
     private func songs(of item: WatchItem) async -> [WatchItem] {
         if item.kind == .song { return [item] }
         if let listed = listings[item]?.songs { return listed }
+        let kept = collection(item)?.songs.filter(isOnWatch) ?? []
+        // Without the phone, what's here starts at once: the server may be out of reach too.
+        if isAlone, !kept.isEmpty { return kept }
         let listing: WatchListing? = await ask(.open(item))
-        return listing?.songs ?? collection(item)?.songs.filter(isOnWatch) ?? []
+        return listing?.songs ?? kept
     }
 
     // MARK: - Fetching
@@ -119,12 +128,31 @@ extension WatchModel {
                     guard sounds[song.id]?.id == sound.id else { continue }
                     sounds[song.id]?.add(about, bytes)
                     keepWhole(song, about.song)
+                } else if let (fresh, listed) = await otherWay(song, sound) {
+                    misses[song.id] = nil
+                    guard sounds[song.id]?.id == sound.id else { continue }
+                    sounds[song.id] = fresh
+                    keepWhole(song, listed)
                 } else {
                     misses[song.id, default: 0] += 1
                     await missed(song, misses[song.id] ?? 0)
                 }
             }
         }
+    }
+
+    /// The phone left, or came back, in the middle of a song: begun again from the other side,
+    /// whose file may not be cut at the same bytes. What's here stays until that one answers.
+    private func otherWay(_ song: WatchItem, _ sound: WatchSound) async -> (WatchSound, WatchItem)? {
+        guard let way = isDirect[song.id], way != isAlone else { return nil }
+        let isPlaying = isLocal && localQueue[safe: localIndex]?.id == song.id
+        var fresh = WatchSound(from: isPlaying ? localWait ?? localTime : sound.from)
+        guard let (about, bytes) = await piece(fresh.next(song.id)) else {
+            isDirect[song.id] = way
+            return nil
+        }
+        fresh.add(about, bytes)
+        return (fresh, about.song)
     }
 
     private func wanted() -> (WatchItem, WatchSound)? {
@@ -155,6 +183,8 @@ extension WatchModel {
     }
 
     private func piece(_ ask: WatchPiece) async -> (WatchPiece.Answer, Data)? {
+        if ask.offset == nil { isDirect[ask.songId] = isAlone }
+        if isDirect[ask.songId] == true { return await WatchRelay.shared.piece(ask) }
         guard WCSession.default.activationState == .activated,
               let data = try? JSONEncoder().encode(WatchRequest.piece(ask)) else { return nil }
         return await withCheckedContinuation { continuation in

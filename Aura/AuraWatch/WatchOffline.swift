@@ -448,7 +448,12 @@ extension WatchModel {
 
     /// Carries out a command on the watch's player. False for one that belongs to the phone.
     func handleLocal(_ command: WatchCommand) -> Bool {
-        guard let player = localPlayer else { return false }
+        guard let player = localPlayer else {
+            // Without the phone, what's opened here plays here, straight from the server.
+            guard isAlone, case .playItem(let item, let index, let shuffled) = command else { return false }
+            playHere(item, index: index, shuffled: shuffled)
+            return true
+        }
         switch command {
         case .playPause:
             localPlays = !localSounds

@@ -1,5 +1,6 @@
-#if os(iOS)
+#if os(iOS) || os(watchOS)
 import Foundation
+import os
 
 /// Where the sound of an MP3 or raw AAC file can be cut, and up to which second a part of it
 /// goes. Read frame by frame, so it's exact at a variable bitrate and on a file still arriving.
@@ -133,8 +134,32 @@ actor WatchRelay {
     private func note(_ source: Source, _ about: WatchPiece.Answer) {
         let after = Date().timeIntervalSince(source.opened).formatted(.number.precision(.fractionLength(1)))
         let what = about.start.map { "first piece, from \(Int($0)) s," } ?? "last piece"
-        Task { @MainActor in AppLogger.shared.log("⌚️ \(source.song.title): \(what) sent after \(after) s") }
+        Self.log("\(source.song.title): \(what) sent after \(after) s")
     }
+
+    private static func log(_ line: String) {
+        #if os(watchOS)
+        Logger(subsystem: "com.adrbn.aura.watchkitapp", category: "server").info("\(line)")
+        #else
+        Task { @MainActor in AppLogger.shared.log("⌚️ " + line) }
+        #endif
+    }
+
+    #if os(watchOS)
+    private static let session = URLSession.shared
+
+    /// On the watch itself, the phone out of reach: always from the server.
+    private func open(_ id: String) async {
+        guard let server = WatchServer.load(), let request = server.stream(id),
+              let (song, duration) = await server.song(id), sources[id] == nil else { return }
+        order.append(id)
+        if order.count > Self.kept { sources[order.removeFirst()] = nil }
+        let source = Source(song: song, ext: server.ext, duration: duration)
+        sources[id] = source
+        Task { await fetch(request, for: id, into: source.id) }
+    }
+    #else
+    private static let session = ServerTrust.session
 
     private func open(_ id: String) async {
         guard let (song, from) = await WatchLink.shared.watchSource(for: id), sources[id] == nil else { return }
@@ -153,6 +178,7 @@ actor WatchRelay {
             Task { await fetch(request, for: id, into: source.id) }
         }
     }
+    #endif
 
     private func close(_ id: String) {
         sources[id] = nil
@@ -163,7 +189,7 @@ actor WatchRelay {
     /// two of these writing to it would mix its sound.
     private func fetch(_ request: URLRequest, for id: String, into source: UUID) async {
         do {
-            let (bytes, response) = try await ServerTrust.session.bytes(for: request)
+            let (bytes, response) = try await Self.session.bytes(for: request)
             // An error comes as text, with a status of 200.
             guard response.mimeType?.hasPrefix("audio") == true else { throw URLError(.badServerResponse) }
             var chunk = Data(capacity: 16_384)
@@ -180,8 +206,7 @@ actor WatchRelay {
         } catch {
             guard sources[id]?.id == source else { return }
             close(id)
-            let reason = error.localizedDescription
-            Task { @MainActor in AppLogger.shared.log("⌚️ Song not streamed to the watch: \(reason)") }
+            Self.log("Song not streamed to the watch: \(error.localizedDescription)")
         }
     }
 }

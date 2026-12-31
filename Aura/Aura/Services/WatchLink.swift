@@ -368,6 +368,16 @@ final class WatchLink: NSObject {
         case stream(URLRequest, ext: String)
     }
 
+    /// What the watch needs to reach the server by itself.
+    private static var server: Data {
+        guard let server = ServerManager.shared.currentServer else { return Data() }
+        let settings = AppSettings.shared
+        let own = WatchServer(address: server.url, auth: SubsonicClient.authQuery(for: server), headers: server.headers,
+                              bitRate: settings.watchQuality.bitRate ?? 320, format: settings.transcodeFormat.rawValue,
+                              ext: settings.transcodeFormat.fileExtension)
+        return (try? JSONEncoder().encode(own)) ?? Data()
+    }
+
     /// For the watch to play while it comes: an m4a can't be cut, so the server converts it.
     /// Without the server, the watch ends up asking for the whole file (`missed`).
     func watchSource(for id: String) async -> (Song, Source)? {
@@ -514,7 +524,7 @@ extension WatchLink: WCSessionDelegate {
                 tone = nil
                 loadArtwork(for: state.artworkId)
             }
-            reply.send(payload(state))
+            reply.send(payload(state).merging([WatchLinkKey.server: Self.server]) { $1 })
         }
     }
 }

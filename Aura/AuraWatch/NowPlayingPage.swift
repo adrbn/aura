@@ -375,7 +375,7 @@ private struct IdlePage: View {
                     .foregroundStyle(.white)
                     .fixedSize()
             }
-            Text(model.isReachable ? "Nothing playing" : "Open Aura on your iPhone")
+            Text(model.isReachable || model.isAlone ? "Nothing playing" : "Open Aura on your iPhone")
                 .font(.system(size: 15))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white.opacity(0.7))

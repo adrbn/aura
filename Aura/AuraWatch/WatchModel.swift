@@ -17,6 +17,9 @@ final class WatchModel: NSObject {
     var state: WatchNowPlaying? { didSet { keepFace(state, artwork) } }
     var artwork: UIImage? { didSet { keepFace(state, artwork) } }
     private(set) var isReachable = false
+    /// The phone's server, for when the phone itself isn't in reach.
+    private(set) var server = WatchServer.load()
+    var isAlone: Bool { !isReachable && server != nil }
     var tone = WatchTone()
     /// Which way the last song change went: 1 forward, -1 back. A new song slides in from
     /// that side, as it does on the phone.
@@ -65,6 +68,9 @@ final class WatchModel: NSObject {
     // What plays before its file is whole (WatchStream).
     @ObservationIgnored var sounds: [String: WatchSound] = [:]
     @ObservationIgnored var isFetching = false
+    /// Whether each song being fetched comes from the server itself, or through the phone.
+    @ObservationIgnored var isDirect: [String: Bool] = [:]
+    @ObservationIgnored private var isShelfPartial = false
     /// Whether the system lets the watch play, and where: asked when the watch is chosen.
     @ObservationIgnored var hasAudio = false
     /// The second of the song the file playing begins at, and the one it goes up to.
@@ -153,11 +159,17 @@ final class WatchModel: NSObject {
         path = []
     }
 
-    /// False when the phone couldn't be reached or didn't answer.
+    private static let playlistOrder = "playlist_order"
+
+    /// False when neither the phone nor the server could be reached or answered.
     @discardableResult
     func loadShelf() async -> Bool {
+        let alone = isAlone
         guard let shelf: WatchShelf = await ask(.shelf) else { return false }
         self.shelf = shelf
+        isShelfPartial = alone
+        guard !alone else { return true }
+        UserDefaults.standard.set(shelf.playlists.map(\.id), forKey: Self.playlistOrder)
         if !keptRefreshed {
             keptRefreshed = true
             Task { await refreshKept() }
@@ -213,6 +225,7 @@ final class WatchModel: NSObject {
     private static let coversPerMessage = 6
 
     private func fetchCovers(_ ids: [String]) async {
+        if isAlone, let server { return found(await server.covers(ids), of: ids) }
         guard let data = try? JSONEncoder().encode(WatchRequest.covers(ids)),
               WCSession.default.activationState == .activated, WCSession.default.isReachable else {
             coversAsked.subtract(ids)
@@ -226,6 +239,10 @@ final class WatchModel: NSObject {
                 continuation.resume(returning: [:])
             })
         }
+        self.found(found, of: ids)
+    }
+
+    private func found(_ found: [String: Data], of ids: [String]) {
         for (id, data) in found { covers[id] = UIImage(data: data) }
         coversAsked.subtract(ids.filter { found[$0] == nil })
         if artwork == nil { artwork = state?.artworkId.flatMap { covers[$0] } }
@@ -234,6 +251,16 @@ final class WatchModel: NSObject {
     }
 
     func ask<Answer: Decodable & Sendable>(_ request: WatchRequest) async -> Answer? {
+        if isAlone, let server {
+            switch request {
+            case .shelf:
+                let order = UserDefaults.standard.stringArray(forKey: Self.playlistOrder) ?? []
+                return await server.shelf(order: order) as? Answer
+            case .open(let item): return await server.listing(of: item) as? Answer
+            case .search(let query): return await server.search(query) as? Answer
+            case .covers, .devices, .piece: return nil
+            }
+        }
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable,
               let data = try? JSONEncoder().encode(request) else { return nil }
         return await withCheckedContinuation { continuation in
@@ -288,6 +315,10 @@ final class WatchModel: NSObject {
     }
 
     fileprivate func apply(_ message: [String: Any]) {
+        if let data = message[WatchLinkKey.server] as? Data {
+            WatchServer.save(data)
+            server = try? JSONDecoder().decode(WatchServer.self, from: data)
+        }
         if let songId = message[WatchLinkKey.unsent] as? String {
             gaveUp(on: songId, message[WatchLinkKey.reason] as? String ?? "")
         }
@@ -322,6 +353,8 @@ final class WatchModel: NSObject {
     fileprivate func setReachable(_ reachable: Bool) {
         isReachable = reachable
         if reachable { refresh() }
+        // The server's has no mixes: the phone's takes its place.
+        if reachable, isShelfPartial { Task { await loadShelf() } }
     }
 }
 

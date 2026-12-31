@@ -50,6 +50,7 @@ final class WatchModel {
     var state: WatchNowPlaying?
     var artwork: NSImage?
     var isReachable = true
+    var isAlone = false
     var tone = WatchTone()
     var songDirection = 1
     var path: [WatchRoute] = []

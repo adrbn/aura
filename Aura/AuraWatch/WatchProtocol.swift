@@ -13,6 +13,8 @@ enum WatchLinkKey {
     static let command = "command"
     /// Sent by the watch when it opens: the reply is the current state.
     static let hello = "hello"
+    /// The phone's server, as a `WatchServer`, beside that reply; empty without one.
+    static let server = "server"
     /// A `WatchRequest` from the watch's library; the answer comes back under `reply`, or
     /// for covers under `covers`, as small JPEGs by cover id.
     static let request = "request"
