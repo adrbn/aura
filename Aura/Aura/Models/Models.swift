@@ -26,6 +26,44 @@ enum ServerAddress {
         return (isPlain(address) ? "http://" : "https://") + address
     }
 
+    /// Signs in to a server just typed in. Returns it with the address that answered, or nil
+    /// when it refuses the account. An http:// that `completed` guessed and that no music
+    /// server answers is followed by https://, for the home server that does have a certificate.
+    static func signIn(
+        _ server: ServerConfig, typed: String,
+        ping: (ServerConfig) async throws -> Bool = { try await SubsonicClient.shared.ping(server: $0, timeout: 10) }
+    ) async throws -> ServerConfig? {
+        do {
+            return try await ping(server) ? server : nil
+        } catch {
+            guard let secure = secured(server, typed: typed, after: error) else { throw error }
+            ServerTrust.allow(secure)
+            do {
+                return try await ping(secure) ? secure : nil
+            } catch let second {
+                // Worth telling only when something answered in https://, a certificate to
+                // trust for instance. Otherwise the first try says what is wrong.
+                if let code = (second as? URLError)?.code,
+                   noAnswer.contains(code) || code == .secureConnectionFailed || code == .networkConnectionLost { throw error }
+                throw second
+            }
+        }
+    }
+
+    private static let noAnswer: Set<URLError.Code> = [
+        .timedOut, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet,
+    ]
+
+    private static func secured(_ server: ServerConfig, typed: String, after error: Error) -> ServerConfig? {
+        guard !typed.contains("://"), server.url.hasPrefix("http://") else { return nil }
+        // Nothing answers on the port that was typed: https:// would use the same one.
+        if URLComponents(string: server.url)?.port != nil, let code = (error as? URLError)?.code,
+           noAnswer.contains(code) { return nil }
+        var secure = server
+        secure.url = "https://" + server.url.dropFirst("http://".count)
+        return secure
+    }
+
     private static func isPlain(_ address: String) -> Bool {
         guard let parts = URLComponents(string: "http://" + address), let host = parts.host?.lowercased(),
               ![443, 8443].contains(parts.port) else { return false }

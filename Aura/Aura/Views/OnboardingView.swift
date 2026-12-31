@@ -647,19 +647,7 @@ struct OnboardingView: View {
         let host = URLComponents(string: url)?.host ?? url
 
         do {
-            let ok = try await withThrowingTaskGroup(of: Bool.self) { group in
-                group.addTask {
-                    try await SubsonicClient.shared.ping(server: server)
-                }
-                group.addTask {
-                    try await Task.sleep(for: .seconds(10))
-                    throw URLError(.timedOut)
-                }
-                let result = try await group.next()!
-                group.cancelAll()
-                return result
-            }
-            if ok {
+            if let server = try await ServerAddress.signIn(server, typed: serverURL) {
                 let server = await SubsonicClient.shared.withKeyOwner(server)
                 await MainActor.run {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

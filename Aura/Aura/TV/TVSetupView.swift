@@ -79,12 +79,13 @@ struct TVSetupView: View {
         isTesting = true
         failure = nil
         defer { isTesting = false }
-        let candidate = ServerConfig(url: normalisedURL, username: username, password: password, friendlyName: "Home")
+        var candidate = ServerConfig(url: normalisedURL, username: username, password: password, friendlyName: "Home")
         do {
-            guard try await SubsonicClient.shared.ping(server: candidate) else {
+            guard let answered = try await ServerAddress.signIn(candidate, typed: trimmed) else {
                 failure = String(localized: "The server said no")
                 return
             }
+            candidate = answered
         } catch {
             failure = error.localizedDescription
             return

@@ -96,4 +96,65 @@ struct SettingsTravelTests {
     func aTypedSchemeIsKept(_ typed: String) {
         #expect(ServerAddress.completed(typed) == typed)
     }
+
+    /// Signs in at `typed`; `answers` says what each address does. Gives the address kept and those tried.
+    private func signIn(_ typed: String, _ answers: @escaping (String) throws -> Bool) async throws -> (kept: String?, tried: [String]) {
+        let server = ServerConfig(url: ServerAddress.completed(typed), username: "a", password: "b", friendlyName: "Home")
+        var tried: [String] = []
+        let kept = try await ServerAddress.signIn(server, typed: typed) { tried.append($0.url); return try answers($0.url) }
+        return (kept?.url, tried)
+    }
+
+    @Test(arguments: ["192.168.1.20:4533", "nas.local"])
+    func aHomeServerWithACertificateIsFoundInHTTPS(_ typed: String) async throws {
+        let result = try await signIn(typed) { url in
+            guard url.hasPrefix("https://") else { throw SubsonicClientError.notMusicServer }
+            return true
+        }
+        #expect(result.kept == "https://" + typed)
+        #expect(result.tried == ["http://" + typed, "https://" + typed])
+    }
+
+    @Test func httpsIsTriedOnlyWhenHTTPFails() async throws {
+        #expect(try await signIn("192.168.1.20:4533") { _ in true }.tried == ["http://192.168.1.20:4533"])
+        let refused = try await signIn("192.168.1.20:4533") { _ in false }
+        #expect(refused.kept == nil)
+        #expect(refused.tried == ["http://192.168.1.20:4533"])
+    }
+
+    @Test func aClosedPortIsNotTriedTwiceAndAMissingPortIs() async throws {
+        var tries = 0
+        await #expect(throws: URLError(.cannotConnectToHost)) {
+            try await signIn("192.168.1.20:4533") { _ in tries += 1; throw URLError(.cannotConnectToHost) }
+        }
+        #expect(tries == 1)
+        let result = try await signIn("nas.local") { url in
+            guard url.hasPrefix("https://") else { throw URLError(.cannotConnectToHost) }
+            return true
+        }
+        #expect(result.kept == "https://nas.local")
+    }
+
+    @Test func aTypedHTTPIsNeverTurnedIntoHTTPS() async throws {
+        var tries = 0
+        await #expect(throws: SubsonicClientError.self) {
+            try await signIn("http://192.168.1.20:4533") { _ in tries += 1; throw SubsonicClientError.notMusicServer }
+        }
+        #expect(tries == 1)
+    }
+
+    @Test func theErrorShownIsTheOneThatHelps() async throws {
+        // Nothing speaks https:// there: the first error stays.
+        await #expect(throws: SubsonicClientError.self) {
+            try await signIn("192.168.1.20:4533") { url in
+                throw url.hasPrefix("https://") ? URLError(.secureConnectionFailed) : SubsonicClientError.notMusicServer
+            }
+        }
+        // A certificate the user can choose to trust.
+        await #expect(throws: URLError(.serverCertificateUntrusted)) {
+            try await signIn("192.168.1.20:4533") { url in
+                throw url.hasPrefix("https://") ? URLError(.serverCertificateUntrusted) : SubsonicClientError.notMusicServer
+            }
+        }
+    }
 }

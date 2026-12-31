@@ -146,19 +146,7 @@ struct AddServerView: View {
         ServerTrust.allow(server)
 
         do {
-            let ok = try await withThrowingTaskGroup(of: Bool.self) { group in
-                group.addTask {
-                    try await SubsonicClient.shared.ping(server: server)
-                }
-                group.addTask {
-                    try await Task.sleep(for: .seconds(10))
-                    throw ConnectionError.timeout
-                }
-                let result = try await group.next()!
-                group.cancelAll()
-                return result
-            }
-            if ok {
+            if let server = try await ServerAddress.signIn(server, typed: url) {
                 let server = await SubsonicClient.shared.withKeyOwner(server)
                 await MainActor.run { serverManager.addServer(server); dismiss() }
             } else {
@@ -166,11 +154,6 @@ struct AddServerView: View {
                     error = String(localized: "Server rejected the connection — check your credentials")
                     isTesting = false
                 }
-            }
-        } catch is ConnectionError {
-            await MainActor.run {
-                error = String(localized: "Connection timed out — is the server address correct and reachable?")
-                isTesting = false
             }
         } catch let urlError as URLError {
             await MainActor.run {
@@ -212,10 +195,6 @@ struct AddServerView: View {
             return String(localized: "Connection failed: \(error.localizedDescription)")
         }
     }
-}
-
-private enum ConnectionError: Error {
-    case timeout
 }
 
 /// A certificate the system refused at sign-in, and the server that presented it.

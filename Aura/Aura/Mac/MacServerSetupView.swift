@@ -314,12 +314,12 @@ struct MacServerSetupView: View {
         // message with it. That is why a wrong password used to blank the form and say
         // nothing at all.
         do {
-            let ok = try await SubsonicClient.shared.ping(server: candidate)
-            guard ok else {
+            guard let answered = try await ServerAddress.signIn(candidate, typed: trimmed) else {
                 withAnimation { diagnosis = .credentials }
                 focus = .password
                 return
             }
+            candidate = answered
         } catch {
             withAnimation { diagnosis = Self.classify(error, host: derivedName) }
             return
