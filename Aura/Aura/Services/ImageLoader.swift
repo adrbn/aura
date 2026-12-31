@@ -507,6 +507,24 @@ final class ArtworkCache: @unchecked Sendable {
         return try await imageSession.data(for: ServerHeaders.request(url))
     }
 
+    /// The picture a player blurs behind itself: the thumbnail or the large cover the page in
+    /// front is asking for anyway, whichever comes first. Only the thumbnail was tried, once: on
+    /// a weak network the cover showed up in front of a black page.
+    func backdropImage(coverArt: String) async -> PlatformImage? {
+        let sizes = [Self.thumbSize, Self.heroSize]
+        let (answers, answer) = AsyncStream.makeStream(of: PlatformImage?.self)
+        for size in sizes {
+            Task { answer.yield(await fetchImage(coverArt: coverArt, requestSize: size, key: "\(coverArt)_\(size)")) }
+        }
+        var missed = 0
+        for await image in answers {
+            if let image { return image }
+            missed += 1
+            if missed == sizes.count { break }
+        }
+        return nil
+    }
+
     func fetchImage(coverArt: String, requestSize: Int, key: String) async -> PlatformImage? {
         if let cached = image(for: key) { return cached }
         // Already established that the server has nothing for this one. Asking again would
@@ -734,6 +752,12 @@ final class ArtworkCache: @unchecked Sendable {
     /// albums share a single one between them.
     private func prove(artworkOf coverArt: String, data: Data, server: ServerConfig) async -> Bool {
         let hash = Self.sha256Hex(data)
+        // Navidrome sends a cover that moves whole, whatever size is asked, just as it does its
+        // "no artwork" file, and that one never moves (#73).
+        if Self.isAnimated(data) {
+            placeholderLock.withLock { _ = provenArtworkCovers.insert(coverArt) }
+            return true
+        }
         guard let url = SubsonicClient.shared.coverArtURL(server: server, id: coverArt, size: Self.proofSize),
               let (proof, _) = try? await imageSession.data(for: ServerHeaders.request(url)) else { return true }
         let isArtwork = Self.sha256Hex(proof) != hash
@@ -1344,6 +1368,8 @@ enum CoverLoop {
 /// Plays an animated cover over the still one, or shows nothing for a still cover.
 struct AnimatedCoverOverlay: View {
     let coverArt: String?
+    /// The cover tried next when that one is a still: a song's album.
+    var otherwise: String?
     var requestSize = 600
     @State private var data: Data?
 
@@ -1354,8 +1380,9 @@ struct AnimatedCoverOverlay: View {
         .allowsHitTesting(false)
         .task(id: coverArt) {
             data = nil
-            guard let coverArt else { return }
-            data = await ArtworkCache.shared.animatedData(forCoverArt: coverArt, requestSize: requestSize)
+            for id in [coverArt, otherwise].compactMap({ $0 }) where data == nil && !Task.isCancelled {
+                data = await ArtworkCache.shared.animatedData(forCoverArt: id, requestSize: requestSize)
+            }
         }
     }
 }

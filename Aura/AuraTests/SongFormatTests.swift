@@ -25,3 +25,15 @@ struct SongFormatTests {
         #expect(try format([:]) == nil)
     }
 }
+
+@Suite("Playback speed")
+struct PlaybackSpeedTests {
+    /// 5 % at a time, never out of half speed to three times, and back on the usual ones exactly.
+    @Test func stepsStayOnTheGrid() {
+        #expect(AudioPlayer.speed(1, steps: 1) == 1.05)
+        #expect((0..<10).reduce(Float(1)) { speed, _ in AudioPlayer.speed(speed, steps: 1) } == 1.5)
+        #expect(AudioPlayer.speed(0.5, steps: -1) == 0.5)
+        #expect(AudioPlayer.speed(3, steps: 1) == 3)
+        #expect(AudioPlayer.speeds.allSatisfy { AudioPlayer.speed($0, steps: 0) == $0 })
+    }
+}

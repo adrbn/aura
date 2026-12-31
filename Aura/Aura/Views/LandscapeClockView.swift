@@ -109,7 +109,7 @@ struct LandscapeClockView: View {
             keepAwake()
         }
         .onChange(of: player.isPlaying) { _, _ in keepAwake() }
-        .task(id: player.currentSong?.coverArt) { await loadBackground() }
+        .task(id: "\(player.currentSong?.coverArt ?? "")#\(ArtworkRetry.shared.generation)") { await loadBackground() }
     }
 
     private static func angle(for orientation: UIDeviceOrientation) -> Double? {
@@ -307,10 +307,13 @@ struct LandscapeClockView: View {
 
     /// Big enough to hit in a car holder without looking.
     private var transport: some View {
-        HStack {
+        let skips = AppSettings.shared.playerSkip && player.currentSong?.isStation != true
+        return HStack {
             Spacer()
-            Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)) }
-                .accessibilityLabel("Previous")
+            Button { if skips { player.skip(by: -Double(AppSettings.shared.skipBack)) } else { player.previous() } } label: {
+                Image(systemName: skips ? "gobackward.\(AppSettings.shared.skipBack)" : "backward.fill").font(.system(size: 30))
+            }
+            .accessibilityLabel(skips ? Text(verbatim: "− \(AppSettings.shared.skipBack) s") : Text("Previous"))
             Spacer()
             Button { player.togglePlayPause() } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 44))
@@ -318,8 +321,10 @@ struct LandscapeClockView: View {
             }
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Spacer()
-            Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)) }
-                .accessibilityLabel("Next")
+            Button { if skips { player.skip(by: Double(AppSettings.shared.skipForward)) } else { player.next() } } label: {
+                Image(systemName: skips ? "goforward.\(AppSettings.shared.skipForward)" : "forward.fill").font(.system(size: 30))
+            }
+            .accessibilityLabel(skips ? Text(verbatim: "+ \(AppSettings.shared.skipForward) s") : Text("Next"))
             Spacer()
         }
         .buttonStyle(.plain)
@@ -352,9 +357,7 @@ struct LandscapeClockView: View {
             backgroundImage = cached
             return
         }
-        let size = ArtworkCache.thumbSize
-        let image = await ArtworkCache.shared.fetchImage(coverArt: coverArt, requestSize: size,
-                                                         key: "\(coverArt)_\(size)")
+        let image = await ArtworkCache.shared.backdropImage(coverArt: coverArt)
         if !Task.isCancelled { backgroundImage = image }
     }
 }

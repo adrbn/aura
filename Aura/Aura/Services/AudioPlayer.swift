@@ -225,7 +225,11 @@ final class AudioPlayer {
             applyPitch(reseek: true)
         }
     }
-    static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 1.75, 2]
+    static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    /// One 5 % step slower or faster, from half speed to three times (#103).
+    static func speed(_ speed: Float, steps: Int) -> Float {
+        min(3, max(0.5, ((speed * 20).rounded() + Float(steps)) / 20))
+    }
 
     /// Both together: the pitch's speed times the chosen one.
     private var playRate: Float { pitchRate * playbackSpeed }
@@ -463,10 +467,12 @@ final class AudioPlayer {
     }
     #endif
 
-    /// ⏮ / ⏭ on the Lock Screen and in Control Center, or ⏪15 / ⏩15 when Settings says so.
+    /// ⏮ / ⏭ on the Lock Screen and in Control Center, or a skip back and forward when Settings says so.
     func applyLockScreenButtons() {
         let center = MPRemoteCommandCenter.shared()
         let skip = AppSettings.shared.lockScreenSkip
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: AppSettings.shared.skipForward)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: AppSettings.shared.skipBack)]
         center.skipForwardCommand.isEnabled = skip
         center.skipBackwardCommand.isEnabled = skip
         center.nextTrackCommand.isEnabled = true
@@ -513,18 +519,8 @@ final class AudioPlayer {
         // than a spoken seek, so the skip commands stay off, explicitly.
         //
         // Unless the listener asks for them in Settings (Lock Screen Buttons).
-        center.skipForwardCommand.preferredIntervals = [15]
-        center.skipBackwardCommand.preferredIntervals = [15]
-        center.skipForwardCommand.addTarget { [weak self] _ in
-            guard let self else { return .commandFailed }
-            self.seek(to: min(self.duration, self.currentTime + 15))
-            return .success
-        }
-        center.skipBackwardCommand.addTarget { [weak self] _ in
-            guard let self else { return .commandFailed }
-            self.seek(to: max(0, self.currentTime - 15))
-            return .success
-        }
+        center.skipForwardCommand.addTarget { [weak self] _ in self?.skip(by: Double(AppSettings.shared.skipForward)); return .success }
+        center.skipBackwardCommand.addTarget { [weak self] _ in self?.skip(by: -Double(AppSettings.shared.skipBack)); return .success }
         applyLockScreenButtons()
 
         // The Lock Screen's heart (#23). Under test: if the system trades ⏮ for a "…" menu to
@@ -2996,6 +2992,10 @@ final class AudioPlayer {
         currentSong = queue[queueIndex]
         startPlayback(queue[queueIndex])
         saveLastPlayback()
+    }
+
+    func skip(by seconds: TimeInterval) {
+        seek(to: max(0, min(duration, currentTime + seconds)))
     }
 
     func seek(to time: TimeInterval) {

@@ -53,6 +53,18 @@ final class AudioRouteMonitor {
         "vauxhall", "volkswagen", "volvo", "vw",
     ]
 
+    /// Smart glasses go by their maker's name: "RB Meta 00N4", "Meta RB Display", "Oakley Meta",
+    /// or "RBM" and figures on the first ones. A Meta Quest is a headset, not glasses.
+    static func isGlasses(_ name: String) -> Bool {
+        let plain = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        return plain.hasPrefix("rbm") || glassesNames.contains { plain.contains($0) }
+    }
+
+    private static let glassesNames = [
+        "rb meta", "meta rb", "ray-ban", "ray ban", "rayban", "oakley", "glasses", "lunettes", "eyewear",
+        "spectacles", "bose frames", "echo frames", "xreal", "rokid", "rayneo", "vuzix",
+    ]
+
     func updateRoute() {
         let route = AVAudioSession.sharedInstance().currentRoute
         guard let output = route.outputs.first else {
@@ -66,6 +78,8 @@ final class AudioRouteMonitor {
             let name = output.portName.lowercased()
             if name.contains("airpod") {
                 routeIcon = "airpodspro"
+            } else if Self.isGlasses(output.portName) {
+                routeIcon = "sunglasses.fill"
             } else if Self.isCar(output.portName) {
                 routeIcon = "car.fill"
             } else {
@@ -184,6 +198,7 @@ struct AudioOutputButton: UIViewRepresentable {
         case "airpodspro": 24   // wide+short glyph → needs a larger point size to match
         case "iphone": 20       // tall+narrow → a touch smaller so it doesn't tower
         case "headphones": 21
+        case "sunglasses.fill": 20   // the widest of them
         default: 22
         }
         let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)

@@ -107,7 +107,7 @@ struct TVNowPlayingView: View {
             CoverArtImage(coverArt: player.currentSong?.displayCoverArt, size: 560, cornerRadius: 16,
                           placeholderName: player.currentSong?.album ?? player.currentSong?.title)
                 .overlay {
-                    AnimatedCoverOverlay(coverArt: player.currentSong?.albumId ?? player.currentSong?.coverArt)
+                    AnimatedCoverOverlay(coverArt: player.currentSong?.coverArt, otherwise: player.currentSong?.albumId)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
                 .shadow(color: .black.opacity(0.5), radius: 40, y: 20)

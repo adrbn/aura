@@ -31,8 +31,6 @@ struct NowPlayingView: View {
     /// How the blurred cover behind everything is corrected: a vibrant tint for dark covers,
     /// a deeper veil for light ones.
     @State private var backdropTone = NowPlayingView.lastBackdrop?.tone ?? BackdropTone.plain
-    /// No picture to blur, so the backdrop is the placeholder cover's own colours.
-    @State private var placeholderBackdrop = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var screenWidth: CGFloat = 0
@@ -905,8 +903,8 @@ struct NowPlayingView: View {
                                placeholderKind: song.isStation ? .station : .song,
                                cornerRadius: 12 * size / max(heroSize, 1))
                 .overlay {
-                    // The album's cover: a song's own embedded art is a still, and would hide an animated folder cover.
-                    AnimatedCoverOverlay(coverArt: song.albumId ?? song.coverArt)
+                    // The song's own cover when it moves (#73), else the album's: most embedded art is a still.
+                    AnimatedCoverOverlay(coverArt: song.coverArt, otherwise: song.albumId)
                         .clipShape(RoundedRectangle(cornerRadius: 12 * size / max(heroSize, 1)))
                 }
                 .shadow(color: .black.opacity(showLyrics ? 0.35 : 0.4),
@@ -1348,6 +1346,9 @@ struct NowPlayingView: View {
     @ViewBuilder
     // MARK: - Progress + Controls
 
+    /// A skip back and forward in place of ⏮ / ⏭, when Settings says so. A station has nowhere to go.
+    private var skips: Bool { AppSettings.shared.playerSkip && !isStation }
+
     private var progressAndControls: some View {
         VStack(spacing: 8) {
             if isStation {
@@ -1366,26 +1367,28 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel("Shuffle \(player.isShuffled ? "on" : "off")")
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.previous()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    if skips { player.skip(by: -Double(AppSettings.shared.skipBack)) } else { player.previous() }
                 } label: {
-                    Image(systemName: "backward.fill").font(.title)
+                    Image(systemName: skips ? "gobackward.\(AppSettings.shared.skipBack)" : "backward.fill").font(.title)
                         .foregroundStyle(.white.opacity(player.stationPlaysAlone ? 0.25 : 1))
                 }
                 .disabled(player.stationPlaysAlone)
-                .accessibilityLabel("Previous track")
+                .accessibilityLabel(skips ? Text(verbatim: "− \(AppSettings.shared.skipBack) s") : Text("Previous track"))
                 Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); player.togglePlayPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 50)).foregroundStyle(.white)
                 }
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.next()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    if skips { player.skip(by: Double(AppSettings.shared.skipForward)) } else { player.next() }
                 } label: {
-                    Image(systemName: "forward.fill").font(.title)
+                    Image(systemName: skips ? "goforward.\(AppSettings.shared.skipForward)" : "forward.fill").font(.title)
                         .foregroundStyle(.white.opacity(player.stationPlaysAlone ? 0.25 : 1))
                 }
                 .disabled(player.stationPlaysAlone)
-                .accessibilityLabel("Next track")
+                .accessibilityLabel(skips ? Text(verbatim: "+ \(AppSettings.shared.skipForward) s") : Text("Next track"))
                 Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); player.cycleRepeat() } label: {
                     Image(systemName: player.repeatMode.systemImage).font(.title3)
                         .frame(minWidth: 32, minHeight: 32)
@@ -1666,7 +1669,7 @@ struct NowPlayingView: View {
                         vibrant.opacity(0.4)
                             .blendMode(.screen)
                     }
-                } else if placeholderBackdrop {
+                } else {
                     // The same gradient as the placeholder cover in front: black behind a
                     // song with no artwork read as a page that failed to load.
                     LinearGradient(colors: GeneratedCoverView.hashedPalette(song.isStation ? song.title : song.coverArt ?? song.albumId ?? "music"),
@@ -1680,7 +1683,7 @@ struct NowPlayingView: View {
             // also stripped the dismiss slide, so a quick swipe down dropped the backdrop at
             // once and left the player floating over Home.
             .animation(nil, value: backgroundImage)
-            .task(id: song.coverArt) {
+            .task(id: "\(song.coverArt ?? "")#\(ArtworkRetry.shared.generation)") {
                 await loadBackgroundImage(for: song)
             }
     }
@@ -1711,11 +1714,9 @@ struct NowPlayingView: View {
     }
 
     private func loadBackgroundImage(for song: Song) async {
-        placeholderBackdrop = false
         guard let coverArt = song.coverArt, ServerManager.shared.currentServer != nil else {
             backgroundImage = nil
             backdropTone = .plain
-            placeholderBackdrop = true
             return
         }
         if let cached = ArtworkCache.shared.image(for: "\(coverArt)_bg") {
@@ -1731,15 +1732,14 @@ struct NowPlayingView: View {
         }
         // Reuse the ordinary thumbnail rather than downloading a second bitmap: it is
         // blurred beyond recognition, and ArtworkCache throttles and caches the fetch.
-        let thumbKey = "\(coverArt)_\(ArtworkCache.thumbSize)"
-        guard let img = await ArtworkCache.shared.fetchImage(
-            coverArt: coverArt, requestSize: ArtworkCache.thumbSize, key: thumbKey) else {
+        let found = await ArtworkCache.shared.backdropImage(coverArt: coverArt)
+        guard !Task.isCancelled else { return }
+        guard let img = found else {
             // Nothing to show at all, a file imported without its cover say: the placeholder's
             // colours rather than the last song's backdrop or black.
             if ArtworkCache.shared.cachedImageAnySize(forCoverArt: coverArt) == nil {
                 backgroundImage = nil
                 backdropTone = .plain
-                placeholderBackdrop = true
             }
             return
         }
@@ -2220,7 +2220,26 @@ struct SongActionsRow: View, Equatable {
                         .disabled(player.pitchSemitones >= 6)
                     }
                     .menuActionDismissBehavior(.disabled)
-                    // Speed keeps the voice's pitch, for podcasts and audiobooks.
+                    // Speed keeps the voice's pitch, for podcasts and audiobooks: 5 % at a time
+                    // here, the usual ones just below.
+                    ControlGroup {
+                        Button { player.playbackSpeed = AudioPlayer.speed(player.playbackSpeed, steps: -1) } label: {
+                            Label("Down", systemImage: "minus")
+                        }
+                        .disabled(player.playbackSpeed <= 0.5)
+                        Button { player.playbackSpeed = 1 } label: {
+                            if player.playbackSpeed == 1 {
+                                Text("Speed")
+                            } else {
+                                Text(player.playbackSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                            }
+                        }
+                        Button { player.playbackSpeed = AudioPlayer.speed(player.playbackSpeed, steps: 1) } label: {
+                            Label("Up", systemImage: "plus")
+                        }
+                        .disabled(player.playbackSpeed >= 3)
+                    }
+                    .menuActionDismissBehavior(.disabled)
                     Picker(selection: Binding(get: { player.playbackSpeed }, set: { player.playbackSpeed = $0 })) {
                         ForEach(AudioPlayer.speeds, id: \.self) { speed in
                             Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)

@@ -20,7 +20,7 @@ final class SettingsSync {
     /// account names, sound quality and the equalizer of the moment never leave a device.
     nonisolated static let fields: Set<String> = {
         var fields: Set<String> = [
-            "replayGain", "crossfadeSeconds", "lockScreenSkip", "showStatsOnHome", "homeTitleStyle",
+            "replayGain", "crossfadeSeconds", "lockScreenSkip", "playerSkip", "skipBack", "skipForward", "showStatsOnHome", "homeTitleStyle",
             "homeCustomTitle", "homeSectionOrder", "listDensity", "showUpNext", "showPlayCounts",
             "showSongHearts", "showSongQuality", "appAccentColor", "customAccentRGB", "activeTheme", "appearanceMode",
             "displayFont", "landscapeClockEnabled", "betaKaraokeLyrics", "translateLyrics",

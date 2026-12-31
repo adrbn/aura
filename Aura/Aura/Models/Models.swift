@@ -406,6 +406,14 @@ final class AppSettings {
     var landscapeClockEnabled: Bool = true
     /// The Lock Screen's side buttons go back and forward 15 seconds instead of changing song.
     var lockScreenSkip: Bool = false
+    /// The same choice for the player's own buttons (#98).
+    var playerSkip: Bool = false
+    /// How far those buttons go, in seconds. Only lengths with a symbol of their own.
+    var skipBack: Int = 15
+    var skipForward: Int = 15
+    static let skipLengths = [5, 10, 15, 30, 45, 60, 75, 90]
+    /// "± 15 s", or "− 10 / + 30 s" when the two differ.
+    var skipLabel: String { skipBack == skipForward ? "± \(skipBack) s" : "− \(skipBack) / + \(skipForward) s" }
     /// How many of the next songs are fetched whole while one plays, 0 to 5: fewer on a small
     /// data plan, more where the network comes and goes.
     var songsLoadedAhead: Int = 2
@@ -519,6 +527,9 @@ final class AppSettings {
             }
             landscapeClockEnabled = decoded.landscapeClockEnabled ?? true
             lockScreenSkip = decoded.lockScreenSkip ?? false
+            playerSkip = decoded.playerSkip ?? false
+            skipBack = decoded.skipBack.flatMap { Self.skipLengths.contains($0) ? $0 : nil } ?? 15
+            skipForward = decoded.skipForward.flatMap { Self.skipLengths.contains($0) ? $0 : nil } ?? 15
             songsLoadedAhead = decoded.songsLoadedAhead ?? 2
             cellularQuality = decoded.cellularQuality
             transcodeFormat = decoded.transcodeFormat ?? .mp3
@@ -592,6 +603,9 @@ final class AppSettings {
             homeSectionOrder: homeSectionOrder,
             landscapeClockEnabled: landscapeClockEnabled,
             lockScreenSkip: lockScreenSkip,
+            playerSkip: playerSkip,
+            skipBack: skipBack,
+            skipForward: skipForward,
             songsLoadedAhead: songsLoadedAhead,
             cellularQuality: cellularQuality,
             displayFont: displayFont,
@@ -698,6 +712,9 @@ struct SettingsData: Codable {
     var homeSectionOrder: [HomeSection]?
     var landscapeClockEnabled: Bool?
     var lockScreenSkip: Bool?
+    var playerSkip: Bool?
+    var skipBack: Int?
+    var skipForward: Int?
     var songsLoadedAhead: Int?
     var cellularQuality: StreamingQuality?
     var displayFont: DisplayFont?
@@ -1437,7 +1454,7 @@ struct Song: Identifiable, Codable, Hashable {
     /// When the song was last played (OpenSubsonic; Navidrome sends it).
     var played: String? = nil
     let size: Int?
-    let path: String?
+    var path: String?
     let playCount: Int?
     let mediaType: String?  // OpenSubsonic extension
     let explicit: Bool?     // OpenSubsonic: explicit content flag (proposed)

@@ -559,11 +559,20 @@ struct SettingsView: View {
                 // Short on both sides, or the row broke onto two lines.
                 Picker("Lock Screen", selection: $appSettings.lockScreenSkip) {
                     Text("Previous / Next").tag(false)
-                    Text(verbatim: "± 15 s").tag(true)
+                    Text(verbatim: appSettings.skipLabel).tag(true)
                 }
                 .onChange(of: appSettings.lockScreenSkip) {
                     appSettings.save()
                     AudioPlayer.shared.applyLockScreenButtons()
+                }
+                Picker("Now Playing", selection: $appSettings.playerSkip) {
+                    Text("Previous / Next").tag(false)
+                    Text(verbatim: appSettings.skipLabel).tag(true)
+                }
+                .onChange(of: appSettings.playerSkip) { appSettings.save() }
+                if appSettings.lockScreenSkip || appSettings.playerSkip {
+                    skipLength("Skip Back", $appSettings.skipBack)
+                    skipLength("Skip Forward", $appSettings.skipForward)
                 }
             } header: {
                 Text("Sound")
@@ -585,6 +594,16 @@ struct SettingsView: View {
 
     /// Connected and not being changed: one line saying so, instead of the form.
     private var lastfmShowsAccount: Bool { appSettings.lastfmConfigured && !lfEditing }
+
+    private func skipLength(_ title: LocalizedStringKey, _ seconds: Binding<Int>) -> some View {
+        Picker(title, selection: seconds) {
+            ForEach(AppSettings.skipLengths, id: \.self) { Text(verbatim: "\($0) s").tag($0) }
+        }
+        .onChange(of: seconds.wrappedValue) {
+            appSettings.save()
+            AudioPlayer.shared.applyLockScreenButtons()
+        }
+    }
 
     /// Both services on one level, each set on its own page, so the forms don't sit among
     /// the rows of this list.
