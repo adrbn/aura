@@ -169,10 +169,10 @@ struct MacReleaseView: View {
         let own = fetcher.fetch(for: ReleaseFetch.id(release.id, track: pick.id))
         let whole = fetcher.fetch(for: release.id)
         let rest = fetcher.fetch(for: ReleaseFetch.restId(release.id)).flatMap { $0.missing?.contains(pick) == true ? $0 : nil }
-        let shown = [whole, rest].compactMap { $0 }.first { $0.stage != .failed } ?? own
+        let shown = [whole, rest].compactMap { $0 }.first { $0.stage != .failed && $0.covers(pick.id) } ?? own
         switch shown?.stage {
         case .searching?, .downloading?, .importing?:
-            FetchRing(fetch: shown!)
+            FetchRing(fetch: shown!, share: shown!.share(of: pick.id))
         case .ready?:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(accentColor).help("In your library")
         default:

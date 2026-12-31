@@ -168,6 +168,12 @@ struct RadarReleaseView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.top, 2)
+            #if !APPSTORE_BUILD
+            if let fetch = wholeFetch, fetch.isActive {
+                MarqueeText(text: [fetch.headline, fetch.detail].filter { !$0.isEmpty }.joined(separator: " · "),
+                            font: .caption, color: .secondary)
+            }
+            #endif
         } buttons: {
             HStack(spacing: 16) {
                 CoverHeroKit.circle("shuffle") { player.playShuffled(songs, source: source) }
@@ -199,7 +205,7 @@ struct RadarReleaseView: View {
     @ViewBuilder
     private var getCircle: some View {
         #if !APPSTORE_BUILD
-        let fetch = ReleaseFetcher.shared.fetch(for: gapsToFill == nil ? release.id : ReleaseFetch.restId(release.id))
+        let fetch = wholeFetch
         CoverHeroKit.circle(getAllIcon(fetch), tint: fetch?.stage == .failed ? .orange : .white) { getAll() }
             .disabled(fetch.map { $0.isActive || $0.stage == .ready } ?? false)
             .accessibilityLabel(getAllTitle(fetch))
@@ -219,6 +225,10 @@ struct RadarReleaseView: View {
     }
 
     #if !APPSTORE_BUILD
+    private var wholeFetch: ReleaseFetch? {
+        ReleaseFetcher.shared.fetch(for: gapsToFill == nil ? release.id : ReleaseFetch.restId(release.id))
+    }
+
     private func getAll() {
         // Part of it already on the server: only the songs it lacks, filed into that album.
         if let gaps = gapsToFill { ReleaseFetcher.shared.complete(release, missing: gaps.tracks, album: gaps.album) }
@@ -469,10 +479,10 @@ struct SongGetControl: View {
         let whole = fetcher.fetch(for: release.id)
         // An album being completed: its fetch covers the song when the song is among those missing.
         let rest = fetcher.fetch(for: ReleaseFetch.restId(release.id)).flatMap { $0.missing?.contains(track) == true ? $0 : nil }
-        let shown = [whole, rest].compactMap { $0 }.first { $0.stage != .failed } ?? own
+        let shown = [whole, rest].compactMap { $0 }.first { $0.stage != .failed && $0.covers(track.id) } ?? own
         switch shown?.stage {
         case .searching?, .downloading?, .importing?:
-            FetchRing(fetch: shown!)
+            FetchRing(fetch: shown!, share: shown!.share(of: track.id))
         case .ready?:
             Image(systemName: "checkmark.circle.fill")
                 .font(.title3)

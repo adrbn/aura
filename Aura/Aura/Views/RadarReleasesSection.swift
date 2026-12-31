@@ -320,21 +320,23 @@ struct RadarReleaseRow: View {
 /// searches or waits for the server.
 struct FetchRing: View {
     let fetch: ReleaseFetch
-    @Environment(\.appAccentColor) private var accentColor
+    /// One song's own share, when the ring is that song's rather than the whole fetch's.
+    var share: Double? = nil
     @State private var spin = false
 
     var body: some View {
-        let determinate = fetch.stage == .downloading && fetch.progress > 0
+        let progress = share ?? fetch.progress
+        let determinate = share != nil || (fetch.stage == .downloading && fetch.progress > 0)
         ZStack {
             Circle().stroke(Color.primary.opacity(0.15), lineWidth: 2.5)
             Circle()
-                .trim(from: 0, to: determinate ? max(0.04, fetch.progress) : 0.25)
-                .stroke(accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .trim(from: 0, to: determinate ? (share == 0 ? 0 : max(0.04, progress)) : 0.25)
+                .stroke(Color.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .rotationEffect(.degrees(determinate ? -90 : (spin ? 270 : -90)))
                 .animation(determinate ? .easeInOut(duration: 0.3)
                            : .linear(duration: 1.2).repeatForever(autoreverses: false), value: spin)
-                .animation(.easeInOut(duration: 0.3), value: fetch.progress)
-            Image(systemName: fetch.stage == .importing ? "tray.and.arrow.down.fill" : "arrow.down")
+                .animation(.easeInOut(duration: 0.3), value: progress)
+            Image(systemName: share == 1 ? "checkmark" : fetch.stage == .importing ? "tray.and.arrow.down.fill" : "arrow.down")
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.secondary)
         }

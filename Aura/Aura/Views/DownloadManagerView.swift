@@ -561,7 +561,10 @@ struct DownloadManagerView: View {
                                     FetchListRow(fetch: fetch, tint: accentColor)
                                 }
                             } else {
-                                FetchListRow(fetch: fetch, tint: accentColor)
+                                // Still coming: the release, with how far each song is.
+                                auraNavigationLink { RadarReleaseView(release: fetch.release) } label: {
+                                    FetchListRow(fetch: fetch, tint: accentColor)
+                                }
                             }
                         }
                             .listRowInsets(rowInsets)

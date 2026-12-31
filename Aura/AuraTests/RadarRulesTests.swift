@@ -52,6 +52,22 @@ struct RadarRulesTests {
         #expect(again.filter { $0.id == "20" }.count == 1)
     }
 
+    @Test("What landed leaves the list after a day, what failed after a week")
+    func oldFetchesLeaveTheList() {
+        let now = Date()
+        func ended(_ id: String, _ stage: ReleaseFetch.Stage, daysAgo: Double) -> ReleaseFetch {
+            var fetch = ReleaseFetch(release: release(id, "2026-12-01"), track: nil, liked: nil)
+            let date = now.addingTimeInterval(-daysAgo * 86_400)
+            fetch.stage = stage
+            fetch.downloaded = date
+            fetch.failedAt = stage == .failed ? date : nil
+            return fetch
+        }
+        let list = [ended("new", .ready, daysAgo: 0.9), ended("old", .ready, daysAgo: 1.1),
+                    ended("retry", .failed, daysAgo: 6.9), ended("gone", .failed, daysAgo: 7.1)]
+        #expect(ReleaseFetcher.recent(list, now: now).map(\.id) == ["new", "retry"])
+    }
+
     @Test("A fetch saved by an older version still loads")
     func olderFetchesLoad() throws {
         let data = try JSONEncoder().encode(ReleaseFetch(release: release("a", "2026-12-01"), track: nil, liked: nil))
@@ -60,6 +76,31 @@ struct RadarRulesTests {
         old["landedIn"] = nil
         let loaded = try JSONDecoder().decode(ReleaseFetch.self, from: JSONSerialization.data(withJSONObject: old))
         #expect(loaded.landed == nil)
+    }
+
+    @Test("An album's songs each keep their own progress, from one peer to the next")
+    func songShares() {
+        func file(_ name: String, _ state: String, _ bytes: Int64) -> SlskdTransfer {
+            SlskdTransfer(id: name, username: "peer", filename: name, size: 100, state: state, bytesTransferred: bytes,
+                          percentComplete: nil, averageSpeed: nil, endedAt: nil, startedAt: nil, placeInQueue: nil)
+        }
+        let first = ReleaseFetcher.parts(of: [file("a", "Completed, Succeeded", 100), file("b", "InProgress", 40),
+                                              file("c", "Queued, Remotely", 0), file("d", "Completed, Errored", 60)],
+                                         wanted: ["a": 1, "b": 2, "c": 3, "d": 4], after: nil)
+        #expect(first == [1: 1, 2: 0.4, 3: 0, 4: 0])
+        // The next peer is only asked for what's left: the song already in stays in.
+        let second = ReleaseFetcher.parts(of: [file("b2", "InProgress", 10)], wanted: ["b2": 2], after: first)
+        #expect(second == [1: 1, 2: 0.1])
+
+        var fetch = ReleaseFetch(release: release("a", "2026-12-01"), track: nil, liked: nil)
+        fetch.stage = .downloading
+        fetch.parts = second
+        #expect(fetch.share(of: 1) == 1 && fetch.share(of: 2) == 0.1 && fetch.share(of: 3) == 0)
+        // Filed without the song nobody could send: that one can be asked for again.
+        fetch.stage = .importing
+        #expect(fetch.covers(1) && !fetch.covers(2) && fetch.share(of: 1) == nil)
+        fetch.parts = nil
+        #expect(fetch.covers(2))
     }
     #endif
 
@@ -236,6 +277,16 @@ struct RadarRulesTests {
         }
         for name in ["JBL Flip Mini", "Sonos Move", "AirPods Pro", "Samsung Smart TV", "WH-1000XM5", "Carl's speaker"] {
             #expect(!AudioRouteMonitor.isCar(name), "\(name)")
+        }
+    }
+
+    @Test("Smart glasses are told by their maker's name, never a headset or a speaker")
+    func glassesNames() {
+        for name in ["RB Meta 00N4", "RBM1234", "Meta RB Display", "Ray-Ban Meta", "Oakley Meta 01AB", "Lunettes d'Eva", "Bose Frames Tempo"] {
+            #expect(AudioRouteMonitor.isGlasses(name), "\(name)")
+        }
+        for name in ["Meta Quest 3", "AirPods Pro", "Orbmini", "Bose QC45", "JBL Flip 6", "BMW 41870"] {
+            #expect(!AudioRouteMonitor.isGlasses(name), "\(name)")
         }
     }
 }

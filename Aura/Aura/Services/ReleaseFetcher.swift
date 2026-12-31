@@ -25,6 +25,8 @@ struct ReleaseFetch: Codable, Identifiable, Equatable {
     var format: String?
     /// Of the picked copy's files, how many are in — optional so fetches saved before it still load.
     var tracksDone: Int?
+    /// Of each song, by its track id, how much is in: 1 once whole. Optional, as `tracksDone`.
+    var parts: [Int: Double]?
     var progress: Double = 0
     var bytesPerSecond: Double = 0
     var queuePlace: Int?
@@ -51,6 +53,18 @@ struct ReleaseFetch: Codable, Identifiable, Equatable {
     /// The song when only one is asked for, missing ones included; else the release.
     var title: String { track?.title ?? (missing?.count == 1 ? missing?.first?.title : nil) ?? release.title }
     var isActive: Bool { stage != .ready && stage != .failed }
+
+    /// How much of one song is in, while the release downloads.
+    func share(of track: Int) -> Double? {
+        if parts?[track] == 1, isActive { return stage == .importing ? nil : 1 }
+        return stage == .downloading ? parts?[track] ?? 0 : nil
+    }
+
+    /// Whether the song comes with it: an album is filed without the few nobody could send.
+    func covers(_ track: Int) -> Bool {
+        guard stage == .importing || stage == .ready, let parts else { return true }
+        return parts[track] == 1
+    }
 
     static func id(_ releaseId: String, track trackId: Int?) -> String {
         trackId.map { "\(releaseId)/\($0)" } ?? releaseId
@@ -272,7 +286,17 @@ final class ReleaseFetcher {
     }
 
     /// The Get It list: on its way first, card put away or not, then what has ended.
-    var all: [ReleaseFetch] { visible + ended.filter { fetch(for: $0.id) == nil } }
+    var all: [ReleaseFetch] { visible + Self.recent(ended).filter { fetch(for: $0.id) == nil } }
+
+    /// What landed leaves the list after a day: it is in the library. What failed stays a
+    /// week, to be tried again.
+    nonisolated static func recent(_ ended: [ReleaseFetch], now: Date = Date()) -> [ReleaseFetch] {
+        ended.filter { fetch in
+            let failed = fetch.stage == .failed
+            guard let end = failed ? fetch.failedAt : fetch.downloaded else { return false }
+            return now.timeIntervalSince(end) < (failed ? 7 : 1) * 86_400
+        }
+    }
 
     /// An ended fetch, back among the live ones to be tried again.
     private func bringBack(_ fetch: ReleaseFetch) {
@@ -333,7 +357,8 @@ final class ReleaseFetcher {
             if arrived.count >= SoulseekPick.required(of: fetch.trackCount) { return imported(id) }
         }
 
-        update(id) { $0.stage = .searching; $0.progress = 0; $0.found = 0; $0.peer = nil; $0.wanted = [:] }
+        update(id) { $0.stage = .searching; $0.progress = 0; $0.found = 0; $0.peer = nil; $0.wanted = [:]
+            $0.parts = Dictionary(uniqueKeysWithValues: arrived.map { ($0, 1) }) }
         let tracks: [SoulseekPick.Track]
         if let track = fetch.track {
             tracks = [track]
@@ -595,6 +620,7 @@ final class ReleaseFetcher {
                 $0.bytesPerSecond = speed
                 $0.queuePlace = bytes > 0 ? nil : place
                 $0.tracksDone = arrived.count
+                $0.parts = Self.parts(of: transfers, wanted: wanted, after: $0.parts)
             }
             if bytes > moved { moved = bytes; lastMove = Date() }
 
@@ -608,6 +634,16 @@ final class ReleaseFetcher {
             }
         }
         return []
+    }
+
+    /// How much of each song is in: what this peer has sent, and the songs an earlier one
+    /// already sent whole.
+    nonisolated static func parts(of transfers: [SlskdTransfer], wanted: [String: Int], after earlier: [Int: Double]?) -> [Int: Double] {
+        transfers.reduce(into: (earlier ?? [:]).filter { $0.value == 1 }) { parts, file in
+            guard let track = wanted[file.filename], parts[track] != 1 else { return }
+            parts[track] = file.isCompleted ? 1 : file.isFailed ? 0
+                : min(0.99, Double(file.bytesTransferred ?? 0) / Double(max(file.size, 1)))
+        }
     }
 
     /// The newest transfer for each file: an earlier failed try may still be listed.
