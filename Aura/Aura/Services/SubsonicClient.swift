@@ -664,7 +664,6 @@ actor SubsonicClient {
 
     /// A library's folders are drawn from every song it holds: what was read last is shown at
     /// once, and the songs are only read again when the server has scanned since.
-    private struct KeptFolderSongs: Codable { let stamp: String?; let songs: [Song] }
     private var folderTree: (key: String, stamp: String?, contents: LibraryFolderContents)?
     private var folderReads: [String: Task<LibraryFolderContents, Error>] = [:]
 
@@ -673,8 +672,7 @@ actor SubsonicClient {
         let key = "folders|\(server.url)|\(server.username)|\(sourceID)"
         if folderTree?.key != key {
             let read = await Task.detached { () -> (stamp: String?, contents: LibraryFolderContents)? in
-                guard let data = try? Data(contentsOf: LibraryIndex.file(for: key)),
-                      let kept = try? JSONDecoder().decode(KeptFolderSongs.self, from: data),
+                guard let kept = KeptFolderSongs.read(from: LibraryIndex.file(for: key)),
                       let contents = try? LibraryFolderTree.contents(of: kept.songs, sourceID: sourceID) else { return nil }
                 return (kept.stamp, contents)
             }.value
@@ -701,14 +699,41 @@ actor SubsonicClient {
         }
     }
 
+    /// Where each file really is, from Navidrome's own API: its Subsonic one only says so with
+    /// "Report Real Path" on for this player (#99). Nil elsewhere, or when signed in with an API key.
+    private func realPaths(server: ServerConfig, sourceID: Int) async -> [String: String]? {
+        guard let token = await PlaylistCovers.token(server: server) else { return nil }
+        let session = self.session
+        let songs = try? await LibraryIndex.pages { offset -> [NavidromeSongPath] in
+            guard let url = URL(string: "\(server.baseURL)/api/song?library_id=\(sourceID)&_sort=id&_order=ASC&_start=\(offset)&_end=\(offset + LibraryIndex.pageSize)") else {
+                throw SubsonicClientError.serverError
+            }
+            let request = PlaylistCovers.authorized(ServerHeaders.request(url), token: token)
+            let (data, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SubsonicClientError.serverError }
+            return try JSONDecoder().decode([NavidromeSongPath].self, from: data)
+        }
+        guard let songs, !songs.isEmpty else { return nil }
+        return Dictionary(songs.map { ($0.id, $0.full) }, uniquingKeysWith: { first, _ in first })
+    }
+
     private func readFolderTree(server: ServerConfig, sourceID: Int, key: String, stamp: String?) async throws -> LibraryFolderContents {
-        let songs = try await LibraryIndex.pages { offset in
+        var found = try await LibraryIndex.pages { offset in
             try await self.search3(server: server, query: "", artistCount: 0, albumCount: 0,
                                    songCount: LibraryIndex.pageSize, songOffset: offset, musicFolderIds: [sourceID]).song ?? []
         }
+        if !LibraryFolderTree.hasRealPaths(found), let paths = await realPaths(server: server, sourceID: sourceID) {
+            found = found.compactMap { song in
+                guard let path = paths[song.id] else { return nil }
+                var song = song
+                song.path = path
+                return song
+            }
+        }
+        let songs = found
         let contents = try await Task.detached {
             let contents = try LibraryFolderTree.contents(of: songs, sourceID: sourceID)
-            try? JSONEncoder().encode(KeptFolderSongs(stamp: stamp, songs: songs)).write(to: LibraryIndex.file(for: key), options: .atomic)
+            try? KeptFolderSongs.write(songs, stamp: stamp, to: LibraryIndex.file(for: key))
             return contents
         }.value
         folderTree = (key, stamp, contents)

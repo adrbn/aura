@@ -51,7 +51,7 @@ enum PlaylistCovers {
     // MARK: Plumbing
 
     /// Both headers: Navidrome versions differ on which one they read.
-    private static func authorized(_ request: URLRequest, token: String) -> URLRequest {
+    static func authorized(_ request: URLRequest, token: String) -> URLRequest {
         var request = request
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "X-ND-Authorization")
