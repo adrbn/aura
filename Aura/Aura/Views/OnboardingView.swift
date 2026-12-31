@@ -636,10 +636,7 @@ struct OnboardingView: View {
         isTesting = true
         serverError = nil
 
-        var url = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !url.hasPrefix("http://") && !url.hasPrefix("https://") {
-            url = "https://\(url)"
-        }
+        let url = ServerAddress.completed(serverURL)
         let typedName = friendlyName.trimmingCharacters(in: .whitespacesAndNewlines)
         // Unnamed, a server is "Home", not an IP address nobody wants to read in the header.
         let name = typedName.isEmpty ? "Home" : typedName

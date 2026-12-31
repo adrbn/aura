@@ -64,7 +64,7 @@ struct TVSetupView: View {
     private var trimmed: String { url.trimmingCharacters(in: .whitespaces) }
 
     private var normalisedURL: String {
-        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        let withScheme = ServerAddress.completed(trimmed)
         return withScheme.hasSuffix("/") ? String(withScheme.dropLast()) : withScheme
     }
 

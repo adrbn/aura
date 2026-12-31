@@ -75,4 +75,25 @@ struct SettingsTravelTests {
         }
         #expect(written.wait(timeout: .now() + 2) == .success)
     }
+
+    @Test(arguments: [
+        "192.168.1.20:4533", " 10.0.0.5 ", "172.16.4.2:4533", "172.31.0.1", "127.0.0.1:4533", "100.99.1.2:4533",
+        "localhost:4533", "nas:4533", "nas.local", "music.lan/navidrome", "server.tail1234.ts.net:4533",
+    ])
+    func anAddressAtHomeIsReachedWithoutACertificate(_ typed: String) {
+        #expect(ServerAddress.completed(typed) == "http://" + typed.trimmingCharacters(in: .whitespaces))
+    }
+
+    @Test(arguments: [
+        "music.example.com", "music.example.com:4533", "8.8.8.8:4533", "172.32.0.1", "100.128.0.1", "192.168.1.example.com",
+        "192.168.1.20:443", "server.tail1234.ts.net", "server.tail1234.ts.net:8443", "music", "local.example.com", "999.168.1.1", "",
+    ])
+    func anAddressOnTheInternetStaysEncrypted(_ typed: String) {
+        #expect(ServerAddress.completed(typed) == "https://" + typed)
+    }
+
+    @Test(arguments: ["https://192.168.1.20:4533", "http://music.example.com", "HTTPS://nas.local"])
+    func aTypedSchemeIsKept(_ typed: String) {
+        #expect(ServerAddress.completed(typed) == typed)
+    }
 }

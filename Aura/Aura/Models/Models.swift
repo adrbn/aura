@@ -17,6 +17,28 @@ enum ServerAddress {
     static func setLocal(_ isLocal: Bool, for id: UUID) {
         lock.withLock { if isLocal { local.insert(id) } else { local.remove(id) } }
     }
+
+    /// A typed address with its scheme: http:// on the home network or over Tailscale, where a
+    /// server rarely has a certificate, https:// everywhere else. A typed scheme is kept.
+    static func completed(_ typed: String) -> String {
+        let address = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.contains("://") else { return address }
+        return (isPlain(address) ? "http://" : "https://") + address
+    }
+
+    private static func isPlain(_ address: String) -> Bool {
+        guard let parts = URLComponents(string: "http://" + address), let host = parts.host?.lowercased(),
+              ![443, 8443].contains(parts.port) else { return false }
+        if [".local", ".lan", ".home", ".home.arpa", ".internal"].contains(where: host.hasSuffix) { return true }
+        // Without a port, a Tailscale name is served with Tailscale's own certificate, and a
+        // single word is an address still being typed.
+        if host.hasSuffix(".ts.net") || !host.contains(".") { return parts.port != nil }
+        let numbers = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        guard numbers.count == 4, let a = numbers[0], let b = numbers[1],
+              numbers[2] != nil, numbers[3] != nil else { return false }
+        return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && (16...31).contains(b))
+            || (a == 169 && b == 254) || (a == 100 && (64...127).contains(b))
+    }
 }
 
 struct ServerConfig: Codable, Identifiable, Hashable {

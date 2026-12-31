@@ -265,7 +265,7 @@ struct MacServerSetupView: View {
     /// slash. `https` is assumed because a bare host on the open internet should be.
     private var normalisedURL: String {
         guard !trimmed.isEmpty else { return "" }
-        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        let withScheme = ServerAddress.completed(trimmed)
         return withScheme.hasSuffix("/") ? String(withScheme.dropLast()) : withScheme
     }
 

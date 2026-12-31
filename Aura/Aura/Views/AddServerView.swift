@@ -24,7 +24,7 @@ struct AddServerView: View {
     }
 
     private var isInsecureURL: Bool {
-        url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://")
+        ServerAddress.completed(url).lowercased().hasPrefix("http://")
     }
 
     var body: some View {
@@ -126,10 +126,7 @@ struct AddServerView: View {
     private func addServer() async {
         isTesting = true
         error = nil
-        var serverURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !serverURL.hasPrefix("http://") && !serverURL.hasPrefix("https://") {
-            serverURL = "https://\(serverURL)"
-        }
+        let serverURL = ServerAddress.completed(url)
         // Validate: only http/https with a real host (rejects file://, javascript:, garbage).
         guard let comps = URLComponents(string: serverURL),
               let scheme = comps.scheme?.lowercased(), scheme == "http" || scheme == "https",
