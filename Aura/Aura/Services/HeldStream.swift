@@ -24,7 +24,7 @@ final class HeldStream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
     }
 
     func item() -> AVPlayerItem {
-        let asset = AVURLAsset(url: URL(string: "aura-held://song")!)
+        let asset = AVURLAsset(url: URL(string: "aura-held://song")!, options: AudioCacheManager.exactTiming)
         asset.resourceLoader.setDelegate(self, queue: .global(qos: .userInitiated))
         return AVPlayerItem(asset: asset)
     }

@@ -170,7 +170,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         // Check for offline download first (these have proper file extensions)
         if let localURL = DownloadManager.shared.localURL(for: songId) {
             AppLogger.shared.log("📀 Playing from download: \(songId)")
-            return AVPlayerItem(url: localURL)
+            return AVPlayerItem(asset: AVURLAsset(url: localURL, options: Self.exactTiming))
         }
 
         let usesTranscoding = shouldTranscodeStream(songSuffix: songSuffix, songContentType: songContentType)
@@ -186,7 +186,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
             guard let cacheURL = cacheSchemedURL(songId: songId, bitRate: bitRate, transcoded: usesTranscoding, realURL: realURL) else {
                 return Self.streamItem(realURL)
             }
-            let asset = AVURLAsset(url: cacheURL)
+            let asset = AVURLAsset(url: cacheURL, options: Self.exactTiming)
             asset.resourceLoader.setDelegate(self, queue: delegateQueue)
             return AVPlayerItem(asset: asset)
         }
@@ -198,7 +198,7 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
            let cacheURL = cacheSchemedURL(songId: songId, bitRate: bitRate, transcoded: usesTranscoding,
                                           realURL: realURL, file: copy.lastPathComponent) {
             AppLogger.shared.log("💾 Playing from cache, another quality: \(copy.lastPathComponent)")
-            let asset = AVURLAsset(url: cacheURL)
+            let asset = AVURLAsset(url: cacheURL, options: Self.exactTiming)
             asset.resourceLoader.setDelegate(self, queue: delegateQueue)
             return AVPlayerItem(asset: asset)
         }
@@ -247,11 +247,17 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         return URL(string: url.absoluteString + "&timeOffset=\(offset)").map(Self.streamItem)
     }
 
+    /// Without it a jump in a variable-rate MP3, a FLAC or a raw AAC lands by a guess: up to a
+    /// minute away from where the clock says it is, and the synced lyrics with it (issue 104).
+    static let exactTiming: [String: Any] = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+
     /// A stream from the server, with the server's custom headers when it has some.
     /// A converted AAC is a raw ADTS stream, but Navidrome before 0.65 labels it audio/mp4,
     /// which the player then fails to open: the type is told to it instead.
     static func streamItem(_ url: URL) -> AVPlayerItem {
         var options = ServerHeaders.assetOptions(for: url) ?? [:]
+        // A stream converted as it is sent has no length to be exact about.
+        if url.query?.contains("maxBitRate=") != true { options.merge(exactTiming) { mine, _ in mine } }
         if url.query?.contains("format=aac") == true { options[AVURLAssetOverrideMIMETypeKey] = "audio/aac" }
         let asset = AVURLAsset(url: url, options: options)
         // The player makes its own connection, outside every URLSession, and asks its
