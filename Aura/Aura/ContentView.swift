@@ -191,7 +191,7 @@ struct ContentView: View {
         ), onDismiss: {
             handlePostDismissNavigation()
         }) {
-            NowPlayingView()
+            FullPlayerView()
                 .duoPreview()
         }
         // The pile opens the centre half-way, on what's on its way; pulled up, it's the
@@ -332,7 +332,7 @@ struct ContentView: View {
         ), onDismiss: {
             handlePostDismissNavigation()
         }) {
-            NowPlayingView()
+            FullPlayerView()
                 .duoPreview()
         }
         // Now Playing's links open in the tab on screen, as online.
@@ -456,6 +456,9 @@ struct ContentView: View {
         case "nowPlaying", "lyrics":
             guard let songs = try? await SubsonicClient.shared.search3(server: server, query: query).song,
                   let song = songs.first else { return }
+            if UserDefaults.standard.string(forKey: "shotPlayer") == "appy" {
+                appSettings.fullPlayerStyle = .appy
+            }
             audioPlayer.playSong(song, fromQueue: songs, startIndex: 0)
             audioPlayer.isShowingNowPlaying = true
             try? await Task.sleep(for: .seconds(2))

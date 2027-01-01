@@ -23,6 +23,9 @@ struct MiniPlayerView: View {
                                   fallbackCoverArt: song.albumId,
                                   placeholderName: song.title, placeholderKind: song.isStation ? .station : .song)
                         .id("mini-\(song.id)-\(song.coverArt ?? "")")
+                        .onGeometryChange(for: CGRect.self) { AppyDock.settled($0.frame(in: .global)) } action: {
+                            AppyDock.shared.cover = $0
+                        }
 
                     VStack(alignment: .leading, spacing: pad ? 3 : 2) {
                         // Held at its start while Now Playing covers it, so closing the

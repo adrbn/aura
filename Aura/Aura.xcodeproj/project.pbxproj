@@ -341,6 +341,7 @@
 		E10000010000000000000023 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000023 /* SettingsView.swift */; };
 		E10000010000000000000024 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000024 /* SearchView.swift */; };
 		E10000010000000000000025 /* NowPlayingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000025 /* NowPlayingView.swift */; };
+		E10000010000000000000101 /* AppyPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000101 /* AppyPlayer.swift */; };
 		E10000010000000000000026 /* MiniPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000026 /* MiniPlayerView.swift */; };
 		E10000010000000000000027 /* AlbumDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000027 /* AlbumDetailView.swift */; };
 		E10000010000000000000028 /* PlaylistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000028 /* PlaylistDetailView.swift */; };
@@ -760,6 +761,7 @@
 		E10000020000000000000023 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		E10000020000000000000024 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		E10000020000000000000025 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
+		E10000020000000000000101 /* AppyPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppyPlayer.swift; sourceTree = "<group>"; };
 		E10000020000000000000026 /* MiniPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayerView.swift; sourceTree = "<group>"; };
 		E10000020000000000000027 /* AlbumDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumDetailView.swift; sourceTree = "<group>"; };
 		E10000020000000000000028 /* PlaylistDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistDetailView.swift; sourceTree = "<group>"; };
@@ -1305,6 +1307,7 @@
 				E10000020000000000000023 /* SettingsView.swift */,
 				E10000020000000000000024 /* SearchView.swift */,
 				E10000020000000000000025 /* NowPlayingView.swift */,
+				E10000020000000000000101 /* AppyPlayer.swift */,
 				E10000020000000000000027 /* AlbumDetailView.swift */,
 				E10000020000000000000028 /* PlaylistDetailView.swift */,
 				E10000020000000000000029 /* AddServerView.swift */,
@@ -2186,6 +2189,7 @@
 				E10000010000000000000023 /* SettingsView.swift in Sources */,
 				E10000010000000000000024 /* SearchView.swift in Sources */,
 				E10000010000000000000025 /* NowPlayingView.swift in Sources */,
+				E10000010000000000000101 /* AppyPlayer.swift in Sources */,
 				E10000010000000000000026 /* MiniPlayerView.swift in Sources */,
 				E10000010000000000000027 /* AlbumDetailView.swift in Sources */,
 				E10000010000000000000028 /* PlaylistDetailView.swift in Sources */,

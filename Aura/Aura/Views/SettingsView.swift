@@ -1005,6 +1005,12 @@ struct SettingsView: View {
                 Text("Theme")
             }
 
+            Picker("Player", selection: $appSettings.fullPlayerStyle) {
+                ForEach(FullPlayerStyle.allCases, id: \.self) { style in
+                    Text(LocalizedStringKey(style.rawValue)).tag(style)
+                }
+            }
+
             // iOS owns the per-app language: its page switches every string at once,
             // where a locale forced from inside reached SwiftUI text and nothing else.
             Button {
