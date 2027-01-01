@@ -14,6 +14,7 @@ enum PlaylistCovers {
     /// Sets the playlist's picture. True once the server took it.
     @discardableResult
     static func upload(_ jpeg: Data, playlistId: String, server: ServerConfig) async -> Bool {
+        defer { MixCoverArt.forgetSaved(playlistId) }
         guard let token = await token(server: server),
               let url = URL(string: "\(server.baseURL)/api/playlist/\(playlistId)/image") else {
             AppLogger.shared.log("❌ Playlist cover upload: no token or invalid URL")
@@ -37,6 +38,7 @@ enum PlaylistCovers {
     /// Drops the playlist's picture; the server goes back to one made from its songs.
     @discardableResult
     static func remove(playlistId: String, server: ServerConfig) async -> Bool {
+        defer { MixCoverArt.forgetSaved(playlistId) }
         guard let token = await token(server: server),
               let url = URL(string: "\(server.baseURL)/api/playlist/\(playlistId)/image") else {
             AppLogger.shared.log("❌ Remove playlist cover: no token or invalid URL")

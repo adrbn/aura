@@ -846,7 +846,8 @@ struct OfflineAlbumDetailView: View {
         // server answers.
         List {
             CoverHero(page: pageColor, scroll: heroScroll) { side in
-                CoverArtAsyncImage(coverArt: album.coverArt, size: side, cornerRadius: 0)
+                CoverArtAsyncImage(coverArt: album.coverArt, size: side,
+                                   placeholderName: album.name, placeholderKind: .album, cornerRadius: 0)
             } titles: {
                 CoverHeroKit.name(album.name)
                 TappableArtistText(
@@ -919,6 +920,9 @@ struct OfflinePlaylistDetailView: View {
     @Environment(\.appAccentColor) private var accentColor
     @State private var heroScroll = CoverHeroScroll()
     @State private var footTint: (key: String, color: UIColor)?
+    /// Saved from a mix or a radio: its photo, without the words of its cover.
+    @State private var mixPhoto: MixCoverArt?
+    private var mixArt: MixCoverArt? { mixPhoto ?? MixCoverArt.savedNow(snapshot.id, coverArt: snapshot.coverArt) }
     private var source: PlaybackSource { .playlist(id: snapshot.id, name: snapshot.name) }
 
     init(snapshot: OfflinePlaylistSnapshot, availableSongs: [Song]) {
@@ -946,8 +950,12 @@ struct OfflinePlaylistDetailView: View {
         // The online playlist's opening, offline too.
         return List {
             CoverHero(page: pageColor, scroll: heroScroll) { side in
-                PlaylistCoverView(playlistId: snapshot.id, coverArt: snapshot.coverArt, size: side,
-                                  cornerRadius: 0, placeholderName: snapshot.name, photoOnly: true)
+                if let art = mixArt {
+                    FaceFilledPhoto(image: art.duotone ?? art.portrait.image, face: art.portrait.face, side: side)
+                } else {
+                    PlaylistCoverView(playlistId: snapshot.id, coverArt: snapshot.coverArt, size: side,
+                                      cornerRadius: 0, placeholderName: snapshot.name, photoOnly: true)
+                }
             } titles: {
                 CoverHeroKit.name(snapshot.name)
                 if let comment = snapshot.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
@@ -982,6 +990,12 @@ struct OfflinePlaylistDetailView: View {
         .modifier(QueueAllMenu(songs: availableSongs, name: snapshot.name, cover: true, sort: ($sortOrder, $sortAscending),
                                pinId: snapshot.id))
         .task(id: snapshot.coverArt) {
+            guard let key = snapshot.coverArt else { return }
+            let art = await MixCoverArt.saved(snapshot.id, name: snapshot.name, coverArt: key, songs: allSongs)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { mixPhoto = art }
+        }
+        .task(id: snapshot.coverArt) {
             guard let key = snapshot.coverArt, footColor == nil,
                   let color = await PageTint.foot(key, size: ArtworkCache.displayRequestSize(pointSize: PlatformScreen.width))
             else { return }
@@ -997,6 +1011,7 @@ struct OfflinePlaylistDetailView: View {
 
     private var footColor: UIColor? {
         guard let key = snapshot.coverArt else { return nil }
+        if let mixArt { return PageTint.mixFoot(mixArt, key: "saved:\(snapshot.id):\(key)") }
         if let tint = footTint, tint.key == key { return tint.color }
         return PageTint.footNow(key)
     }

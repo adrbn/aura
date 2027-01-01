@@ -74,7 +74,7 @@ struct MacRadioView: View {
         savedPlaylist = saved
         ToastManager.shared.show(String(localized: "Saved to your playlists"))
         let spec = RadioCoverSpec(songs: songs,
-                                  fallbackName: player.radioPlaylistName.replacingOccurrences(of: "Radio: ", with: ""))
+                                  fallbackName: AudioPlayer.radioSeed(player.radioPlaylistName) ?? player.radioPlaylistName)
         guard let cover = await spec.jpeg(), let server = ServerManager.shared.currentServer else { return }
         await PlaylistCovers.upload(cover, playlistId: saved.id, server: server)
     }
@@ -89,14 +89,14 @@ struct MacRadioView: View {
 
     func start(_ song: Song) {
         let player = AudioPlayer.shared
-        let name = "Radio: \(song.title)"
+        let name = AudioPlayer.radioName(song.title)
         if player.radioPlaylistName == name && !player.radioPlaylistSongs.isEmpty {
             existing = Existing(song: song, name: name, playlistId: nil)
             return
         }
         Task {
             if let server = ServerManager.shared.currentServer,
-               let saved = try? await SubsonicClient.shared.getPlaylists(server: server).first(where: { $0.name == name }) {
+               let saved = try? await SubsonicClient.shared.getPlaylists(server: server).first(where: { AudioPlayer.sameRadio($0.name, name) }) {
                 existing = Existing(song: song, name: saved.name, playlistId: saved.id)
             } else {
                 player.startRadioFromSong(song)
@@ -184,11 +184,11 @@ extension PlaybackSource {
         case .favorites: player.pendingFavoritesOpen = true
         case .recentlyPlayed: player.pendingRecentlyPlayedOpen = true
         case .radio(let name):
-            guard player.radioPlaylistName != name else { player.pendingRadioOpen = true; return }
+            guard !AudioPlayer.sameRadio(player.radioPlaylistName, name) else { player.pendingRadioOpen = true; return }
             // The radio in hand is another one now: this one's saved playlist, if it was saved.
             Task {
                 if let server = ServerManager.shared.currentServer,
-                   let saved = try? await SubsonicClient.shared.getPlaylists(server: server).first(where: { $0.name == name }) {
+                   let saved = try? await SubsonicClient.shared.getPlaylists(server: server).first(where: { AudioPlayer.sameRadio($0.name, name) }) {
                     player.pendingPlaylistId = saved.id
                 } else {
                     player.pendingRadioOpen = true

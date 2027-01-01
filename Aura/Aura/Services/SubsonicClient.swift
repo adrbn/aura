@@ -642,9 +642,12 @@ actor SubsonicClient {
             let data = try await fetchData(from: url)
             let directory = try decodeSubsonic(data: data, key: "directory", as: FolderDirectory.self)
             return folderContents(children: directory.child ?? [])
-        case .path:
+        case .path(let id, _):
             guard let contents = folder.cachedContents else { throw SubsonicClientError.decodingError }
-            return contents
+            // Opened while the library is still being read: it may hold more than it shows.
+            guard let read = folderReads[folderKey(server, id)] else { return contents }
+            await kept?(contents)
+            return (try? await read.whole.value)?.folder(folder.id) ?? contents
         }
     }
 
@@ -665,11 +668,15 @@ actor SubsonicClient {
     /// A library's folders are drawn from every song it holds: what was read last is shown at
     /// once, and the songs are only read again when the server has scanned since.
     private var folderTree: (key: String, stamp: String?, contents: LibraryFolderContents)?
-    private var folderReads: [String: Task<LibraryFolderContents, Error>] = [:]
+    private var folderReads: [String: (whole: Task<LibraryFolderContents, Error>, first: FirstFolders)] = [:]
+
+    private func folderKey(_ server: ServerConfig, _ sourceID: Int) -> String {
+        "folders|\(server.url)|\(server.username)|\(sourceID)"
+    }
 
     private func getLibraryFolderTree(server: ServerConfig, sourceID: Int,
                                       kept show: (@MainActor @Sendable (LibraryFolderContents) -> Void)?) async throws -> LibraryFolderContents {
-        let key = "folders|\(server.url)|\(server.username)|\(sourceID)"
+        let key = folderKey(server, sourceID)
         if folderTree?.key != key {
             let read = await Task.detached { () -> (stamp: String?, contents: LibraryFolderContents)? in
                 guard let kept = KeptFolderSongs.read(from: LibraryIndex.file(for: key)),
@@ -688,11 +695,16 @@ actor SubsonicClient {
         if let kept, let stamp, stamp == kept.stamp { return kept.contents }
 
         // Its own task: leaving the page before the end doesn't throw away what was read.
-        let read = folderReads[key] ?? Task { try await readFolderTree(server: server, sourceID: sourceID, key: key, stamp: stamp) }
+        let read = folderReads[key] ?? {
+            let first = FirstFolders(sourceID: sourceID)
+            return (Task { try await readFolderTree(server: server, sourceID: sourceID, key: key, stamp: stamp, first: first) }, first)
+        }()
         folderReads[key] = read
+        // Nothing kept: what comes is shown as it comes.
+        if kept == nil, let show { await read.first.watched(by: show) }
         defer { folderReads[key] = nil }
         do {
-            return try await read.value
+            return try await read.whole.value
         } catch {
             if let kept { return kept.contents }
             throw error
@@ -701,11 +713,12 @@ actor SubsonicClient {
 
     /// Where each file really is, from Navidrome's own API: its Subsonic one only says so with
     /// "Report Real Path" on for this player (#99). Nil elsewhere, or when signed in with an API key.
-    private func realPaths(server: ServerConfig, sourceID: Int) async -> [String: String]? {
+    /// Unsorted, they come in the order search3 sends the songs in, and meet them as both arrive.
+    private func realPaths(server: ServerConfig, sourceID: Int, first: FirstFolders) async -> [String: String]? {
         guard let token = await PlaylistCovers.token(server: server) else { return nil }
         let session = self.session
-        let songs = try? await LibraryIndex.pages { offset -> [NavidromeSongPath] in
-            guard let url = URL(string: "\(server.baseURL)/api/song?library_id=\(sourceID)&_sort=id&_order=ASC&_start=\(offset)&_end=\(offset + LibraryIndex.pageSize)") else {
+        let songs = try? await LibraryIndex.pages(soFar: { await first.came($0) }) { offset -> [NavidromeSongPath] in
+            guard let url = URL(string: "\(server.baseURL)/api/song?library_id=\(sourceID)&_start=\(offset)&_end=\(offset + LibraryIndex.pageSize)") else {
                 throw SubsonicClientError.serverError
             }
             let request = PlaylistCovers.authorized(ServerHeaders.request(url), token: token)
@@ -717,20 +730,42 @@ actor SubsonicClient {
         return Dictionary(songs.map { ($0.id, $0.full) }, uniquingKeysWith: { first, _ in first })
     }
 
-    private func readFolderTree(server: ServerConfig, sourceID: Int, key: String, stamp: String?) async throws -> LibraryFolderContents {
-        var found = try await LibraryIndex.pages { offset in
+    /// The lyrics written in these songs' files, from the same API: its Subsonic one only gives
+    /// them a song at a time. Nil when the server can't be asked.
+    func words(of ids: [String], server: ServerConfig, token: String) async -> [String: String]? {
+        struct Found: Decodable { let id: String; let lyrics: String? }
+        struct Lyrics: Decodable { struct Line: Decodable { let value: String }; let line: [Line]? }
+        guard var parts = URLComponents(string: server.baseURL + "/api/song") else { return nil }
+        parts.queryItems = ids.map { URLQueryItem(name: "id", value: $0) }
+        guard let url = parts.url,
+              let (data, response) = try? await session.data(for: PlaylistCovers.authorized(ServerHeaders.request(url), token: token)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let songs = try? JSONDecoder().decode([Found].self, from: data) else { return nil }
+        return songs.reduce(into: [:]) { words, song in
+            guard let lyrics = song.lyrics,
+                  let first = try? JSONDecoder().decode([Lyrics].self, from: Data(lyrics.utf8)).first else { return }
+            words[song.id] = (first.line ?? []).map(\.value).joined(separator: "\n")
+        }
+    }
+
+    /// Every song with the path of its file. Apart from `readFolderTree`, so that the two lists it
+    /// is made from are gone when the tree is built.
+    private func folderSongs(server: ServerConfig, sourceID: Int, first: FirstFolders) async throws -> [Song] {
+        let sample = try await search3(server: server, query: "", artistCount: 0, albumCount: 0,
+                                       songCount: 1, musicFolderIds: [sourceID]).song ?? []
+        // Both at once: one after the other, a large library took twice as long.
+        async let real = LibraryFolderTree.hasRealPaths(sample) ? nil : realPaths(server: server, sourceID: sourceID, first: first)
+        let found = try await LibraryIndex.pages(soFar: { await first.came($0) }) { offset in
             try await self.search3(server: server, query: "", artistCount: 0, albumCount: 0,
                                    songCount: LibraryIndex.pageSize, songOffset: offset, musicFolderIds: [sourceID]).song ?? []
         }
-        if !LibraryFolderTree.hasRealPaths(found), let paths = await realPaths(server: server, sourceID: sourceID) {
-            found = found.compactMap { song in
-                guard let path = paths[song.id] else { return nil }
-                var song = song
-                song.path = path
-                return song
-            }
-        }
-        let songs = found
+        guard let paths = await real else { return found }
+        return found.compactMap { $0.placed(at: paths[$0.id]) }
+    }
+
+    private func readFolderTree(server: ServerConfig, sourceID: Int, key: String, stamp: String?,
+                                first: FirstFolders) async throws -> LibraryFolderContents {
+        let songs = try await folderSongs(server: server, sourceID: sourceID, first: first)
         let contents = try await Task.detached {
             let contents = try LibraryFolderTree.contents(of: songs, sourceID: sourceID)
             try? KeptFolderSongs.write(songs, stamp: stamp, to: LibraryIndex.file(for: key))
@@ -911,7 +946,7 @@ struct EmptyContent: Decodable {}
 extension SubsonicClient {
     nonisolated func coverArtURL(server: ServerConfig, id: String, size: Int = 300) -> URL? {
         // A song from outside the server — a release's preview — names its cover by address.
-        if id.hasPrefix("https://") { return URL(string: id) }
+        if id.hasPrefix("https://") { return URL(string: RadarCatalog.fitted(id, size: size)) }
         // An imported song's cover is only ever the one saved from its file.
         if Song.isLocalId(id) { return nil }
         let urlString = "\(server.baseURL)/rest/getCoverArt?\(SubsonicClient.authQuery(for: server))&id=\(id)&size=\(size)"

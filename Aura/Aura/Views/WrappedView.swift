@@ -128,8 +128,11 @@ struct WrappedView: View {
                 #endif
             }
             .padding(.horizontal, 16)
+            #if os(iOS)
+            // Bar beside the page (iPhone Duo): the title starts at the top, under "Close".
+            .padding(.top, storyOnly && TabChrome.tabBarBeside ? 44 : 8)
+            #else
             .padding(.top, 8)
-            #if !os(iOS)
             .padding(.bottom, 24)
             // A phone's column, centred: stretched across a window the rows read as empty.
             .frame(maxWidth: 760)

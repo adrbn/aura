@@ -237,7 +237,7 @@ struct MixDetailView: View {
         guard !isSaving, let server = ServerManager.shared.currentServer else { return }
         isSaving = true
         defer { isSaving = false }
-        let name = "\(shown.title), \(formattedToday)"
+        let name = "\(shown.title) · \(formattedToday)"
         do {
             // Avoid duplicates: update an existing playlist with the same name.
             let existing = try await SubsonicClient.shared.getPlaylists(server: server)
@@ -277,7 +277,7 @@ struct MixDetailView: View {
             // Counted once the previews are in, so it never reads "0 songs" over a page of them.
             let songs = radarService.queue.count
             guard songs > 0 else { return String(localized: "\(radar.releases.count) new releases") }
-            return String(localized: "\(songs) songs, \(radar.releases.count) new releases")
+            return "\(String(localized: "\(songs) songs")) · \(String(localized: "\(radar.releases.count) new releases"))"
         }
         return String(localized: "\(shown.songs.count) songs")
     }

@@ -13,6 +13,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        application.shortcutItems = IconMenu.items
         return true
     }
 
@@ -36,7 +37,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             config.delegateClass = CarPlaySceneDelegate.self
             return config
         }
-        return UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        config.delegateClass = IconMenu.self
+        return config
     }
 
     /// Upright on a phone screen. A wide screen — iPhone Duo open — turns with the device
@@ -64,6 +67,34 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // Touching the singleton recreates the background session so the
         // pending delegate events (finished downloads) get delivered.
         _ = DownloadManager.shared
+    }
+}
+
+/// The menu of the app's icon, held down on the Home Screen. Each line is one of our links.
+final class IconMenu: NSObject, UIWindowSceneDelegate {
+    static var items: [UIApplicationShortcutItem] {
+        [("aura://resume", String(localized: "Resume"), "play.fill"),
+         ("aura://favorites", String(localized: "Favorite Songs"), "heart.fill"),
+         ("aura://search", String(localized: "Search"), "magnifyingglass"),
+         ("aura://downloads", String(localized: "Downloads"), "arrow.down.circle")].map { link, title, symbol in
+            UIApplicationShortcutItem(type: link, localizedTitle: title, localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: symbol))
+        }
+    }
+
+    /// The app was closed: the line that opened it comes with the window.
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        if let item = options.shortcutItem { open(item) }
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, performActionFor item: UIApplicationShortcutItem,
+                     completionHandler done: @escaping (Bool) -> Void) {
+        open(item)
+        done(true)
+    }
+
+    private func open(_ item: UIApplicationShortcutItem) {
+        if let url = URL(string: item.type) { AuraURL.open(url) }
     }
 }
 

@@ -38,11 +38,13 @@ struct SongCreditsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .tint(.primary)
                         .accessibilityLabel(Text("Done"))
                 }
             }
             .auraSettleTopBar()
             .task {
+                SongLanguages.shared.detect([song])
                 if let artist = song.artist {
                     mbCredits = await MusicBrainzService.shared.fetchCredits(title: song.title, artist: artist)
                 }
@@ -118,6 +120,7 @@ struct SongCreditsSheet: View {
         var rows: [(String, String)] = []
         if let album = song.album { rows.append(("Album", album)) }
         if !song.genreNames.isEmpty { rows.append(("Genre", song.genreNames.joined(separator: ", "))) }
+        if let language = SongLanguages.shared.name(for: song) { rows.append(("Language", language)) }
         if let year = song.year { rows.append(("Year", "\(year)")) }
         if let track = song.track { rows.append(("Track", "\(track)")) }
         rows.append(("Duration", song.durationFormatted))

@@ -215,14 +215,14 @@ final class LyricsIndex {
     static let shared = LyricsIndex()
 
     private struct Entry: Codable { let song: Song; let lines: [String] }
-    private lazy var entries: [String: Entry] = load()
+    private lazy var entries: [String: Entry] = Self.load()
 
-    private var file: URL? {
+    private nonisolated static var file: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("lyrics-index.json")
     }
 
-    private func load() -> [String: Entry] {
+    private nonisolated static func load() -> [String: Entry] {
         guard let file, let data = try? Data(contentsOf: file) else { return [:] }
         return (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:]
     }
@@ -230,9 +230,17 @@ final class LyricsIndex {
     func add(_ song: Song, lines: [LyricsLine]) {
         guard !song.isPreview else { return }
         let texts = lines.map(\.text).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        #if os(iOS)
+        SongLanguages.shared.learn(song, words: texts.joined(separator: "\n"))
+        #endif
         guard !texts.isEmpty, entries[song.id]?.lines != texts else { return }
         entries[song.id] = Entry(song: song, lines: texts)
         save()
+    }
+
+    /// Every song kept here with its words, read off the main thread.
+    nonisolated static func keptWords() -> [(song: Song, words: String)] {
+        load().values.map { ($0.song, $0.lines.joined(separator: "\n")) }
     }
 
     func renumber(_ moved: [String: Song]) {
@@ -243,7 +251,7 @@ final class LyricsIndex {
 
     // ponytail: rewrites the whole file per new song; split it if it ever grows past a few MB.
     private func save() {
-        if let file, let data = try? JSONEncoder().encode(entries) { try? data.write(to: file, options: .atomic) }
+        if let file = Self.file, let data = try? JSONEncoder().encode(entries) { try? data.write(to: file, options: .atomic) }
     }
 
     /// Songs with a line holding the query, accents and case aside, and that line.

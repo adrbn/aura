@@ -56,4 +56,19 @@ struct AppleCatalogTests {
         #expect(AppleCatalog.plain("artist:\"Kygo\" track:\"Firestone\"") == "Kygo Firestone")
         #expect(SongQuery.names(in: "Kygo, Flow Kingz & JMK") == ["Kygo", "Flow Kingz", "JMK"])
     }
+
+    /// A list of previews asked for thirty covers at 1000 pixels: 5 MB to download, and the whole
+    /// memory kept for covers once decoded.
+    @Test func aThumbnailIsAskedSmall() {
+        let server = ServerConfig(url: "https://music.example.com", username: "a", password: "b", friendlyName: "Home")
+        func asked(_ cover: String, _ size: Int) -> String? {
+            SubsonicClient.shared.coverArtURL(server: server, id: cover, size: size)?.absoluteString
+        }
+        let deezer = "https://cdn-images.dzcdn.net/images/cover/ab12/1000x1000-000000-80-0-0.jpg"
+        let apple = "https://is1-ssl.mzstatic.com/image/thumb/Music/ab/cd/cover.jpg/1000x1000bb.jpg"
+        #expect(asked(deezer, ArtworkCache.thumbSize) == deezer.replacingOccurrences(of: "1000x1000", with: "250x250"))
+        #expect(asked(apple, ArtworkCache.thumbSize) == apple.replacingOccurrences(of: "1000x1000", with: "250x250"))
+        #expect(asked(deezer, ArtworkCache.fullSize) == deezer)
+        #expect(asked(deezer, ArtworkCache.heroSize) == deezer)
+    }
 }

@@ -46,6 +46,8 @@ struct PlaylistDetailView: View {
     /// The colour of the cover's foot, which the whole page takes on the iPhone.
     @State private var footTint: (key: String, color: UIColor)?
     @State private var footMissing: String?
+    /// Saved from a mix or a radio: its photo, without the words of its cover.
+    @State private var mixPhoto: (key: String, art: MixCoverArt?)?
 
     var body: some View {
         Group {
@@ -240,6 +242,13 @@ struct PlaylistDetailView: View {
             withAnimation(.easeOut(duration: 0.3)) {
                 if let color { footTint = (key, color) } else { footMissing = key }
             }
+        }
+        .task(id: "\(playlist?.coverArt ?? "")\(coverArtRefreshId)") {
+            guard let playlist, let key = playlist.coverArt else { return }
+            let art = await MixCoverArt.saved(playlistId, name: playlist.name, coverArt: key,
+                                              songs: playlist.entry ?? [])
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { mixPhoto = (key, art) }
         }
         // Edits made here are what a reopen shows first.
         .onDisappear { if let playlist { Self.shown[playlistId] = (playlist, suggestions) } }
@@ -690,8 +699,14 @@ struct PlaylistDetailView: View {
 
     // MARK: Cover hero
 
+    private var mixArt: MixCoverArt? {
+        guard let key = playlist?.coverArt else { return nil }
+        return mixPhoto.flatMap { $0.key == key ? $0.art : nil } ?? MixCoverArt.savedNow(playlistId, coverArt: key)
+    }
+
     private var footColor: UIColor? {
         guard let key = playlist?.coverArt else { return nil }
+        if let mixArt { return PageTint.mixFoot(mixArt, key: "saved:\(playlistId):\(key)") }
         if let tint = footTint, tint.key == key { return tint.color }
         return PageTint.footNow(key, cacheToken: playlist?.changed)
     }
@@ -700,6 +715,8 @@ struct PlaylistDetailView: View {
 
     private var coverReady: Bool {
         guard let key = playlist?.coverArt else { return true }
+        // Not the cover with its words first, then the photo.
+        if mixArt == nil, mixPhoto?.key != key, MixCoverArt.isSavedKnown(playlistId, coverArt: key) { return false }
         return footColor != nil || footMissing == key
     }
 
@@ -710,9 +727,13 @@ struct PlaylistDetailView: View {
         return CoverHero(page: pageColor, scroll: heroScroll, ready: coverReady,
                          coverActions: coverActions(playlist)) { side in
             ZStack {
-                PlaylistCoverView(playlistId: playlistId, coverArt: playlist.coverArt, cacheToken: playlist.changed,
-                                  size: side, cornerRadius: 0, placeholderName: playlist.name, photoOnly: true)
-                    .id(coverArtRefreshId)
+                if let art = mixArt {
+                    FaceFilledPhoto(image: art.duotone ?? art.portrait.image, face: art.portrait.face, side: side)
+                } else {
+                    PlaylistCoverView(playlistId: playlistId, coverArt: playlist.coverArt, cacheToken: playlist.changed,
+                                      size: side, cornerRadius: 0, placeholderName: playlist.name, photoOnly: true)
+                        .id(coverArtRefreshId)
+                }
                 if isProcessingPhoto { ProgressView().tint(.white).scaleEffect(1.5) }
             }
         } titles: {

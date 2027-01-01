@@ -185,7 +185,7 @@ struct HomeView: View {
                 starredArtists.removeAll { $0.id == id }
             }
         }
-        .onChange(of: player.pendingWrappedPeriod) { _, period in
+        .onChange(of: player.pendingWrappedPeriod, initial: true) { _, period in
             // Tapping the "Wrapped • …" source on Now Playing brings us here.
             guard let period else { return }
             player.pendingWrappedPeriod = nil

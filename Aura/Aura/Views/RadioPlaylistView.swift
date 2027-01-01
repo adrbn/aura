@@ -103,7 +103,7 @@ struct RadioPlaylistView: View {
             guard savedPlaylist == nil || ids != savedIds else { return }
             savedIds = ids
             let kept = OfflinePlaylistsStore.shared.playlists.first {
-                $0.name == player.radioPlaylistName && $0.songs.map(\.id) == ids
+                AudioPlayer.sameRadio($0.name, player.radioPlaylistName) && $0.songs.map(\.id) == ids
             }
             savedPlaylist = ids.isEmpty ? nil : kept?.asPlaylist
         }
@@ -211,7 +211,7 @@ struct RadioPlaylistView: View {
         // The button turns to a check: that says it, with a tap felt, no pill.
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         let spec = RadioCoverSpec(songs: player.radioPlaylistSongs,
-                                  fallbackName: player.radioPlaylistName.replacingOccurrences(of: "Radio: ", with: ""))
+                                  fallbackName: AudioPlayer.radioSeed(player.radioPlaylistName) ?? player.radioPlaylistName)
         guard let cover = await spec.jpeg(), let server = ServerManager.shared.currentServer else { return }
         await PlaylistCovers.upload(cover, playlistId: saved.id, server: server)
     }

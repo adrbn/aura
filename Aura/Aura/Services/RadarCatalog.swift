@@ -576,6 +576,12 @@ enum RadarCatalog {
             .replacingOccurrences(of: "/250x250bb", with: "/1000x1000bb")
     }
 
+    /// The way back, for a list: a preview's song carries the large cover, and thirty of those
+    /// drawn as thumbnails were 5 MB to download and filled the memory kept for covers.
+    static func fitted(_ cover: String, size: Int) -> String {
+        size > ArtworkCache.thumbSize ? cover : cover.replacingOccurrences(of: "/1000x1000", with: "/250x250")
+    }
+
     /// Over quota, Deezer answers 200 with an error object and no `data`; that gets one retry
     /// once the quota window has passed.
     private static func fetch<T: Decodable>(_ url: URL) async -> T? {

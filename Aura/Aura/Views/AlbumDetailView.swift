@@ -255,7 +255,8 @@ struct AlbumDetailView: View {
                   ]) { side in
             CoverArtAsyncImage(coverArt: album.coverArt, size: side,
                                fallbackCoverArt: album.song?.lazy.compactMap(\.coverArt).first { $0 != album.coverArt },
-                               cornerRadius: 0)
+                               placeholderName: album.name, placeholderKind: .album, cornerRadius: 0,
+                               knownMissing: footMissing == album.coverArt)
         } titles: {
             CoverHeroKit.name(album.name)
             TappableArtistText(

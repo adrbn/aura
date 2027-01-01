@@ -290,16 +290,16 @@ struct NowPlayingView: View {
             get: { player.isShowingQueue },
             set: { player.isShowingQueue = $0 }
         )) {
-            QueueView().coverSheet()
+            QueueView().coverSheet(backgroundImage, backdropTone)
         }
         .sheet(isPresented: $showAddToPlaylist) {
             if let song = player.currentSong {
-                AddToPlaylistView(song: song).coverSheet()
+                AddToPlaylistView(song: song).coverSheet(backgroundImage, backdropTone)
             }
         }
         .sheet(isPresented: $showCredits) {
             if let song = player.currentSong {
-                SongCreditsSheet(song: song).coverSheet()
+                SongCreditsSheet(song: song).coverSheet(backgroundImage, backdropTone)
             }
         }
         .sheet(isPresented: $showShareSheet) {
@@ -1095,7 +1095,7 @@ struct NowPlayingView: View {
         case .radio(let name):
             // Dismiss NowPlaying first, THEN navigate after animation completes
             player.isShowingNowPlaying = false
-            if player.radioPlaylistName == name {
+            if AudioPlayer.sameRadio(player.radioPlaylistName, name) {
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(400))
                     player.pendingRadioOpen = true
@@ -1106,7 +1106,7 @@ struct NowPlayingView: View {
                     try? await Task.sleep(for: .milliseconds(400))
                     if let server = ServerManager.shared.currentServer,
                        let playlists = try? await SubsonicClient.shared.getPlaylists(server: server),
-                       let saved = playlists.first(where: { $0.name == name }) {
+                       let saved = playlists.first(where: { AudioPlayer.sameRadio($0.name, name) }) {
                         await MainActor.run {
                             player.pendingPlaylistId = saved.id
                         }
@@ -2350,16 +2350,20 @@ struct PreviewBadge: View {
 extension View {
     /// A sheet opened from the player sits on the player's own colours, deeper, so it reads
     /// as the player's next layer rather than another screen.
-    func coverSheet() -> some View {
+    func coverSheet(_ image: UIImage?, _ tone: BackdropTone) -> some View {
         environment(\.coverSheet, true)
-            .presentationBackground { CoverSheetBackdrop() }
+            .background { CoverSheetBackdrop(image: image, tone: tone) }
+            .presentationBackground(Color.themeBg)
     }
 }
 
 private struct CoverSheetBackdrop: View {
+    let image: UIImage?
+    let tone: BackdropTone
+
     var body: some View {
         Color.black.overlay {
-            if let (image, tone) = NowPlayingView.lastBackdrop {
+            if let image {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
@@ -2372,7 +2376,9 @@ private struct CoverSheetBackdrop: View {
                 Color.themeBg
             }
         }
-        .drawingGroup()
+        .clipped()
+        // Not flattened with `drawingGroup`: at half height iOS shrinks the sheet to 96 %, and
+        // a flattened picture came out shrunk twice, bare on the right and at the bottom.
         .ignoresSafeArea()
     }
 }

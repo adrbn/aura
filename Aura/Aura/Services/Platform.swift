@@ -266,8 +266,10 @@ private struct ScrollEnter: ViewModifier {
                 let frame = proxy.frame(in: .global)
                 let screen = PlatformScreen.size.height
                 guard frame.height > 0 else { return 1 }
-                let fromTop = (frame.maxY - top) / frame.height
-                let fromBottom = (screen - frame.minY) / frame.height
+                // A third of the screen is enough: a long biography is never on it whole.
+                let height = min(frame.height, screen / 3)
+                let fromTop = (frame.maxY - top) / height
+                let fromBottom = (screen - frame.minY) / height
                 // Quantised, so a row deep in the screen never re-renders as it scrolls.
                 return (min(max(min(fromTop, fromBottom), 0), 1) * 20).rounded() / 20
             } action: { if !applied { shown = $0 } }

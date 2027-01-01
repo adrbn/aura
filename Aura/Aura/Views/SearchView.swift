@@ -37,7 +37,8 @@ struct SearchView: View {
                             .frame(height: titleHeight)
                             .padding(.horizontal, 16)
                             .opacity(titleOpacity)
-                        SearchFieldBar(text: $query, prompt: "Songs, artists, albums")
+                        SearchFieldBar(text: $query, prompt: "Songs, artists, albums",
+                                       asked: Bindable(SharedFind.shared).fieldAsked)
                             .frame(height: searchBarHeight)
                     }
                     .padding(.horizontal, Pad.side)

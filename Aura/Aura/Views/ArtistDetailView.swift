@@ -1128,13 +1128,15 @@ struct AboutSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("About").font(.title2.bold())
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(expanded ? nil : 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() } }
+            Unfolding(open: expanded ? 1 : 0) {
+                Text(text).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(expanded)
+                Text(text).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(!expanded)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() } }
             if let page { WikipediaLink(page: page) }
         }
         .scrollEnter()
@@ -1158,6 +1160,31 @@ struct AboutSection: View {
         }
         s = s.trimmingCharacters(in: .whitespacesAndNewlines)
         return s.isEmpty ? nil : s
+    }
+}
+
+/// The short words, then the whole ones, its height going from one to the other a frame at a
+/// time: a List gives a row its final height at once, and the words slid over the rows around.
+private struct Unfolding: Layout {
+    var open: CGFloat
+    var animatableData: CGFloat {
+        get { open }
+        set { open = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = ProposedViewSize(width: proposal.width, height: nil)
+        let short = subviews[0].sizeThatFits(width), whole = subviews[1].sizeThatFits(width)
+        return CGSize(width: proposal.width ?? whole.width, height: short.height + (whole.height - short.height) * open)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (index, view) in subviews.enumerated() {
+            // The one not shown waits outside, where it is clipped.
+            let isShown = (index == 1) == (open > 0)
+            view.place(at: CGPoint(x: isShown ? bounds.minX : bounds.maxX + bounds.width, y: bounds.minY),
+                       proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
     }
 }
 

@@ -210,6 +210,8 @@ struct MixCacheTests {
         // Saved before Aura kept the id: the latest one under the mix's name.
         #expect(MixGenerator.savedPlaylist(id: nil, title: "Energy Mix", in: all)?.id == "p2")
         #expect(MixGenerator.savedPlaylist(id: nil, title: "Chill Mix", in: all) == nil)
+        let dotted = all + [playlist("p4", "Energy Mix · Dec 30", "2026-12-30")]
+        #expect(MixGenerator.savedPlaylist(id: nil, title: "Energy Mix", in: dotted)?.id == "p4")
     }
 
     // MARK: Removing a server
@@ -283,6 +285,31 @@ struct MixCacheTests {
 
             #expect(cache.mixes(for: serverA).flatMap { $0.songs.map(\.id) } == ["a1"])
         }
+    }
+}
+
+/// Previous goes to the song really heard before, not to the one above it in the queue.
+@Suite("The way back")
+struct WayBackTests {
+    private func songs(_ ids: [String]) -> [Song] {
+        ids.compactMap { try? JSONDecoder().decode(Song.self, from: Data(#"{"id":"\#($0)","title":"Track"}"#.utf8)) }
+    }
+
+    @Test("the last song heard comes first, over the current one and those that can't play")
+    func lastHeard() {
+        let heard = songs(["a", "b", "failed", "now"])
+        let back = AudioPlayer.heardBefore("now", in: heard) { $0.id == "failed" }
+        #expect(back?.song.id == "b")
+        #expect(back?.rest.map(\.id) == ["a"])
+        #expect(AudioPlayer.heardBefore("a", in: songs(["a"])) { _ in false } == nil)
+    }
+
+    @Test("a song is looked for behind the current one, never further on")
+    func nearest() {
+        let queue = songs(["a", "b", "a", "c", "a"])
+        #expect(AudioPlayer.place(of: "a", in: queue, at: 3) == 2)
+        #expect(AudioPlayer.place(of: "c", in: queue, at: 1) == nil)
+        #expect(AudioPlayer.place(of: "elsewhere", in: queue, at: 1) == nil)
     }
 }
 

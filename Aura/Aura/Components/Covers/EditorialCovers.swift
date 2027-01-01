@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -183,6 +184,129 @@ struct MixCoverArt {
         }
         cache.setObject(Box(art), forKey: spec.taskKey as NSString)
         return art
+    }
+}
+
+/// The photo of a playlist saved from a mix or a radio. Its picture on the server is that mix's
+/// cover, words drawn in; on the playlist's page, over the same name in large type, they said
+/// it twice. Whose photo it is was never written down, so it is recognised: the artist whose
+/// photo, framed as the cover frames it, is the top of the picture. A picture chosen by hand
+/// looks like nobody's photo, and stays.
+extension MixCoverArt {
+    /// By playlist: the picture it was recognised on, the artist's id and name.
+    private static let savedKey = "saved_mix_artists_v1"
+    private static let noMatch = OSAllocatedUnfairLock(initialState: Set<String>())
+    /// Artists tried: the one leading a mix may have been moved up past those leading others.
+    private static let savedCandidates = 12
+
+    private static func kept(_ playlistId: String) -> [String]? {
+        (UserDefaults.standard.dictionary(forKey: savedKey) as? [String: [String]])?[playlistId]
+    }
+
+    private static func keep(_ entry: [String]?, for playlistId: String) {
+        var all = UserDefaults.standard.dictionary(forKey: savedKey) as? [String: [String]] ?? [:]
+        all[playlistId] = entry
+        UserDefaults.standard.set(all, forKey: savedKey)
+    }
+
+    /// Recognised before, on this very picture: the page waits for the photo.
+    static func isSavedKnown(_ playlistId: String, coverArt: String) -> Bool {
+        kept(playlistId)?.first == coverArt
+    }
+
+    static func savedNow(_ playlistId: String, coverArt: String?) -> MixCoverArt? {
+        coverArt.flatMap { cache.object(forKey: "saved:\(playlistId):\($0)" as NSString)?.art }
+    }
+
+    /// Its picture was replaced or removed.
+    static func forgetSaved(_ playlistId: String) {
+        noMatch.withLock { $0.removeAll() }
+        guard let entry = kept(playlistId) else { return }
+        if let cover = entry.first { cache.removeObject(forKey: "saved:\(playlistId):\(cover)" as NSString) }
+        keep(nil, for: playlistId)
+    }
+
+    /// "Energy Mix · Dec 29" in any language, with a comma for those saved before the dot, "Radio · …", "Mix: …", Nonstop.
+    static func isSavedName(_ name: String) -> Bool {
+        if AudioPlayer.radioSeed(name) != nil || name.hasPrefix("Mix: ") || name == AudioPlayer.nonstopName { return true }
+        guard let mark = name.range(of: " · ", options: .backwards) ?? name.range(of: ", ", options: .backwards) else { return false }
+        let date = name[mark.upperBound...]
+        return date.count <= 16 && date.contains(where: \.isNumber) && date.contains(where: \.isLetter)
+    }
+
+    static func saved(_ playlistId: String, name: String, coverArt: String, songs: [Song]) async -> MixCoverArt? {
+        if let hit = savedNow(playlistId, coverArt: coverArt) { return hit }
+        let before = kept(playlistId)
+        let known = before.flatMap { $0.count == 3 ? ArtistRef(id: $0[1], name: $0[2]) : nil }
+        var portrait: CoverPortrait?
+        if let known, before?.first == coverArt {
+            portrait = await CoverPortraits.load(known, subject: false)
+        } else {
+            guard known != nil || isSavedName(name), !noMatch.withLock({ $0.contains(coverArt) }),
+                  let cover = await ArtworkCache.shared.fetchImage(
+                    coverArt: coverArt, requestSize: ArtworkCache.thumbSize,
+                    key: "\(coverArt)_\(ArtworkCache.thumbSize)") else { return nil }
+            // A radio is led by its first song's artist.
+            var seen = Set<String>()
+            let artists = ([known, songs.first.flatMap(CoverArtists.lead(of:))].compactMap { $0 }
+                           + CoverArtists.ranked(songs).prefix(savedCandidates)).filter { seen.insert($0.id).inserted }
+            // Just saved: its photo is still in memory.
+            let ready = artists.filter { CoverPortraits.cached($0.id, subject: false) != nil }
+            var compared = false
+            for artist in ready + artists.filter({ a in !ready.contains { $0.id == a.id } }) {
+                guard !Task.isCancelled else { return nil }
+                guard let photo = await CoverPortraits.load(artist, subject: false) else { continue }
+                compared = true
+                // Measured on real covers: 0.96 and more for the right photo, under 0.8 for others.
+                guard likeness(photo, cover) > 0.9 else { continue }
+                portrait = photo
+                keep([coverArt, artist.id, artist.name], for: playlistId)
+                break
+            }
+            if portrait == nil, compared, !Task.isCancelled { noMatch.withLock { _ = $0.insert(coverArt) } }
+        }
+        guard let portrait else { return nil }
+        // A genre mix wears its two colours on its own page too.
+        let genre = songs.lazy.flatMap(\.genreNames).first { name.hasPrefix(String(localized: "\($0) Mix") + ", ") }
+        let pair = genre.map { CoverPalette.duotone(for: "genre_\($0.lowercased())") }
+        let art = MixCoverArt(portrait: portrait, duotone: pair.flatMap {
+            CoverImaging.duotone(portrait.image, dark: $0.dark, light: $0.light)
+        })
+        cache.setObject(Box(art), forKey: "saved:\(playlistId):\(coverArt)" as NSString)
+        return art
+    }
+
+    /// How much the cover's photo is this one, 1 for the same: light and dark compared where
+    /// the cover is the bare photo, under the play mark and above the fade into the words.
+    static func likeness(_ portrait: CoverPortrait, _ cover: UIImage) -> Double {
+        let side = 64
+        func greys(_ image: UIImage, in frame: CGRect) -> [Double] {
+            guard let cg = image.cgImage,
+                  let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return [] }
+            context.interpolationQuality = .high
+            // Core Graphics counts from the bottom; the first row in memory is the top one.
+            context.draw(cg, in: CGRect(x: frame.minX, y: CGFloat(side) - frame.maxY,
+                                        width: frame.width, height: frame.height))
+            guard let data = context.data else { return [] }
+            let rows = Int(Double(side) * 0.16)..<Int(Double(side) * 0.36)
+            return (rows.lowerBound * side..<rows.upperBound * side).map {
+                Double(data.load(fromByteOffset: $0, as: UInt8.self))
+            }
+        }
+        let box = CGFloat(side)
+        let a = greys(portrait.image, in: FadeCoverLayout.frame(portrait, box: box))
+        let b = greys(cover, in: CGRect(x: 0, y: 0, width: box, height: box))
+        guard !a.isEmpty, a.count == b.count else { return 0 }
+        let (ma, mb) = (a.reduce(0, +) / Double(a.count), b.reduce(0, +) / Double(b.count))
+        var (ab, aa, bb) = (0.0, 0.0, 0.0)
+        for (x, y) in zip(a, b) {
+            ab += (x - ma) * (y - mb)
+            aa += (x - ma) * (x - ma)
+            bb += (y - mb) * (y - mb)
+        }
+        return aa > 0 && bb > 0 ? ab / (aa * bb).squareRoot() : 0
     }
 }
 

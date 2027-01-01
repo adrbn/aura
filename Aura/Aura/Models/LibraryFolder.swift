@@ -22,6 +22,16 @@ struct LibraryFolderContents {
     let folders: [LibraryFolder]
     let songs: [Song]
 
+    /// The folder of that id, however deep.
+    func folder(_ id: LibraryFolder.ID) -> LibraryFolderContents? {
+        guard case .path(_, let wanted) = id else { return nil }
+        for folder in folders {
+            guard case .path(_, let path) = folder.id, wanted.starts(with: path) else { continue }
+            return path == wanted ? folder.cachedContents : folder.cachedContents?.folder(id)
+        }
+        return nil
+    }
+
     /// Folders and songs come sorted by name.
     func sorted(by order: FolderSort) -> LibraryFolderContents {
         guard order == .recentlyAdded else { return self }
@@ -84,7 +94,7 @@ struct LibraryFolderTree {
         var tree = Self()
         var seen = Set<String>()
         for song in songs where seen.insert(song.id).inserted { try tree.insert(song) }
-        return tree.top.contents(sourceID: sourceID)
+        return tree.topContents(sourceID: sourceID)
     }
 
     mutating func insert(_ song: Song) throws {
@@ -104,13 +114,14 @@ struct LibraryFolderTree {
     }
 
     /// Where the library really starts: the folders every song shares ("mnt", "music") are
-    /// passed over.
-    var top: LibraryFolderTree {
-        guard files.isEmpty, folders.count == 1, let only = folders.values.first else { return self }
-        return only.top
+    /// passed over, and still named in the ids: part of a library may share more of them than
+    /// the whole does.
+    func topContents(sourceID: Int, path: [String] = []) -> LibraryFolderContents {
+        guard files.isEmpty, folders.count == 1, let only = folders.first else { return contents(sourceID: sourceID, path: path) }
+        return only.value.topContents(sourceID: sourceID, path: path + [only.key])
     }
 
-    func contents(sourceID: Int, path: [String] = []) -> LibraryFolderContents {
+    private func contents(sourceID: Int, path: [String]) -> LibraryFolderContents {
         let subfolders = folders.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
             .map { name, folder in
                 let childPath = path + [name]
@@ -136,6 +147,64 @@ struct LibraryFolderTree {
         let windowsPath = windowsDrive || path.hasPrefix("\\\\")
         guard windowsPath || path.hasPrefix("/") else { return nil }
         return path.split { $0 == "/" || (windowsPath && $0 == "\\") }.map(String.init)
+    }
+}
+
+/// The folders of a library being read for the first time, drawn from what came so far: a large
+/// one takes minutes (#102).
+actor FirstFolders {
+    typealias Show = @MainActor @Sendable (LibraryFolderContents) -> Void
+
+    private let sourceID: Int
+    private var show: Show?
+    private var songs: [Song] = []
+    private var paths: [NavidromeSongPath] = []
+    private var drawn: LibraryFolderContents?
+    /// Drawn again each time there is four times as much, then no more: past `most`, holding the
+    /// songs here too would copy them all at every page that comes.
+    private var next = 1
+    private static let most = 40_000
+
+    init(sourceID: Int) { self.sourceID = sourceID }
+
+    /// The page that is open: the one before it may have been left.
+    func watched(by show: @escaping Show) async {
+        self.show = show
+        if let drawn { await show(drawn) }
+    }
+
+    func came(_ songs: [Song]) async {
+        guard songs.count >= next, songs.count <= Self.most else { return }
+        self.songs = songs
+        await draw()
+    }
+
+    func came(_ paths: [NavidromeSongPath]) async {
+        guard paths.count >= next, paths.count <= Self.most else { return }
+        self.paths = paths
+        await draw()
+    }
+
+    private func draw() async {
+        guard songs.count >= next, LibraryFolderTree.hasRealPaths([songs[0]]) || paths.count >= next else { return }
+        let real = Dictionary(paths.map { ($0.id, $0.full) }, uniquingKeysWith: { first, _ in first })
+        let placed = songs.compactMap { $0.placed(at: real[$0.id]) }
+        guard placed.count >= next, let contents = try? LibraryFolderTree.contents(of: placed, sourceID: sourceID) else { return }
+        next = placed.count * 4
+        if next > Self.most { (songs, paths) = ([], []) }
+        drawn = contents
+        await show?(contents)
+    }
+}
+
+extension Song {
+    /// Where its file really is: what Navidrome's own API says, else the song itself. Nil when neither does.
+    func placed(at real: String?) -> Song? {
+        if LibraryFolderTree.hasRealPaths([self]) { return self }
+        guard let real else { return nil }
+        var song = self
+        song.path = real
+        return song
     }
 }
 

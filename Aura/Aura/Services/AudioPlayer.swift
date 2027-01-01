@@ -293,6 +293,11 @@ final class AudioPlayer {
     private var lockScreenCover: [String: Any] = [:]
     private var stableCoverArtURL: String?
     private var savedPlaybackSource: PlaybackSource?
+    /// The songs heard before this one, the last at the end: the way back. The queue can't tell
+    /// it: another list replaces it, and a song added by hand was never in it.
+    @ObservationIgnored private var heard: [Song] = []
+    /// The last song that started, pushed on `heard` when another one does.
+    @ObservationIgnored private var onAir: Song?
     private(set) var autoplayFromIndex: Int?  // Index where autoplay/random-fill songs begin
     private var isSeeking = false
     /// Where the current item's stream begins in the song. Past zero once a jump ahead in a
@@ -586,6 +591,19 @@ final class AudioPlayer {
     // MARK: - Nonstop
 
     static let nonstopName = String(localized: "Nonstop")
+
+    /// A radio, and the playlist it is saved as, are named after what they grew from.
+    static func radioName(_ seed: String) -> String { "Radio · \(seed)" }
+
+    /// What a radio grew from, by its name: "Radio: …" for those from before the dot. Nil for
+    /// any other name.
+    static func radioSeed(_ name: String) -> String? {
+        ["Radio · ", "Radio: "].first(where: name.hasPrefix).map { String(name.dropFirst($0.count)) }
+    }
+
+    static func sameRadio(_ one: String, _ other: String) -> Bool {
+        one == other || (radioSeed(one) != nil && radioSeed(one) == radioSeed(other))
+    }
     /// Playing Nonstop: the endless mix of liked songs, songs near them and songs not heard.
     var isNonstop: Bool { isRadioMode && radioPlaylistName == Self.nonstopName }
     /// Who Nonstop's cover shows, as Home drew it, so its page wears the same face.
@@ -701,7 +719,7 @@ final class AudioPlayer {
     }
 
     /// What this device can play with no server; nothing on the Apple TV, which keeps no songs.
-    private var songsHere: [Song] {
+    var songsHere: [Song] {
         #if os(tvOS)
         []
         #else
@@ -828,6 +846,8 @@ final class AudioPlayer {
         queue = renewed(queue)
         userQueue = renewed(userQueue)
         originalQueue = renewed(originalQueue)
+        heard = renewed(heard)
+        onAir = onAir.map { moved[$0.id] ?? $0 }
         if let next = queuedNext, let song = moved[next.songId] { queuedNext = (next.item, song.id) }
         if let id = currentSong?.id, let song = moved[id] { currentSong = song }
         saveLastPlayback()
@@ -941,6 +961,7 @@ final class AudioPlayer {
         guard let data = UserDefaults.standard.data(forKey: lastPlaybackKey),
               let state = try? JSONDecoder().decode(LastPlayback.self, from: data) else { return }
         currentSong = state.currentSong
+        onAir = state.currentSong
         CurrentSongRows.shared.set(state.currentSong.id)
         queue = state.queue
         originalQueue = state.queue
@@ -952,7 +973,9 @@ final class AudioPlayer {
         autoplayFromIndex = state.autoplayFromIndex.map { min($0, state.queue.count) }
         leaveSourceIfForeign(state.currentSong)
         // Restore radioPlaylistName from persisted source
-        if case .radio(let name) = state.playbackSource {
+        if case .radio(let kept) = state.playbackSource {
+            let name = Self.radioSeed(kept).map(Self.radioName) ?? kept
+            playbackSource = .radio(name: name)
             radioPlaylistName = name
             // A radio's songs are its queue: kept, so its page opens full after a relaunch
             // rather than on an empty list under the name.
@@ -996,6 +1019,8 @@ final class AudioPlayer {
         queue = []
         originalQueue = []
         userQueue = []
+        heard = []
+        onAir = nil
         queueIndex = 0
         currentTime = 0
         duration = 0
@@ -1022,7 +1047,8 @@ final class AudioPlayer {
             item = AudioCacheManager.shared.playerItem(songId: song.id, server: server, bitRate: bitRate,
                                                       songSuffix: song.suffix, songContentType: song.contentType)
         } else {
-            item = AVPlayerItem(url: DownloadManager.shared.localURL(for: song.id) ?? URL(string: "about:blank")!)
+            item = AVPlayerItem(asset: AVURLAsset(url: DownloadManager.shared.localURL(for: song.id) ?? URL(string: "about:blank")!,
+                                                  options: AudioCacheManager.exactTiming))
         }
         // Set before the item plays: switched on mid-song, the pitch moved only the speed.
         // At 1× varispeed changes nothing.
@@ -2011,6 +2037,10 @@ final class AudioPlayer {
 
     /// What follows a song starting: history, lyrics, artwork, the Lock Screen, the radio.
     private func announce(_ song: Song) {
+        if let left = onAir, left.id != song.id, songChangeDirection != -1 {
+            heard = heard.suffix(99) + [left]
+        }
+        onAir = song
         // Local history only — what Wrapped and the stats count — on the rule it has
         // always used, half the song or 30 seconds. The server scrobble is separate: it
         // follows the "Scrobble After" setting on the playback position, in
@@ -2105,7 +2135,7 @@ final class AudioPlayer {
                     beginNewRadio()
                     isFetchingRadioSongs = true  // Claimed here: this path awaits the fetch itself
                     let generation = radioGeneration
-                    radioPlaylistName = "Radio: \(song.title)"
+                    radioPlaylistName = Self.radioName(song.title)
                     radioPlaylistSongs = [song]
                     radioPlayedIds = Set(queue.map { $0.id })
                     radioPlayedIds.insert(song.id)
@@ -2964,6 +2994,16 @@ final class AudioPlayer {
             AppLogger.shared.log("⏮ previous() → restart"); seek(to: 0); return
         }
         guard !queue.isEmpty else { return }
+        // The song really heard before this one comes first, wherever it was played from.
+        let back = Self.heardBefore(currentSong?.id, in: heard) { song in
+            failedSongIds.contains(song.id) || (isEffectivelyOffline && !isPlayableOffline(song))
+                || (song.isStation && !queue.contains { $0.id == song.id })
+        }
+        if let back {
+            heard = back.rest
+            goBack(to: placeForReturn(of: back.song))
+            return
+        }
         // Wrap to the end, mirroring next(). Forward already loops via `% queue.count`;
         // going back from the first track dead-ended on a restart instead, so an album that
         // had just wrapped from its last track to its first could not be stepped back into.
@@ -2983,7 +3023,52 @@ final class AudioPlayer {
                 return
             }
         }
-        queueIndex = targetIndex
+        goBack(to: targetIndex)
+    }
+
+    /// The song heard before `current`, and the ones before it. Nil when none can play.
+    static func heardBefore(_ current: String?, in heard: [Song],
+                            skipping: (Song) -> Bool) -> (song: Song, rest: [Song])? {
+        guard let index = heard.lastIndex(where: { $0.id != current && !skipping($0) }) else { return nil }
+        return (heard[index], Array(heard[..<index]))
+    }
+
+    /// Where a song heard before sits behind the current one. Further on doesn't count: Next
+    /// would go on from there and never come back to the song just left.
+    static func place(of id: String, in queue: [Song], at index: Int) -> Int? {
+        queue.prefix(index + 1).lastIndex { $0.id == id }
+    }
+
+    /// Its place in the queue, made just before the current song when it has none: Next then
+    /// comes back to where the user was.
+    private func placeForReturn(of song: Song) -> Int {
+        // A song added by hand plays beside the queue: Next has to find it again too.
+        let byHand = currentSong.flatMap { now in
+            savedPlaybackSource != nil && queue[queueIndex].id != now.id ? now : nil
+        }
+        if let byHand { userQueue.insert(byHand, at: 0) }
+        if let index = Self.place(of: song.id, in: queue, at: queueIndex) {
+            if let saved = savedPlaybackSource { playbackSource = saved }
+            savedPlaybackSource = nil
+            return index
+        }
+        if savedPlaybackSource == nil { savedPlaybackSource = playbackSource }
+        playbackSource = .queue
+        // Autoplay had it lined up for later: heard now, it isn't played a second time.
+        if let start = autoplayFromIndex,
+           let later = queue.indices.first(where: { $0 >= max(start, queueIndex + 1) && queue[$0].id == song.id }) {
+            queue.remove(at: later)
+            if let twin = originalQueue.lastIndex(where: { $0.id == song.id }) { originalQueue.remove(at: twin) }
+        }
+        let index = byHand == nil ? queueIndex : queueIndex + 1
+        originalQueue.insert(song, at: originalQueue.firstIndex { $0.id == queue[queueIndex].id } ?? 0)
+        queue.insert(song, at: index)
+        if let start = autoplayFromIndex, index <= start { autoplayFromIndex = start + 1 }
+        return index
+    }
+
+    private func goBack(to index: Int) {
+        queueIndex = index
         // Set only here — past every early return that restarts instead of moving,
         // so a no-op "previous" can't leave the next real change pointing backwards.
         songChangeDirection = -1
@@ -3409,7 +3494,7 @@ final class AudioPlayer {
         AppLogger.shared.log("📻 startRadioMode called")
         if let song = currentSong {
             beginNewRadio()
-            radioPlaylistName = "Radio: \(song.title)"
+            radioPlaylistName = Self.radioName(song.title)
             radioPlaylistSongs = [song]
             radioPlaylistCoverArt = song.coverArt
             radioPlayedIds = [song.id]
@@ -3422,7 +3507,7 @@ final class AudioPlayer {
     /// Start radio from a specific song (e.g. from context menu)
     func startRadioFromSong(_ song: Song) {
         // If we already have a radio for this song and it's less than 5 min old, reuse it
-        let expectedName = "Radio: \(song.title)"
+        let expectedName = Self.radioName(song.title)
         if radioPlaylistName == expectedName,
            !radioPlaylistSongs.isEmpty,
            let ts = radioFetchTimestamp,
@@ -3525,7 +3610,7 @@ final class AudioPlayer {
 
         // Start with just the seed song; album songs will be mixed in with similar songs
         beginNewRadio()
-        radioPlaylistName = "Radio: \(seed.album ?? "Album")"
+        radioPlaylistName = Self.radioName(seed.album ?? "Album")
         radioPlaylistSongs = [seed]
         radioPlaylistCoverArt = seed.coverArt
         radioPlayedIds = Set(songs.map { $0.id })
@@ -3603,7 +3688,7 @@ final class AudioPlayer {
             let songIds = radioPlaylistSongs.map { $0.id }
             // Check if a playlist with the same name already exists to avoid duplicates
             let playlists = try await SubsonicClient.shared.getPlaylists(server: server)
-            let existing = playlists.first(where: { $0.name == radioPlaylistName })
+            let existing = playlists.first(where: { Self.sameRadio($0.name, radioPlaylistName) })
             let saved = try await SubsonicClient.shared.createPlaylist(server: server, name: radioPlaylistName,
                                                                        songIds: songIds, playlistId: existing?.id)
             return existing ?? saved

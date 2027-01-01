@@ -298,6 +298,7 @@ struct RadarReleaseRow: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showSoulseek = false } label: { Image(systemName: "xmark") }
+                        .tint(.primary)
                 }
             }
         }

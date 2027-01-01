@@ -744,8 +744,9 @@ final class MixGenerator {
 
     static func savedPlaylist(id: String?, title: String, in playlists: [Playlist]) -> Playlist? {
         if let id { return playlists.first { $0.id == id } }
-        // Saved before the id was kept: the latest under the mix's name and a day.
-        return playlists.filter { $0.name.hasPrefix("\(title), ") }.max { ($0.changed ?? "") < ($1.changed ?? "") }
+        // Saved before the id was kept: the latest under the mix's name and a day, which a comma
+        // led to before the dot.
+        return playlists.filter { $0.name.hasPrefix("\(title) · ") || $0.name.hasPrefix("\(title), ") }.max { ($0.changed ?? "") < ($1.changed ?? "") }
     }
 }
 

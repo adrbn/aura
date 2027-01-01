@@ -384,6 +384,7 @@ private struct AutoEqImportView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .tint(.primary)
                         .accessibilityLabel(Text("Cancel"))
                 }
             }

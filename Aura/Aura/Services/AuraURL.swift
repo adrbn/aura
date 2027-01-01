@@ -4,7 +4,7 @@ import Foundation
 
 /// Links other apps, Shortcuts' Open URL and automations can use:
 /// aura://playlist/<id>, aura://album/<id> (add ?shuffle=1 to shuffle),
-/// aura://compare/<aura> (iPhone), aura://play, aura://pause, aura://toggle, aura://next, aura://previous.
+/// aura://compare/<aura>, aura://search, aura://favorites, aura://resume (iPhone), aura://play, aura://pause, aura://toggle, aura://next, aura://previous.
 #if os(iOS)
 /// A song shared to Aura from another app (Shazam, Safari, Messages): looked for on
 /// Soulseek in the sideloaded build, in the library in the App Store one.
@@ -13,6 +13,8 @@ final class SharedFind {
     static let shared = SharedFind()
     struct Query: Identifiable { let id = UUID(); let text: String }
     var query: Query?
+    /// The search page is wanted, its field ready to type in.
+    var fieldAsked = false
 
     private static var defaults: UserDefaults? {
         UserDefaults(suiteName: "group." + (Bundle.main.bundleIdentifier ?? ""))
@@ -115,6 +117,27 @@ enum AuraURL {
         #if os(iOS)
         // The downloads on the Lock Screen and in the Dynamic Island.
         case "downloads": DownloadManager.shared.listAsked = true
+        // The other lines of the icon's menu (IconMenu).
+        case "search":
+            player.isShowingNowPlaying = false
+            SharedFind.shared.fieldAsked = true
+        case "resume": Task { await player.playSomething() }
+        // The App Store's event. Home alone when there isn't a year to tell yet.
+        case "wrapped":
+            player.isShowingNowPlaying = false
+            player.pendingWrappedPeriod = WrappedAvailability.offeredPeriods().first { if case .year = $0 { true } else { false } }
+        case "favorites":
+            guard let server = ServerManager.shared.currentServer else { return }
+            Task {
+                var songs = player.isEffectivelyOffline ? []
+                    : (try? await SubsonicClient.shared.getStarred2(server: server))?.song ?? []
+                if songs.isEmpty { songs = player.songsHere.filter(\.isStarred) }
+                guard !songs.isEmpty else {
+                    ToastManager.shared.show(String(localized: "No Favorite Songs Here"), icon: "heart")
+                    return
+                }
+                player.playShuffled(songs, source: .favorites)
+            }
         case "find":
             // aura://find?q=… from the share extension: a song shared from Shazam, Safari…
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?

@@ -26,6 +26,7 @@ struct QueueView: View {
                         // As the other sheets: close at the left, the sheet's action at the right.
                         ToolbarItem(placement: .topBarLeading) {
                             Button { dismiss() } label: { Image(systemName: "xmark") }
+                                .tint(.primary)
                                 .accessibilityLabel(Text("Done"))
                         }
                         ToolbarItem(placement: .topBarTrailing) {

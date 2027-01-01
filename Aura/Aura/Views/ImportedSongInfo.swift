@@ -168,6 +168,7 @@ struct ImportReviewSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { review.close() } label: { Image(systemName: "xmark") }
+                        .tint(.primary)
                 }
             }
             .sheet(item: $editing) { song in
@@ -274,6 +275,7 @@ struct SongInfoEditor: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .tint(.primary)
                 }
             }
             .navigationDestination(item: $form) { values in

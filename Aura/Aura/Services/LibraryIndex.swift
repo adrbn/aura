@@ -303,8 +303,10 @@ final class LibraryIndex {
         }
     }
 
-    /// Fetches pages four at a time until one comes back short.
+    /// Fetches pages four at a time until one comes back short. `soFar` gets all that came, four
+    /// pages after four.
     static func pages<T: Identifiable & Sendable>(progress: (@MainActor (Int) -> Void)? = nil,
+                                           soFar: (@Sendable ([T]) async -> Void)? = nil,
                                            _ fetch: @escaping @Sendable (Int) async throws -> [T]) async throws -> [T] {
         var all: [T] = []
         var offset = 0
@@ -324,6 +326,7 @@ final class LibraryIndex {
                 if page.count < pageSize { if let progress { let n = all.count; await progress(n) }; return all }
             }
             if let progress { let n = all.count; await progress(n) }
+            await soFar?(all)
             offset += batch * pageSize
         }
     }

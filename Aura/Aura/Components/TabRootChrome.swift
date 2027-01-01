@@ -754,6 +754,8 @@ private struct BarSearchText: View {
 struct SearchFieldBar: View {
     @Binding var text: String
     var prompt: LocalizedStringKey = "Search"
+    /// Set true from outside to have the keyboard up; set back once it is.
+    var asked: Binding<Bool> = .constant(false)
 
     /// The whole box focuses the field, not just the glyphs in it — see `body`.
     @FocusState private var isFocused: Bool
@@ -802,6 +804,13 @@ struct SearchFieldBar: View {
         .animation(.snappy(duration: 0.2), value: isFocused || !text.isEmpty)
         // Back on the tab, the search stays but the keyboard doesn't reopen.
         .onDisappear { isFocused = false }
+        .task(id: asked.wrappedValue) {
+            guard asked.wrappedValue else { return }
+            // A field takes the keyboard only once its page is on screen.
+            try? await Task.sleep(for: .milliseconds(500))
+            isFocused = true
+            asked.wrappedValue = false
+        }
         .padding(.horizontal, 16)
     }
 }

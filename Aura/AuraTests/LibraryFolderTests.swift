@@ -11,7 +11,7 @@ struct LibraryFolderTests {
             try tree.insert(JSONDecoder().decode(Song.self, from: JSONSerialization.data(withJSONObject:
                 ["id": path, "title": path, "path": path])))
         }
-        return tree.top.contents(sourceID: 1)
+        return tree.topContents(sourceID: 1)
     }
 
     @Test("the folders every song shares are passed over")
@@ -34,6 +34,39 @@ struct LibraryFolderTests {
         #expect(top.folders.isEmpty)
         #expect(top.songs.count == 2)
     }
+
+    /// A first reading shows what came so far, and a folder opened from it finds itself in the whole (#102).
+    @Test func foldersComeAsTheyAreRead() async throws {
+        let songs = try (0..<9).map { n in
+            try JSONDecoder().decode(Song.self, from: Data(#"{"id":"\#(n)","title":"\#(n)","path":"Made/up.mp3"}"#.utf8))
+        }
+        let paths = try (0..<9).map { n in
+            try JSONDecoder().decode(NavidromeSongPath.self, from:
+                Data(#"{"id":"\#(n)","path":"\#(n < 4 ? "A" : "B")/Album \#(n % 2)/\#(n).mp3","libraryPath":"/mnt/music"}"#.utf8))
+        }
+        let shown = await Shown()
+        let first = FirstFolders(sourceID: 1)
+        await first.watched(by: { shown.all.append($0) })
+        await first.came(Array(songs.prefix(2)))
+        #expect(await shown.all.isEmpty)
+        await first.came(Array(paths.prefix(2)))
+        // Nothing but A so far: its albums, as if the library started there.
+        #expect(await shown.all.last?.folders.map(\.name) == ["Album 0", "Album 1"])
+        let opened = try #require(await shown.all.last?.folders.first)
+        #expect(opened.cachedContents?.songs.map(\.id) == ["0"])
+        await first.came(paths)
+        await first.came(songs)
+        #expect(await shown.all.last?.folders.map(\.name) == ["A", "B"])
+        #expect(await shown.all.count == 2)
+        let whole = try LibraryFolderTree.contents(of: zip(songs, paths).compactMap { $0.placed(at: $1.full) }, sourceID: 1)
+        #expect(whole.folder(opened.id)?.songs.map(\.id) == ["0", "2"])
+        // Another page opened meanwhile gets what there is at once.
+        let other = await Shown()
+        await first.watched(by: { other.all.append($0) })
+        #expect(await other.all.count == 1)
+    }
+
+    @MainActor private final class Shown { var all: [LibraryFolderContents] = [] }
 
     /// Without "Report Real Path", Navidrome's own API says where the files are (#99).
     @Test func navidromePathsAreMadeWhole() throws {

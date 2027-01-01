@@ -35,6 +35,7 @@ struct SongInfoSheet: View {
                     if let track = song.track { infoRow("Track #", "\(track)") }
                     if let year = song.year { infoRow("Year", "\(year)") }
                     if !song.genreNames.isEmpty { infoRow("Genre", song.genreNames.joined(separator: ", ")) }
+                    infoRow("Language", SongLanguages.shared.name(for: song) ?? String(localized: "Unknown"))
                     infoRow("Duration", song.durationFormatted)
                     if let bpm = song.bpm, bpm > 0 { infoRow("BPM", "\(bpm)") }
                     if let pc = song.playCount { infoRow("Play Count", "\(pc)") }
@@ -44,12 +45,14 @@ struct SongInfoSheet: View {
                 SongRatingSection(song: song)
                 SongFileSections(song: song)
             }
+            .task { SongLanguages.shared.detect([song]) }
             .scrollIndicators(.hidden)
             .auraSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .tint(.primary)
                         .accessibilityLabel(Text("Done"))
                 }
             }

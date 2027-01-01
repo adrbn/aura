@@ -43,7 +43,8 @@ rule and a screen disagree, the screen is the bug.
 ## Separators and punctuation
 
 - The middle dot " · " only in short info lines ("2017 · Pop", "12 songs · 45 min", the Home
-  stats line). Never in names, titles, credits, playlist names or sentences.
+  stats line). Never in names, titles, credits, playlist names or sentences. Two exceptions:
+  a mix saved as a playlist, "Energy Mix · Dec 29", and a radio, "Radio · Forever".
 - Artists shown as links (Now Playing, page headers) are separated by " · ", as in 1.12 and
   1.13: each name is a link and the dot marks where one ends. Plain artist text in rows uses
   commas.

@@ -131,7 +131,7 @@ struct MacMixDetailView: View {
         guard !isSaving, let server = ServerManager.shared.currentServer else { return }
         isSaving = true
         defer { isSaving = false }
-        let name = "\(mix.title), \(Date().formatted(.dateTime.month(.abbreviated).day()))"
+        let name = "\(mix.title) · \(Date().formatted(.dateTime.month(.abbreviated).day()))"
         do {
             let existing = try await SubsonicClient.shared.getPlaylists(server: server)
             let known = existing.first(where: { $0.name == name })

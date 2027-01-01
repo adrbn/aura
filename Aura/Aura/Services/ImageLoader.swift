@@ -994,6 +994,9 @@ struct CoverArtAsyncImage: View {
     var placeholderName: String? = nil
     var placeholderKind: PlaceholderCoverView.Kind = .generic
     var cornerRadius: CGFloat = 12
+    /// The page already knows there is no picture: the placeholder shows while the last places
+    /// are looked in, instead of an empty square.
+    var knownMissing = false
 
     @State private var image: PlatformImage?
     /// Track the coverArt we loaded so we can detect changes without re-flashing
@@ -1044,7 +1047,7 @@ struct CoverArtAsyncImage: View {
                 Image(platformImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-            } else if coverArt == nil || missing {
+            } else if coverArt == nil || missing || knownMissing {
                 PlaceholderCoverView(seed: placeholderName ?? coverArt ?? "music",
                                      kind: placeholderKind, size: size, cornerRadius: cornerRadius)
             } else {

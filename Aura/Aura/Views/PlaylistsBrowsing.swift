@@ -30,20 +30,19 @@ struct PlaylistFilterContext {
     /// Playlists whose every song is on this device.
     let downloaded: Set<String>
 
-    /// A saved radio is named after its seed; a saved mix after its title and when: "Chill,
-    /// Dec 17" now, "Chill • Dec 17" (and Wrapped) before 1.14.
-    private static let radioPrefix = "Radio: "
+    /// A saved radio is named after its seed; a saved mix after its title and when: "Chill ·
+    /// Dec 17" now, "Chill, Dec 17" before the dot, "Chill • Dec 17" (and Wrapped) before 1.14.
     private static let savedSeparator = " • "
     // ponytail: ", " then a date with a digit, so "Rock, Vol 2" counts as a mix too.
-    private static let savedDate = #", \S*\d\S*( \S+)?$|, \S+ \d+$"#
+    private static let savedDate = #"(, | · )(\S*\d\S*( \S+)?|\S+ \d+)$"#
 
     func matches(_ playlist: Playlist, _ filter: PlaylistFilter) -> Bool {
         switch filter {
         case .all: return true
         case .pinned: return pinned.contains(playlist.id)
-        case .radios: return playlist.name.hasPrefix(Self.radioPrefix)
+        case .radios: return AudioPlayer.radioSeed(playlist.name) != nil
         case .mixes:
-            return !playlist.name.hasPrefix(Self.radioPrefix)
+            return AudioPlayer.radioSeed(playlist.name) == nil
                 && (playlist.name.contains(Self.savedSeparator)
                     || playlist.name.range(of: Self.savedDate, options: .regularExpression) != nil)
         case .mine: return isMine(playlist)

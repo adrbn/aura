@@ -5,6 +5,7 @@ struct ContentView: View {
     @Environment(AudioPlayer.self) private var audioPlayer
     @State private var selectedTab = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var appSettings = AppSettings.shared
     @Environment(\.appAccentColor) private var accentColor
     @State private var showDownloadManager = false
@@ -64,8 +65,9 @@ struct ContentView: View {
     /// and the fetch cards use the same gap, so they ride up with the mini player.
     /// On an iPhone Duo the tab bar sits in the side column, by the status bar, so there is
     /// none to clear there: the mini player dips into the bottom inset to end level with it.
+    /// An iPad has its tabs at the top, until its window is made narrow: they then move to the bottom.
     private var tabBarGap: CGFloat {
-        BottomChrome.isPad ? 0 : tabBarBeside ? -10 : BottomChrome.shared.windowBottomInset == 0 ? BottomChrome.shared.tabBarHeight + 8 : 57
+        BottomChrome.isPad ? (sizeClass == .compact ? BottomChrome.shared.tabBarHeight + 8 : 0) : tabBarBeside ? -10 : BottomChrome.shared.windowBottomInset == 0 ? BottomChrome.shared.tabBarHeight + 8 : 57
     }
     /// Read from the layout, not the window: at launch the window has no insets yet, and a
     /// value read once then kept the phone's gap until something else redrew the bars.
@@ -202,6 +204,7 @@ struct ContentView: View {
             // Half-way up, the system glass showed Home through a band at the sheet's foot.
             .presentationBackground(Color.themeBg)
         }
+        .onChange(of: SharedFind.shared.fieldAsked, initial: true) { _, asked in if asked { switchToSearchTab() } }
         // The downloads' notification leads to their list.
         .onChange(of: DownloadManager.shared.listAsked, initial: true) { _, asked in
             guard asked else { return }
@@ -481,11 +484,9 @@ struct ContentView: View {
     }
     #endif
 
-    #if APPSTORE_BUILD && os(iOS)
     private func switchToSearchTab() {
         if let idx = appSettings.tabOrder.firstIndex(of: .search) { selectedTab = idx }
     }
-    #endif
 
     private func switchToLibraryTab() {
         if let idx = appSettings.tabOrder.firstIndex(of: .library) {
@@ -833,13 +834,14 @@ private struct BottomBlur: View {
     /// The page's own colour, so that nothing shows where nothing is behind.
     let ground: Color
     @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let chrome = BottomChrome.shared
         let inset = chrome.tabBottomInset ?? 0
-        // An iPad's bar is at the top, an open iPhone Duo's on the side: then only the
+        // An iPad's bar is at the top unless its window is narrow, an open iPhone Duo's on the side: then only the
         // floating mini player is left to back, and nothing at all without it.
-        let bar = !BottomChrome.isPad && inset - (chrome.windowBottomInset ?? 0) > 20
+        let bar = (!BottomChrome.isPad || sizeClass == .compact) && inset - (chrome.windowBottomInset ?? 0) > 20
         let shade = chrome.pageTint ?? ground
         ZStack {
             if !solid {
