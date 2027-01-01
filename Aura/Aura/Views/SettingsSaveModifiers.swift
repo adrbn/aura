@@ -60,6 +60,7 @@ private struct SettingsSaveModifier4: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: s.appearanceMode) { _, _ in s.save() }
+            .onChange(of: s.fullPlayerStyle) { _, _ in s.save() }
             .onChange(of: s.displayFont) { _, _ in s.save() }
             .onChange(of: s.betaKaraokeLyrics) { _, _ in s.save() }
             .onChange(of: s.lyricsOffset) { _, _ in s.save() }

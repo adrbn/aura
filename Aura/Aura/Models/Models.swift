@@ -388,6 +388,8 @@ final class AppSettings {
     /// the app disagree with itself. Users who prefer Light or System still get their
     /// stored choice back; this only changes what a fresh install starts on.
     var appearanceMode: AppearanceMode = .dark
+    /// Which full-screen player opens from the mini player.
+    var fullPlayerStyle: FullPlayerStyle = .aura
     var eqPreset: EQPreset = .flat
     /// The curve behind Custom: ten parametric bands.
     var eqCustom: EQCurve = .flat
@@ -562,6 +564,7 @@ final class AppSettings {
             appAccentColor = decoded.appAccentColor ?? .pink
             activeTheme = decoded.activeTheme ?? .standard
             appearanceMode = decoded.appearanceMode ?? .dark
+            fullPlayerStyle = decoded.fullPlayerStyle ?? .aura
             eqPreset = decoded.eqPreset ?? .flat
             // A five-band Custom from before the parametric equalizer is fitted onto the ten bands.
             eqCustom = decoded.eqCustomCurve ?? decoded.eqCustomBands.map(EQCurve.init(legacyGains:)) ?? .flat
@@ -649,6 +652,7 @@ final class AppSettings {
             appAccentColor: appAccentColor,
             activeTheme: activeTheme,
             appearanceMode: appearanceMode,
+            fullPlayerStyle: fullPlayerStyle,
             eqPreset: eqPreset,
             eqCustomBands: nil,
             eqCustomCurve: eqCustom,
@@ -755,6 +759,7 @@ struct SettingsData: Codable {
     var appAccentColor: AppAccentColor?
     var activeTheme: AppTheme?
     var appearanceMode: AppearanceMode?
+    var fullPlayerStyle: FullPlayerStyle?
     var eqPreset: EQPreset?
     /// The five-band Custom, read once to migrate it and no longer written.
     var eqCustomBands: [Float]?
@@ -792,6 +797,12 @@ struct SettingsData: Codable {
     var listenbrainzUsername: String?
     var transcodeFormat: TranscodeFormat?
     var watchQuality: DownloadQuality?
+}
+
+/// Which full-screen player the app presents.
+enum FullPlayerStyle: String, Codable, CaseIterable {
+    case aura = "Aura"
+    case appy = "Appy"
 }
 
 enum AppAccentColor: String, Codable, CaseIterable {
