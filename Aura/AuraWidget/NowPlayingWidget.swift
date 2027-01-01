@@ -142,7 +142,8 @@ struct NowPlayingWidgetView: View {
     private func coverView(size: CGFloat) -> some View {
         Group {
             if let cover = entry.cover {
-                Image(uiImage: cover).resizable().aspectRatio(contentMode: .fill)
+                // A clear or tinted Home Screen paints every other picture flat white.
+                Image(uiImage: cover).resizable().widgetAccentedRenderingMode(.fullColor).aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
                     Color.white.opacity(0.1)

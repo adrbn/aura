@@ -210,6 +210,7 @@ private struct PlaylistWidgetCover: View {
             if let image {
                 Image(uiImage: image)
                     .resizable()
+                    .widgetAccentedRenderingMode(.fullColor)
                     .scaledToFill()
             } else {
                 LinearGradient(
