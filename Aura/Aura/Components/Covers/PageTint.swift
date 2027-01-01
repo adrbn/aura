@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 #if canImport(UIKit)
 import UIKit
 #else
@@ -36,33 +37,32 @@ enum PageTint {
         return color
     }
 
-    private static let footCache: NSCache<NSString, Box> = {
-        let cache = NSCache<NSString, Box>()
-        cache.countLimit = 64
-        return cache
-    }()
+    /// Not an `NSCache`: iOS empties those when the app leaves the screen, and a page open then
+    /// came back grey and without its cover, which waits for this colour.
+    // ponytail: never trimmed, one small colour per cover opened since launch.
+    private static let feet = OSAllocatedUnfairLock<[String: UIColor]>(initialState: [:])
 
     static func cachedFoot(_ coverArt: String, cacheToken: String? = nil) -> UIColor? {
-        footCache.object(forKey: footKey(coverArt, cacheToken))?.color
+        feet.withLock { $0[footKey(coverArt, cacheToken)] }
     }
 
     /// A mix cover photo's foot, kept under the mix's key: from the copy already in memory,
     /// the page opens on the photo's colour from the first frame.
     static func mixFoot(_ art: MixCoverArt, key: String) -> UIColor? {
-        let cacheKey = "mix:\(key)" as NSString
-        if let hit = footCache.object(forKey: cacheKey) { return hit.color }
+        let cacheKey = "mix:\(key)"
+        if let hit = feet.withLock({ $0[cacheKey] }) { return hit }
         guard let cg = (art.duotone ?? art.portrait.image).cgImage else { return nil }
         // Darkened for white type as an album's page is: a pale photo foot left the title,
         // the songs and the Play button white on near-white.
         let color = underWhite(pageColor(in: cg))
-        footCache.setObject(Box(color), forKey: cacheKey)
+        feet.withLock { $0[cacheKey] = color }
         return color
     }
 
     /// A playlist's cover is kept under its `changed` token as well, so a new picture
     /// gets a new colour — and the copy the grid already holds is found.
-    private static func footKey(_ coverArt: String, _ cacheToken: String?) -> NSString {
-        (cacheToken.map { "\(coverArt)_\($0)" } ?? coverArt) as NSString
+    private static func footKey(_ coverArt: String, _ cacheToken: String?) -> String {
+        cacheToken.map { "\(coverArt)_\($0)" } ?? coverArt
     }
 
     /// `foot` from a copy of the cover already in hand, at once, any size: the page opens in
@@ -73,7 +73,7 @@ enum PageTint {
                 ?? ArtworkCache.shared.cachedImage(forCoverArt: coverArt, atLeast: 0, cacheToken: cacheToken)?.image,
               let cg = FaceFraming.upright(image) else { return nil }
         let color = underWhite(pageColor(in: cg))
-        footCache.setObject(Box(color), forKey: footKey(coverArt, cacheToken))
+        feet.withLock { $0[footKey(coverArt, cacheToken)] = color }
         return color
     }
 
@@ -88,7 +88,7 @@ enum PageTint {
         let color = await Task.detached(priority: .userInitiated) {
             FaceFraming.upright(image).map { underWhite(pageColor(in: $0)) }
         }.value
-        if let color { footCache.setObject(Box(color), forKey: footKey(coverArt, cacheToken)) }
+        if let color { feet.withLock { $0[footKey(coverArt, cacheToken)] = color } }
         return color
     }
 
